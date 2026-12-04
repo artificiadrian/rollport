@@ -249,9 +249,9 @@
             title="Not saved with the folder. Back to Any date when Rollport is next opened."
             class={trigger}
         >
-            <span class="shrink-0 text-muted" aria-hidden="true"
-                >Date taken</span
-            >
+            <span class="shrink-0 text-muted" aria-hidden="true">
+                Date taken
+            </span>
             <!-- "Between two dates" is how you ask for two dates; it is not what
                  the answer says once you have. -->
             {@render answer(when(range))}
@@ -306,19 +306,19 @@
                 {#if preset}
                     <span class="truncate font-medium">{preset.name}</span>
                 {:else}
-                    <span class="truncate font-mono text-xs select-text"
-                        >{folder.layout}</span
-                    >
+                    <span class="truncate font-mono text-xs select-text">
+                        {folder.layout}
+                    </span>
                 {/if}
                 <Lock
                     size={12}
                     class="shrink-0 text-muted"
                     aria-hidden="true"
                 />
-                <span class="sr-only"
-                    >, locked: set at the first import, so every file here is
-                    named the same way</span
-                >
+                <span class="sr-only">
+                    , locked: set at the first import, so every file here is
+                    named the same way
+                </span>
             </span>
         </div>
     {:else}
@@ -331,9 +331,9 @@
                 title="Saved with this folder. Set for good at the first import."
                 class={trigger}
             >
-                <span class="shrink-0 text-muted" aria-hidden="true"
-                    >File names</span
-                >
+                <span class="shrink-0 text-muted" aria-hidden="true">
+                    File names
+                </span>
                 {@render answer(
                     own ? "A pattern of your own" : (preset?.name ?? ""),
                 )}
@@ -367,22 +367,22 @@
                             <!-- Its tokens set as code, as in the hint. -->
                             {#each trouble.split(/(\{[^}]*\})/) as part, index (index)}
                                 {#if part.startsWith("{")}
-                                    <span class="font-mono whitespace-nowrap"
-                                        >{part}</span
-                                    >
+                                    <span class="font-mono whitespace-nowrap">
+                                        {part}
+                                    </span>
                                 {:else}
                                     {part}
                                 {/if}
                             {/each}
                         {:else}
                             <!-- A token never breaks at its hyphens. -->
-                            <span class="font-mono whitespace-nowrap"
-                                >{"{name}"}</span
-                            >
+                            <span class="font-mono whitespace-nowrap">
+                                {"{name}"}
+                            </span>
                             is the iPhone’s name for the file,
-                            <span class="font-mono whitespace-nowrap"
-                                >{"{taken:%Y-%m-%d}"}</span
-                            >
+                            <span class="font-mono whitespace-nowrap">
+                                {"{taken:%Y-%m-%d}"}
+                            </span>
                             is the date it was taken, and
                             <span class="font-mono">/</span> makes a folder.
                         {/if}

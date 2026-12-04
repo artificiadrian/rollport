@@ -169,15 +169,18 @@
                                     <span
                                         class="truncate text-xs text-muted {item.mono
                                             ? 'font-mono'
-                                            : ''}">{item.detail}</span
+                                            : ''}"
                                     >
+                                        {item.detail}
+                                    </span>
                                 {/if}
                             </span>
                             {#if item.aside}
                                 <span
                                     class="ml-auto pl-6 text-xs leading-5 text-faint tabular-nums"
-                                    >{item.aside}</span
                                 >
+                                    {item.aside}
+                                </span>
                             {/if}
                         </div>
                     {/snippet}

@@ -751,9 +751,9 @@
                         {/if}
                         <div class="flex gap-2">
                             {#if view.badge === "trouble"}
-                                <HelpLink page="troubleshooting"
-                                    >Troubleshooting</HelpLink
-                                >
+                                <HelpLink page="troubleshooting">
+                                    Troubleshooting
+                                </HelpLink>
                             {/if}
                             <button
                                 type="button"
@@ -890,9 +890,9 @@
                 class={options ? "rotate-180" : ""}
             />
         </button>
-        <span class="grow truncate text-right"
-            >{summary(flow.range, folder.takes)}</span
-        >
+        <span class="grow truncate text-right">
+            {summary(flow.range, folder.takes)}
+        </span>
     {/if}
 </Footer>
 
