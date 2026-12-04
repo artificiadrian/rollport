@@ -576,6 +576,46 @@ pub fn shorten(path: &std::path::Path) -> String {
     }
 }
 
+/// The names Windows keeps for itself, whatever follows the first dot.
+const RESERVED: [&str; 22] = [
+    "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
+    "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+];
+
+fn reserved(part: &str) -> bool {
+    let stem = part.split('.').next().unwrap_or_default();
+    RESERVED.contains(&stem.to_ascii_uppercase().as_str())
+}
+
+/// A character no file name on Windows may hold.
+fn unportable(c: char) -> bool {
+    c < ' ' || r#"<>:"|?*\"#.contains(c)
+}
+
+/// A file's own name, made one any folder can hold. The camera names its
+/// files IMG_0001.HEIC, but an original iCloud Photos keeps on the phone has
+/// the name it had where it came from: `what?.jpg`, `2024:05:01 party.jpg`,
+/// `a/b.jpg`. Each character `check_name` refuses becomes `_`. A slash goes
+/// too: this is one file's name, and folders are the layout's to make. Empty
+/// when nothing of the name is left.
+pub fn portable(name: &str) -> String {
+    let mut made: String = name
+        .chars()
+        .map(|c| if unportable(c) || c == '/' { '_' } else { c })
+        .collect();
+
+    made.truncate(made.trim_end_matches([' ', '.']).len());
+
+    if made.trim().is_empty() {
+        return String::new();
+    }
+    if reserved(&made) {
+        made.insert(0, '_');
+    }
+
+    made
+}
+
 /// A name the folder can hold: something, and something under the folder
 /// itself. `/Users/me/{name}` and `../{name}` would put photos where the folder
 /// cannot account for them.
@@ -586,17 +626,8 @@ pub fn shorten(path: &std::path::Path) -> String {
 pub fn check_name(rendered: &str) -> Result<(), &'static str> {
     use std::path::{Component, Path};
 
-    const RESERVED: [&str; 22] = [
-        "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
-        "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
-    ];
-
     let portable = |part: &str| {
-        let stem = part.split('.').next().unwrap_or_default();
-
-        !part.ends_with([' ', '.'])
-            && !part.chars().any(|c| c < ' ' || r#"<>:"|?*\"#.contains(c))
-            && !RESERVED.contains(&stem.to_ascii_uppercase().as_str())
+        !part.ends_with([' ', '.']) && !part.chars().any(unportable) && !reserved(part)
     };
 
     // Asked first: `..` is also a name Windows cannot hold, and "out of the
@@ -2793,6 +2824,51 @@ mod tests {
                 .map(|facts| facts.settings.layout.clone()),
             Some(default_layout())
         );
+    }
+
+    /// A name from somewhere else is made one every folder can hold, and
+    /// one that already is stays as it was.
+    #[test]
+    fn a_name_is_made_one_any_folder_can_hold() {
+        for plain in [
+            "IMG_0001.HEIC",
+            "Beach day (2).jpg",
+            "été.png",
+            ".hidden.jpg",
+        ] {
+            assert_eq!(portable(plain), plain);
+        }
+
+        assert_eq!(portable("what?.jpg"), "what_.jpg");
+        assert_eq!(portable("2024:05:01 party.jpg"), "2024_05_01 party.jpg");
+        assert_eq!(portable(r#"a<b>c"d|e*f\g/h.jpg"#), "a_b_c_d_e_f_g_h.jpg");
+        assert_eq!(portable("tab\there.jpg"), "tab_here.jpg");
+        assert_eq!(portable("trailing. . "), "trailing");
+        assert_eq!(portable("con.jpg"), "_con.jpg");
+        assert_eq!(portable("LPT1"), "_LPT1");
+        assert_eq!(portable("console.jpg"), "console.jpg");
+        for nothing in ["", " ", ".", "..", " . . "] {
+            assert_eq!(portable(nothing), "", "{nothing:?}");
+        }
+
+        // Whatever comes out is a name the folder takes, under any layout.
+        for odd in [
+            "what?.jpg",
+            "../../etc/passwd",
+            "C:\\Users\\me\\x.jpg",
+            "/absolute.jpg",
+            "nul",
+            "aux.tar.gz",
+            "a\u{0}b.jpg",
+            "ends with a dot.",
+            "~",
+        ] {
+            let name = portable(odd);
+            assert!(check_name(&name).is_ok(), "{odd:?} became {name:?}");
+            assert!(!name.contains('/'), "{odd:?} became {name:?}");
+            let rendered = render("{taken:%Y}/{taken:%m}/{name}", &name, specimen());
+            assert!(check_name(&rendered).is_ok(), "{rendered:?}");
+        }
     }
 
     /// A phone that became ready while another was copied waits for the end
