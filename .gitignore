@@ -11,6 +11,7 @@ vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 
 # Notes to the machine, not to the reader
+AGENTS.md
 CLAUDE.md
 .claude
 
