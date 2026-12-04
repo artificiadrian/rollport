@@ -5,8 +5,9 @@
 # The files are named without the version (Rollport.dmg, Rollport-setup.exe),
 # so https://github.com/artificiadrian/rollport/releases/latest/download/<file>
 # always gives the newest release's file, and the site links to that.
-# Each build is also signed for the updater, with the key in the
-# TAURI_SIGNING_PRIVATE_KEY secret, and tauri-action writes latest.json, which
+# Each build is also signed for the updater, with the key and its password in
+# the TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+# secrets, and tauri-action writes latest.json, which
 # the app reads from the newest release as it opens. The jobs run one at a
 # time: each reads latest.json, adds its system, and uploads it again, so two
 # at once would drop one system.
@@ -79,8 +80,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          # The key has no password.
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           # The pushed tag, so the files land on its release even if the
           # version in tauri.conf.json was not raised to match.
