@@ -2,7 +2,8 @@
     import type { Snippet } from "svelte"
     import { DropdownMenu } from "bits-ui"
     import { getVersion } from "@tauri-apps/api/app"
-    import Check from "@lucide/svelte/icons/check"
+    import CircleHelp from "@lucide/svelte/icons/circle-help"
+    import RefreshCw from "@lucide/svelte/icons/refresh-cw"
     import ArrowUpRight from "@lucide/svelte/icons/arrow-up-right"
     import Settings from "@lucide/svelte/icons/settings"
     import { tell, type Updates } from "../flow"
@@ -25,8 +26,6 @@
           }
     ) = $props()
 
-    // The version, where a bug report can find it: there is no About window
-    // on Windows or Linux.
     let version = $state("")
     getVersion()
         .then((answer) => (version = answer))
@@ -34,7 +33,7 @@
 
     const newer = $derived(props.updates.newer)
     const item =
-        "flex min-h-8 cursor-default items-center gap-2 rounded-md py-1.5 pr-4 pl-2 outline-none select-none data-highlighted:bg-element"
+        "flex min-h-9 cursor-default items-center gap-2.5 rounded-md px-2 py-2 outline-none select-none data-highlighted:bg-element"
 </script>
 
 <footer
@@ -82,20 +81,13 @@
                 align="end"
                 sideOffset={4}
                 collisionPadding={8}
-                class="z-60 w-max rounded-lg border border-line bg-canvas p-1 text-sm shadow-lg transition-[opacity,translate] duration-150 ease-out outline-none data-ending-style:translate-y-2 data-ending-style:opacity-0 data-starting-style:translate-y-2 data-starting-style:opacity-0 motion-reduce:transition-none"
+                class="z-60 w-80 rounded-lg border border-line bg-canvas p-1 text-sm shadow-lg transition-[opacity,translate] duration-150 ease-out outline-none data-ending-style:translate-y-2 data-ending-style:opacity-0 data-starting-style:translate-y-2 data-starting-style:opacity-0 motion-reduce:transition-none"
             >
-                <DropdownMenu.Item
-                    class={item}
-                    onSelect={() => tell("show_help", { page: "help" })}
-                >
-                    <span class="w-4 shrink-0"></span>
-                    Help
-                    <ArrowUpRight
-                        size={14}
-                        aria-hidden="true"
-                        class="ml-auto text-muted"
-                    />
-                </DropdownMenu.Item>
+                <!-- Which Rollport this is, where a bug report can find it:
+                     there is no About window on Windows or Linux. -->
+                <div class="px-2 pt-1.5 pb-1 text-xs text-muted select-text">
+                    Rollport {version}
+                </div>
                 <DropdownMenu.CheckboxItem
                     class={item}
                     checked={props.updates.check}
@@ -104,22 +96,46 @@
                     closeOnSelect={false}
                 >
                     {#snippet children({ checked })}
-                        <span class="grid w-4 shrink-0 place-items-center">
-                            {#if checked}
-                                <Check size={16} aria-hidden="true" />
-                            {/if}
+                        <RefreshCw
+                            size={16}
+                            aria-hidden="true"
+                            class="shrink-0 text-muted"
+                        />
+                        <span class="grow">
+                            Check for updates automatically
                         </span>
-                        Check for updates automatically
+                        <!-- A switch: a setting that stays, not a choice. -->
+                        <span
+                            class={[
+                                "flex h-4.5 w-8 shrink-0 items-center rounded-full p-0.5 transition-colors",
+                                checked ? "bg-ink" : "bg-edge",
+                            ]}
+                        >
+                            <span
+                                class={[
+                                    "size-3.5 rounded-full bg-canvas shadow-xs transition-transform motion-reduce:transition-none",
+                                    checked && "translate-x-3.5",
+                                ]}
+                            ></span>
+                        </span>
                     {/snippet}
                 </DropdownMenu.CheckboxItem>
-                {#if version}
-                    <DropdownMenu.Separator class="mx-2 my-1 h-px bg-line" />
-                    <div
-                        class="py-1.5 pr-4 pl-8 text-xs text-muted select-text"
-                    >
-                        Rollport {version}
-                    </div>
-                {/if}
+                <DropdownMenu.Item
+                    class={item}
+                    onSelect={() => tell("show_help", { page: "help" })}
+                >
+                    <CircleHelp
+                        size={16}
+                        aria-hidden="true"
+                        class="shrink-0 text-muted"
+                    />
+                    <span class="grow">Help</span>
+                    <ArrowUpRight
+                        size={14}
+                        aria-hidden="true"
+                        class="shrink-0 text-faint"
+                    />
+                </DropdownMenu.Item>
             </DropdownMenu.Content>
         </DropdownMenu.Portal>
     </DropdownMenu.Root>
