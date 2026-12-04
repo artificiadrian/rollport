@@ -7,8 +7,8 @@
 # always gives the newest release's file, and the site links to that.
 # Each build is also signed for the updater, with the key and its password in
 # the TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD
-# secrets, and tauri-action writes latest.json, which
-# the app reads from the newest release as it opens. The jobs run one at a
+# secrets of the "signing" environment, and tauri-action writes latest.json,
+# which the app reads from the newest release as it opens. The jobs run one at a
 # time: each reads latest.json, adds its system, and uploads it again, so two
 # at once would drop one system.
 name: Release
@@ -16,9 +16,26 @@ name: Release
 on:
   workflow_call:
 
+# Actions are pinned to a commit, since the build job holds the signing key
+# and a moved tag would run whatever it now points to. Nothing comes from a
+# cache either: a poisoned cache would be built into a signed release.
 jobs:
+  # Waits for the owner's approval in the "release" environment, so nothing is
+  # built or signed until they accept it: one click for all three builds.
+  approve:
+    name: Approve the release
+    runs-on: ubuntu-latest
+    environment: release
+    steps:
+      - run: echo "Approved ${{ github.ref_name }}"
+
   build:
     name: Build for ${{ matrix.system }}
+    needs: approve
+    # The signing key and its password are secrets of this environment, which
+    # only v* tags may use. A called workflow gets no repository secrets
+    # from its caller, but it does get those of an environment it names.
+    environment: signing
     permissions:
       contents: write
     strategy:
@@ -48,25 +65,17 @@ jobs:
             names: "[name][setup][ext]"
     runs-on: ${{ matrix.platform }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: lts/*
-          cache: pnpm
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
-
-      # Never saved: a tag's cache is one no later tag can read, and in the
-      # 10 GB a repository gets it would push out main's.
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri -> target
-          save-if: false
 
       - name: Linux libraries
         if: matrix.platform == 'ubuntu-22.04'
@@ -76,7 +85,7 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - uses: tauri-apps/tauri-action@v1
+      - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
