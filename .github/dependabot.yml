@@ -1,0 +1,10 @@
+# The actions are pinned to commits, which never move on their own; this
+# proposes the newer ones each week, a week after they come out.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
