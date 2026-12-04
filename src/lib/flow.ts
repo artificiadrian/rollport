@@ -175,14 +175,16 @@ export type Flow = {
 }
 
 /// Whether the app looks for a newer Rollport as it opens, and the one it
-/// found: offered for a click, being installed, to try again after a
-/// download that failed, or to download by hand, for a copy that does not
-/// update itself or could not install it.
+/// found: offered for a click, downloading (bytes so far, of how many),
+/// being installed, to try again after a download that failed, or to
+/// download by hand, for a copy that does not update itself or could not
+/// install it.
 export type Updates = {
     check: boolean
     newer:
         | ({ version: string } & (
               | { stage: "offered" | "installing" }
+              | { stage: "downloading"; got: number; total: number | null }
               | { stage: "retry"; reason: string }
               | { stage: "download"; reason: string | null }
           ))

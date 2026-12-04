@@ -1101,16 +1101,33 @@ pub struct NewerView {
 #[serde(tag = "stage", rename_all = "camelCase")]
 pub enum Stage {
     Offered,
+    /// Bytes so far, and of how many when the server says.
+    Downloading {
+        got: u64,
+        total: Option<u64>,
+    },
     Installing,
-    Retry { reason: String },
-    Download { reason: Option<String> },
+    Retry {
+        reason: String,
+    },
+    Download {
+        reason: Option<String>,
+    },
 }
 
 /// A newer Rollport than this one.
 pub enum Newer {
     /// Waits for a click, which downloads and installs it.
     Offered(Box<tauri_plugin_updater::Update>),
-    /// Being downloaded and installed: the version.
+    /// Being downloaded: the update, how far, and the handle that stops
+    /// the download.
+    Downloading {
+        update: Box<tauri_plugin_updater::Update>,
+        got: u64,
+        total: Option<u64>,
+        cancel: tokio::sync::oneshot::Sender<()>,
+    },
+    /// Being installed: the version. The app restarts after it.
     Installing(String),
     /// The download failed, say for want of a connection: why, and the update
     /// to try again.
@@ -1158,17 +1175,26 @@ impl State {
         }
     }
 
-    /// The offered update, or the one to try again, to download and install
-    /// now; it is then shown as installing. None while a copy runs: installing ends the app, and the
-    /// copy with it.
-    pub fn take_update(&mut self) -> Option<tauri_plugin_updater::Update> {
-        if self.copying() {
-            return None;
-        }
+    /// The offered update, or the one to try again, to download now, with
+    /// the signal that fires when the download is cancelled. A copy may run
+    /// meanwhile; only the install has to wait for it.
+    pub fn take_update(
+        &mut self,
+    ) -> Option<(
+        tauri_plugin_updater::Update,
+        tokio::sync::oneshot::Receiver<()>,
+    )> {
         match self.update.take() {
             Some(Newer::Offered(update) | Newer::Retry { update, .. }) => {
-                self.update = Some(Newer::Installing(update.version.clone()));
-                Some(*update)
+                let (cancel, cancelled) = tokio::sync::oneshot::channel();
+                let taken = (*update).clone();
+                self.update = Some(Newer::Downloading {
+                    update,
+                    got: 0,
+                    total: None,
+                    cancel,
+                });
+                Some((taken, cancelled))
             }
             other => {
                 self.update = other;
@@ -1177,17 +1203,56 @@ impl State {
         }
     }
 
-    /// The downloaded update, to install now. A copy started while it
-    /// downloaded gets it back to offered instead.
-    pub fn install_now(
-        &mut self,
-        update: tauri_plugin_updater::Update,
-    ) -> Option<tauri_plugin_updater::Update> {
-        if self.copying() {
-            self.update = Some(Newer::Offered(Box::new(update)));
-            return None;
+    /// How far the download is.
+    pub fn downloading(&mut self, bytes: u64, of: Option<u64>) {
+        if let Some(Newer::Downloading { got, total, .. }) = &mut self.update {
+            *got = bytes;
+            *total = of;
         }
-        Some(update)
+    }
+
+    /// Stop the download: the update is offered again.
+    pub fn cancel_update(&mut self) {
+        match self.update.take() {
+            Some(Newer::Downloading { update, cancel, .. }) => {
+                let _ = cancel.send(());
+                self.update = Some(Newer::Offered(update));
+            }
+            other => self.update = other,
+        }
+    }
+
+    /// The download failed: why, and the update to try again.
+    pub fn download_failed(&mut self, reason: &str) {
+        match self.update.take() {
+            Some(Newer::Downloading { update, .. }) => {
+                self.update = Some(Newer::Retry {
+                    update,
+                    reason: reason.into(),
+                })
+            }
+            other => self.update = other,
+        }
+    }
+
+    /// The download is done: true to install now, which restarts the app. A
+    /// copy started meanwhile gets the update back to offered instead, and a
+    /// cancelled download is not installed.
+    pub fn downloaded(&mut self) -> bool {
+        match self.update.take() {
+            Some(Newer::Downloading { update, .. }) if self.copying() => {
+                self.update = Some(Newer::Offered(update));
+                false
+            }
+            Some(Newer::Downloading { update, .. }) => {
+                self.update = Some(Newer::Installing(update.version.clone()));
+                true
+            }
+            other => {
+                self.update = other;
+                false
+            }
+        }
     }
 
     /// Offer a picked or dropped folder, not yet taken: Use this folder takes
@@ -1836,11 +1901,23 @@ impl State {
                 newer: self
                     .update
                     .as_ref()
-                    .filter(|newer| self.check_updates || matches!(newer, Newer::Installing(_)))
+                    .filter(|newer| {
+                        self.check_updates
+                            || matches!(newer, Newer::Downloading { .. } | Newer::Installing(_))
+                    })
                     .map(|newer| match newer {
                         Newer::Offered(update) => NewerView {
                             version: update.version.clone(),
                             stage: Stage::Offered,
+                        },
+                        Newer::Downloading {
+                            update, got, total, ..
+                        } => NewerView {
+                            version: update.version.clone(),
+                            stage: Stage::Downloading {
+                                got: *got,
+                                total: *total,
+                            },
                         },
                         Newer::Installing(version) => NewerView {
                             version: version.clone(),

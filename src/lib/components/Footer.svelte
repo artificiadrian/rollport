@@ -10,7 +10,8 @@
     import ArrowUpRight from "@lucide/svelte/icons/arrow-up-right"
     import Settings from "@lucide/svelte/icons/settings"
     import TriangleAlert from "@lucide/svelte/icons/triangle-alert"
-    import { tell, type Updates } from "../flow"
+    import X from "@lucide/svelte/icons/x"
+    import { size, tell, type Updates } from "../flow"
 
     // The row at the bottom of every screen, with a menu at its end: the
     // help, the update check, and a newer Rollport when one is out.
@@ -38,13 +39,17 @@
     const newer = $derived(props.updates.newer)
     // What a click on the update does, or why the last try failed.
     const sub = $derived(
-        newer?.stage === "installing"
-            ? "Installing, then restarting"
-            : newer?.stage === "retry"
-              ? newer.reason
-              : newer?.stage === "download"
-                ? (newer.reason ?? "On the website")
-                : "Restarts to update",
+        newer?.stage === "downloading"
+            ? newer.total
+                ? `${size(newer.got)} of ${size(newer.total)}`
+                : `${size(newer.got)} so far`
+            : newer?.stage === "installing"
+              ? "Installing, then restarting"
+              : newer?.stage === "retry"
+                ? newer.reason
+                : newer?.stage === "download"
+                  ? (newer.reason ?? "On the website")
+                  : "Restarts to update",
     )
     const failed = $derived(
         newer?.stage === "retry" ||
@@ -53,16 +58,20 @@
     const short = $derived(
         newer?.stage === "download"
             ? "Download"
-            : newer?.stage === "installing"
-              ? "Updating"
-              : newer?.stage === "retry"
-                ? "Try again"
-                : "Update",
+            : newer?.stage === "downloading"
+              ? "Cancel"
+              : newer?.stage === "installing"
+                ? "Updating"
+                : newer?.stage === "retry"
+                  ? "Try again"
+                  : "Update",
     )
     const act = () =>
         newer?.stage === "download"
             ? tell("show_help", { page: "download" })
-            : tell("install_update")
+            : newer?.stage === "downloading"
+              ? tell("cancel_update")
+              : tell("install_update")
     const item =
         "flex min-h-9 cursor-default items-center gap-2.5 rounded-md px-2 py-2 outline-none select-none data-disabled:text-muted data-highlighted:bg-element"
 </script>
@@ -195,9 +204,27 @@
                                 {/if}
                                 {sub}
                             </span>
+                            {#if newer.stage === "downloading" && newer.total}
+                                <span
+                                    class="mt-1.5 block h-1 overflow-hidden rounded-full bg-line"
+                                >
+                                    <span
+                                        class="block h-full rounded-full bg-ink transition-[width] motion-reduce:transition-none"
+                                        style:width="{(newer.got /
+                                            newer.total) *
+                                            100}%"
+                                    ></span>
+                                </span>
+                            {/if}
                         </span>
                         <span
-                            class="flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-ink px-2.5 text-xs font-medium text-canvas"
+                            class={[
+                                "flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium",
+                                // Cancel is not the way on, so it is not ink.
+                                newer.stage === "downloading"
+                                    ? "border border-line text-ink"
+                                    : "bg-ink text-canvas",
+                            ]}
                         >
                             {#if newer.stage === "installing"}
                                 <LoaderCircle
@@ -207,6 +234,8 @@
                                 />
                             {:else if newer.stage === "download"}
                                 <ArrowUpRight size={13} aria-hidden="true" />
+                            {:else if newer.stage === "downloading"}
+                                <X size={13} aria-hidden="true" />
                             {:else if newer.stage === "retry"}
                                 <RotateCw size={13} aria-hidden="true" />
                             {:else}

@@ -796,16 +796,7 @@ async fn check_update(app: AppHandle) {
         return;
     }
 
-    // Without a timeout a stalled download spins until a restart. It covers
-    // the whole download, so it allows for a slow line.
-    let checked = async {
-        app.updater_builder()
-            .timeout(std::time::Duration::from_secs(300))
-            .build()?
-            .check()
-            .await
-    }
-    .await;
+    let checked = async { app.updater()?.check().await }.await;
 
     match checked {
         Ok(Some(update)) => with(&app, |state| {
@@ -847,42 +838,84 @@ fn updates_itself() -> bool {
     }
 }
 
-/// Download the offered Rollport, install it, and start it. On Windows
-/// `install` ends the app itself. A download that fails can be tried again;
-/// an install that fails would fail again, so the download page is offered.
+/// Download the offered Rollport, showing how far it is, then install it and
+/// start it. On Windows `install` ends the app itself. A download that fails
+/// or stalls can be tried again; an install that fails would fail again, so
+/// the download page is offered.
 #[tauri::command]
 async fn install_update(app: AppHandle) {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::{Duration, Instant};
     use tauri_plugin_updater::Error;
 
-    let Some(update) = with(&app, |state| state.take_update()) else {
+    /// No byte for this long, and the download counts as failed. Only a
+    /// stall ends it, so a slow line still gets there.
+    const STALL: Duration = Duration::from_secs(60);
+
+    let Some((update, cancelled)) = with(&app, |state| state.take_update()) else {
         return;
     };
     let version = update.version.clone();
 
-    let bytes = match update.download(|_, _| {}, || {}).await {
-        Ok(bytes) => bytes,
-        Err(e) => {
-            note(&app, &format!("cannot download the update: {e}"));
-            let reason = match e {
-                Error::Reqwest(_) => "No connection",
-                // The server answered, but not with the file.
-                Error::Network(_) => "Download not available",
-                Error::Minisign(_) | Error::SignatureUtf8(_) => "The download did not check out",
-                _ => "Could not download",
-            };
-            with(&app, |state| {
-                state.update = Some(Newer::Retry {
-                    update: Box::new(update),
-                    reason: reason.into(),
-                })
-            });
-            return;
+    // Milliseconds since `start` when the last bytes came.
+    let start = Instant::now();
+    let last = AtomicU64::new(0);
+    let mut got = 0u64;
+    let mut shown = None;
+    let download = update.download(
+        |chunk, total| {
+            got += chunk as u64;
+            last.store(start.elapsed().as_millis() as u64, Ordering::Relaxed);
+            // The window hears of each percent, or each megabyte when the
+            // size is unknown, not of every chunk.
+            let step = total.map_or(got >> 20, |total| got * 100 / total.max(1));
+            if shown != Some(step) {
+                shown = Some(step);
+                with(&app, |state| state.downloading(got, total));
+            }
+        },
+        || {},
+    );
+    let stalled = async {
+        loop {
+            tokio::time::sleep(Duration::from_secs(5)).await;
+            let quiet = start
+                .elapsed()
+                .saturating_sub(Duration::from_millis(last.load(Ordering::Relaxed)));
+            if quiet > STALL {
+                return;
+            }
         }
     };
 
-    let Some(update) = with(&app, |state| state.install_now(update)) else {
-        return;
+    let bytes = tokio::select! {
+        done = download => match done {
+            Ok(bytes) => bytes,
+            Err(e) => {
+                note(&app, &format!("cannot download the update: {e}"));
+                let reason = match e {
+                    Error::Reqwest(_) => "No connection",
+                    // The server answered, but not with the file.
+                    Error::Network(_) => "Download not available",
+                    Error::Minisign(_) | Error::SignatureUtf8(_) => "The download did not check out",
+                    _ => "Could not download",
+                };
+                with(&app, |state| state.download_failed(reason));
+                return;
+            }
+        },
+        () = stalled => {
+            note(&app, "the update download stalled");
+            with(&app, |state| state.download_failed("Connection lost"));
+            return;
+        }
+        // Cancelled: the state has already offered it again.
+        _ = cancelled => return,
     };
+
+    if !with(&app, |state| state.downloaded()) {
+        return;
+    }
 
     let failed = match tauri::async_runtime::spawn_blocking(move || update.install(&bytes)).await {
         Ok(Ok(())) => app.restart(),
@@ -896,6 +929,12 @@ async fn install_update(app: AppHandle) {
             reason: Some("Could not install".into()),
         })
     });
+}
+
+/// Stop the update's download; it is offered again.
+#[tauri::command]
+fn cancel_update(app: AppHandle) {
+    with(&app, |state| state.cancel_update());
 }
 
 /// Look for a newer Rollport as the app opens, or not. Turned on, it looks
@@ -1017,6 +1056,7 @@ pub fn run() {
             reveal_destination,
             show_help,
             install_update,
+            cancel_update,
             set_update_check,
             zoom
         ])

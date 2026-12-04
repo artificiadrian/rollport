@@ -401,6 +401,38 @@ const STATES: State[] = [
         { act: settings },
     ),
     state(
+        "ready-update-downloading-menu",
+        "Downloading: how far, and Cancel",
+        {
+            updates: {
+                check: true,
+                newer: {
+                    version: "0.3.0",
+                    stage: "downloading",
+                    got: 8_400_000,
+                    total: 21_300_000,
+                },
+            },
+        },
+        { act: settings },
+    ),
+    state(
+        "ready-update-downloading-unknown-menu",
+        "Downloading, the size not known",
+        {
+            updates: {
+                check: true,
+                newer: {
+                    version: "0.3.0",
+                    stage: "downloading",
+                    got: 8_400_000,
+                    total: null,
+                },
+            },
+        },
+        { act: settings },
+    ),
+    state(
         "ready-updating-menu",
         "The click downloads and installs it",
         {
