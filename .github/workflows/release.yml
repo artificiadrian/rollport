@@ -1,5 +1,5 @@
 # Builds Rollport for every system. CI calls it after the checks pass, when a
-# version tag is pushed (git tag v0.2.0 && git push origin v0.2.0), and it puts
+# version tag is pushed (git tag v0.3.0 && git push origin v0.3.0), and it puts
 # the files on a draft release of that tag. Publish the draft by hand once the
 # files are checked.
 # The files are named without the version (Rollport.dmg, Rollport-setup.exe),
@@ -8,9 +8,12 @@
 # Each build is also signed for the updater, with the key and its password in
 # the TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD
 # secrets of the "signing" environment, and tauri-action writes latest.json,
-# which the app reads from the newest release as it opens. The jobs run one at a
-# time: each reads latest.json, adds its system, and uploads it again, so two
-# at once would drop one system.
+# which the app reads from the newest release as it opens. That environment
+# needs the owner's approval, set on GitHub, so no pushed change to this file
+# can reach the key without them; the three builds wait on it together.
+# Each build adds its system to latest.json as it ends. Two that end within the
+# same seconds can drop one, so check that the draft's latest.json lists all
+# three systems before publishing, and run a missing one again.
 name: Release
 
 on:
@@ -20,28 +23,17 @@ on:
 # and a moved tag would run whatever it now points to. Nothing comes from a
 # cache either: a poisoned cache would be built into a signed release.
 jobs:
-  # Waits for the owner's approval in the "release" environment, so nothing is
-  # built or signed until they accept it: one click for all three builds.
-  approve:
-    name: Approve the release
-    runs-on: ubuntu-latest
-    environment: release
-    permissions: {}
-    steps:
-      - run: echo "Approved ${{ github.ref_name }}"
-
   build:
     name: Build for ${{ matrix.system }}
-    needs: approve
     # The signing key and its password are secrets of this environment, which
-    # only v* tags may use. A called workflow gets no repository secrets
-    # from its caller, but it does get those of an environment it names.
+    # only v* tags may use and which waits for the owner's approval. A called
+    # workflow gets no repository secrets from its caller, but it does get
+    # those of an environment it names.
     environment: signing
     permissions:
       contents: write
     strategy:
       fail-fast: false
-      max-parallel: 1
       matrix:
         include:
           # One Mac download for both Apple silicon and Intel.
