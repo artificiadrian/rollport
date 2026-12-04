@@ -18,17 +18,17 @@ crate-type = ["rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-sha2 = "0.10"
+sha2 = "0.11.3"
 tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 idevice = { version = "0.1.65", features = ["afc", "usbmuxd", "pair"] }
 tokio = { version = "1", features = ["rt", "sync", "time", "fs", "io-util", "macros"] }
 tokio-stream = { version = "0.1", default-features = false }
-rfd = "0.17.2"
+rfd = "0.18.0"
 chrono = { version = "0.4", default-features = false, features = ["alloc", "clock", "serde"] }
 rusqlite = { version = "0.43", features = ["bundled"] }
-fs4 = "0.13"
+fs4 = "1.1.1"
 percent-encoding = "2.3.2"
 tauri-plugin-updater = "2.14.1"
 
@@ -37,5 +37,5 @@ tauri-plugin-updater = "2.14.1"
 libc = "0.2.189"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61.2", features = ["Win32_Storage_FileSystem", "Win32_System_WindowsProgramming"] }
+windows-sys = { version = "0.101.0", features = ["Win32_Storage_FileSystem", "Win32_System_WindowsProgramming"] }
 
