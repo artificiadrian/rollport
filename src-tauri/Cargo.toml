@@ -30,6 +30,7 @@ chrono = { version = "0.4", default-features = false, features = ["alloc", "cloc
 rusqlite = { version = "0.43", features = ["bundled"] }
 fs4 = "0.13"
 percent-encoding = "2.3.2"
+tauri-plugin-updater = "2.14.1"
 
 # Whether a folder sits on a network drive: statfs on macOS, the drive type on Windows.
 [target.'cfg(target_os = "macos")'.dependencies]

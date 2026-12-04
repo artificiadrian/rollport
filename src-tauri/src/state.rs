@@ -1079,6 +1079,16 @@ pub struct Flow {
     /// The one argument to this run, never written down.
     pub range: Range,
     pub presets: Vec<Preset>,
+    /// The version of a newer Rollport that is downloaded and waits for a
+    /// restart.
+    pub update: Option<String>,
+}
+
+/// A newer Rollport, downloaded and its signature checked, kept until the
+/// window says to restart into it.
+pub struct Downloaded {
+    pub update: tauri_plugin_updater::Update,
+    pub bytes: Vec<u8>,
 }
 
 pub struct State {
@@ -1092,6 +1102,7 @@ pub struct State {
     /// The folder each phone imports into, by `phone_key`. Taking a phone
     /// opens its folder; one never seen is offered the folder in use.
     pub folders: HashMap<String, PathBuf>,
+    pub update: Option<Downloaded>,
 }
 
 impl State {
@@ -1104,7 +1115,17 @@ impl State {
             folder: Folder::Unset { suggested: None },
             range: Range::Everything,
             folders: HashMap::new(),
+            update: None,
         }
+    }
+
+    /// The downloaded update, to install now. None while a copy runs:
+    /// installing ends the app, and the copy with it.
+    pub fn take_update(&mut self) -> Option<Downloaded> {
+        if self.copying() {
+            return None;
+        }
+        self.update.take()
     }
 
     /// Offer a picked or dropped folder, not yet taken: Use this folder takes
@@ -1746,6 +1767,10 @@ impl State {
             run: self.run.clone(),
             range: self.range,
             presets,
+            update: self
+                .update
+                .as_ref()
+                .map(|downloaded| downloaded.update.version.clone()),
         }
     }
 }

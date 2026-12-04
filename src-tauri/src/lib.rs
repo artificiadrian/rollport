@@ -17,7 +17,8 @@ use tauri::{
 use library::{Library, read_folder};
 use phone::{copy_all, walk, watch};
 use state::{
-    End, Flow, Folder, FolderFacts, Import, Next, Range, Reading, Report, Roll, State, Takes,
+    Downloaded, End, Flow, Folder, FolderFacts, Import, Next, Range, Reading, Report, Roll, State,
+    Takes,
 };
 
 trait Context<T> {
@@ -778,6 +779,50 @@ fn menu(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Ask whether a newer Rollport is out, once, as the app opens, and fetch it
+/// while the app is used. Offline, or with no release for this system,
+/// nothing changes: the app works the same without it. A dev build is not a
+/// release, so it never asks.
+async fn fetch_update(app: AppHandle) {
+    use tauri_plugin_updater::UpdaterExt;
+
+    if cfg!(debug_assertions) {
+        return;
+    }
+
+    let fetched = async {
+        let Some(update) = app.updater()?.check().await? else {
+            return Ok(None);
+        };
+        let bytes = update.download(|_, _| {}, || {}).await?;
+        Ok::<_, tauri_plugin_updater::Error>(Some(Downloaded { update, bytes }))
+    }
+    .await;
+
+    match fetched {
+        Ok(Some(downloaded)) => with(&app, |state| state.update = Some(downloaded)),
+        Ok(None) => {}
+        Err(e) => note(&app, &format!("no update: {e}")),
+    }
+}
+
+/// Install the downloaded Rollport and start it. On Windows the installer
+/// ends the app by itself.
+#[tauri::command]
+async fn install_update(app: AppHandle) {
+    let Some(Downloaded { update, bytes }) = with(&app, |state| state.take_update()) else {
+        return;
+    };
+
+    let installed = tauri::async_runtime::spawn_blocking(move || update.install(&bytes)).await;
+
+    match installed {
+        Ok(Ok(())) => app.restart(),
+        Ok(Err(e)) => note(&app, &format!("cannot install the update: {e}")),
+        Err(e) => note(&app, &format!("cannot install the update: {e}")),
+    }
+}
+
 pub fn run() {
     // NVIDIA's explicit sync on Wayland crashes WebKitGTK with Error 71; off,
     // the GPU still draws. Safe: no other thread has started yet.
@@ -805,6 +850,7 @@ pub fn run() {
             "window.__ROLLPORT_NO_TRANSITIONS__ = {no_transitions};"
         ))
         .manage(Current(Mutex::new(State::new())))
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .register_asynchronous_uri_scheme_protocol("thumb", |context, request, responder| {
             serve_thumbnail(context.app_handle(), request, responder)
         })
@@ -856,6 +902,8 @@ pub fn run() {
                 choose_folder(&handle, folder)
             }
 
+            tauri::async_runtime::spawn(fetch_update(handle.clone()));
+
             // The listen stream borrows its connection and is not Send, so it
             // cannot live on the shared runtime.
             std::thread::spawn(move || watch(handle));
@@ -874,6 +922,7 @@ pub fn run() {
             rescan,
             reveal_destination,
             show_help,
+            install_update,
             zoom
         ])
         .run(tauri::generate_context!())

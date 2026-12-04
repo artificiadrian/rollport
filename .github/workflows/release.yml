@@ -5,6 +5,11 @@
 # The files are named without the version (Rollport.dmg, Rollport-setup.exe),
 # so https://github.com/artificiadrian/rollport/releases/latest/download/<file>
 # always gives the newest release's file, and the site links to that.
+# Each build is also signed for the updater, with the key in the
+# TAURI_SIGNING_PRIVATE_KEY secret, and tauri-action writes latest.json, which
+# the app reads from the newest release as it opens. The three jobs each add
+# their system to latest.json and can overwrite each other: before publishing
+# the draft, check that it names darwin, windows and linux.
 name: Release
 
 on:
@@ -27,7 +32,7 @@ jobs:
           # The setup .exe only: the MSI did not install in the first test.
           # The same build also gives Rollport.exe, which runs without being
           # installed ([setup] is empty for it). It carries the installer's
-          # bundle type, which only Tauri's updater reads; Rollport has none.
+          # bundle type, so its updater installs Rollport with the setup.
           # The name is written out: [name] is "binary" for the plain program.
           - system: Windows
             platform: windows-latest
@@ -72,6 +77,9 @@ jobs:
       - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          # The key has no password.
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
         with:
           # The pushed tag, so the files land on its release even if the
           # version in tauri.conf.json was not raised to match.
@@ -82,11 +90,3 @@ jobs:
           args: ${{ matrix.args }}
           releaseAssetNamePattern: ${{ matrix.names }}
           uploadPlainBinary: ${{ matrix.plain || false }}
-
-      # tauri-action always uploads the Mac app as Rollport.app.tar.gz too, for
-      # an updater Rollport does not have, and has no input to stop it.
-      - name: Remove the .app archive
-        if: matrix.system == 'macOS'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release delete-asset "${{ github.ref_name }}" Rollport.app.tar.gz --yes --repo "${{ github.repository }}"

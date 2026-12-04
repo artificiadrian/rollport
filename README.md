@@ -41,6 +41,7 @@
   <kbd>⌘</kbd>/<kbd>Ctrl</kbd>+<kbd>+</kbd>/<kbd>−</kbd>/<kbd>0</kbd> zooms, <kbd>⌘</kbd><kbd>?</kbd> or <kbd>F1</kbd> opens help
 - Windows, macOS and Linux
 - Free and open source, no account, works offline
+- Updates itself: when it opens with internet, it downloads a newer version and offers to restart into it
 
 See the [help](https://artificiadrian.github.io/rollport/help) for everything
 Rollport does.

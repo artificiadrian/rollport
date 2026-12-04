@@ -141,6 +141,7 @@ const base: Flow = {
         { range: { range: "last", days: 30 }, items: 75 },
         { range: { range: "last", days: 365 }, items: 224 },
     ],
+    update: null,
 }
 const finished = (
     end: Report,
@@ -382,6 +383,9 @@ const STATES: State[] = [
         folder: folder({ free: 120e6 }),
     }),
     state("ready-network", "", { folder: folder({ network: true }) }),
+    state("ready-update", "A newer Rollport waits for a restart", {
+        update: "0.3.0",
+    }),
     state(
         "ready-undated",
         "Photos' dates could not be read, in a folder that takes the Hidden album",

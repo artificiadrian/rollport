@@ -212,6 +212,7 @@ function demo() {
         run: null,
         range: { range: "everything" },
         presets: presets(EVERYTHING),
+        update: null,
     }
 
     // The stills that start somewhere other than ready.

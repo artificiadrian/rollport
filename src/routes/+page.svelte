@@ -222,7 +222,7 @@
 
 <main class="flex h-full cursor-default flex-col text-sm select-none">
     {#if view.screen === "setup"}
-        <Setup {view} />
+        <Setup {view} update={flow.update} />
     {:else if flow.folder.folder === "known"}
         <Sync {view} {flow} folder={flow.folder} />
     {/if}

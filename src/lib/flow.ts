@@ -171,6 +171,9 @@ export type Flow = {
     /// The date ranges Options offers, in its order, each with the new
     /// photos and videos the folder takes in it once the roll is read.
     presets: { range: Range; items: number | null }[]
+    /// The version of a newer Rollport that is downloaded and waits for a
+    /// restart.
+    update: string | null
 }
 
 /// Nothing plugged in and nothing chosen: what the window shows before Rust
@@ -182,6 +185,7 @@ export const QUIET: Flow = {
     run: null,
     range: { range: "everything" },
     presets: [],
+    update: null,
 }
 
 /// One thing the window is waiting for, said once: a drawing of what it is

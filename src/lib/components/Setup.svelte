@@ -8,7 +8,11 @@
 
     // What the window says before there is a folder: no phone to import from
     // yet, or no folder to import into.
-    let { view }: { view: Extract<Screen, { screen: "setup" }> } = $props()
+    let {
+        view,
+        update,
+    }: { view: Extract<Screen, { screen: "setup" }>; update: string | null } =
+        $props()
 </script>
 
 <!-- Centred under the same 28 px as Sync's screens; a screen too tall for
@@ -72,4 +76,4 @@
     </div>
 </div>
 
-<Footer variant="help" />
+<Footer variant="help" {update} />
