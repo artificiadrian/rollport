@@ -1079,16 +1079,40 @@ pub struct Flow {
     /// The one argument to this run, never written down.
     pub range: Range,
     pub presets: Vec<Preset>,
-    /// The version of a newer Rollport that is downloaded and waits for a
-    /// restart.
-    pub update: Option<String>,
+    pub updates: Updates,
 }
 
-/// A newer Rollport, downloaded and its signature checked, kept until the
-/// window says to restart into it.
-pub struct Downloaded {
-    pub update: tauri_plugin_updater::Update,
-    pub bytes: Vec<u8>,
+/// Whether the app looks for a newer Rollport as it opens, and the one it
+/// found.
+#[derive(Serialize, Clone)]
+pub struct Updates {
+    pub check: bool,
+    pub newer: Option<NewerView>,
+}
+
+#[derive(Serialize, Clone)]
+pub struct NewerView {
+    pub version: String,
+    pub stage: Stage,
+}
+
+#[derive(Serialize, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+pub enum Stage {
+    Offered,
+    Installing,
+    Download,
+}
+
+/// A newer Rollport than this one.
+pub enum Newer {
+    /// Waits for a click, which downloads and installs it.
+    Offered(Box<tauri_plugin_updater::Update>),
+    /// Being downloaded and installed: the version.
+    Installing(String),
+    /// A copy that was not installed, such as the portable .exe, or one whose
+    /// update failed: the version, to fetch by hand from the download page.
+    Download(String),
 }
 
 pub struct State {
@@ -1102,7 +1126,9 @@ pub struct State {
     /// The folder each phone imports into, by `phone_key`. Taking a phone
     /// opens its folder; one never seen is offered the folder in use.
     pub folders: HashMap<String, PathBuf>,
-    pub update: Option<Downloaded>,
+    pub update: Option<Newer>,
+    /// Whether the app looks for a newer Rollport as it opens.
+    pub check_updates: bool,
 }
 
 impl State {
@@ -1116,16 +1142,40 @@ impl State {
             range: Range::Everything,
             folders: HashMap::new(),
             update: None,
+            check_updates: true,
         }
     }
 
-    /// The downloaded update, to install now. None while a copy runs:
-    /// installing ends the app, and the copy with it.
-    pub fn take_update(&mut self) -> Option<Downloaded> {
+    /// The offered update, to download and install now; it is then shown as
+    /// installing. None while a copy runs: installing ends the app, and the
+    /// copy with it.
+    pub fn take_update(&mut self) -> Option<tauri_plugin_updater::Update> {
         if self.copying() {
             return None;
         }
-        self.update.take()
+        match self.update.take() {
+            Some(Newer::Offered(update)) => {
+                self.update = Some(Newer::Installing(update.version.clone()));
+                Some(*update)
+            }
+            other => {
+                self.update = other;
+                None
+            }
+        }
+    }
+
+    /// The downloaded update, to install now. A copy started while it
+    /// downloaded gets it back to offered instead.
+    pub fn install_now(
+        &mut self,
+        update: tauri_plugin_updater::Update,
+    ) -> Option<tauri_plugin_updater::Update> {
+        if self.copying() {
+            self.update = Some(Newer::Offered(Box::new(update)));
+            return None;
+        }
+        Some(update)
     }
 
     /// Offer a picked or dropped folder, not yet taken: Use this folder takes
@@ -1767,10 +1817,23 @@ impl State {
             run: self.run.clone(),
             range: self.range,
             presets,
-            update: self
-                .update
-                .as_ref()
-                .map(|downloaded| downloaded.update.version.clone()),
+            updates: Updates {
+                check: self.check_updates,
+                newer: self.update.as_ref().map(|newer| match newer {
+                    Newer::Offered(update) => NewerView {
+                        version: update.version.clone(),
+                        stage: Stage::Offered,
+                    },
+                    Newer::Installing(version) => NewerView {
+                        version: version.clone(),
+                        stage: Stage::Installing,
+                    },
+                    Newer::Download(version) => NewerView {
+                        version: version.clone(),
+                        stage: Stage::Download,
+                    },
+                }),
+            },
         }
     }
 }

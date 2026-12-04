@@ -17,8 +17,7 @@ use tauri::{
 use library::{Library, read_folder};
 use phone::{copy_all, walk, watch};
 use state::{
-    Downloaded, End, Flow, Folder, FolderFacts, Import, Next, Range, Reading, Report, Roll, State,
-    Takes,
+    End, Flow, Folder, FolderFacts, Import, Newer, Next, Range, Reading, Report, Roll, State, Takes,
 };
 
 trait Context<T> {
@@ -31,8 +30,9 @@ impl<T, E: std::fmt::Display> Context<T> for Result<T, E> {
     }
 }
 
-/// Where we left off, the folder each phone imports into, and how large the
-/// window is drawn: all the app itself remembers. Every answer about
+/// Where we left off, the folder each phone imports into, how large the
+/// window is drawn, and whether to look for updates: all the app itself
+/// remembers. Every answer about
 /// importing belongs to a folder and lives in its rollport-library.db, so
 /// there are no preferences here to grow.
 #[derive(serde::Serialize, serde::Deserialize, Default)]
@@ -42,6 +42,8 @@ struct Remembered {
     /// By `phone_key`, so the file names no phone.
     folders: HashMap<String, PathBuf>,
     zoom: Option<f64>,
+    /// Set when you turn off the look for a newer Rollport as the app opens.
+    no_update_check: bool,
 }
 
 impl Remembered {
@@ -514,10 +516,14 @@ async fn reveal_destination(app: AppHandle) {
 /// Where the help pages are on the site.
 const HELP: &str = "https://artificiadrian.github.io/rollport/help";
 
+/// The site's download page, for a copy that does not update itself.
+const DOWNLOAD: &str = "https://artificiadrian.github.io/rollport/download";
+
 #[derive(serde::Deserialize, Clone, Copy)]
 #[serde(rename_all = "lowercase")]
 enum Page {
     Help,
+    Download,
     Troubleshooting,
     #[serde(rename = "apple-devices")]
     AppleDevices,
@@ -533,6 +539,7 @@ fn show_help(app: AppHandle, page: Page) {
     let version = &app.package_info().version;
     open(match page {
         Page::Help => format!("{HELP}?version={version}").into(),
+        Page::Download => DOWNLOAD.into(),
         Page::Troubleshooting => format!("{HELP}/troubleshooting?version={version}").into(),
         // The Store page the README and the site link to.
         Page::AppleDevices => "https://apps.microsoft.com/detail/9np83lwlpz9k".into(),
@@ -779,47 +786,87 @@ fn menu(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Ask whether a newer Rollport is out, once, as the app opens, and fetch it
-/// while the app is used. Offline, or with no release for this system,
-/// nothing changes: the app works the same without it. A dev build is not a
-/// release, so it never asks.
-async fn fetch_update(app: AppHandle) {
+/// Ask whether a newer Rollport is out, once, as the app opens. Offline, or
+/// with no release for this system, nothing changes: the app works the same
+/// without it. A dev build is not a release, so it never asks.
+async fn check_update(app: AppHandle) {
     use tauri_plugin_updater::UpdaterExt;
 
     if cfg!(debug_assertions) {
         return;
     }
 
-    let fetched = async {
-        let Some(update) = app.updater()?.check().await? else {
-            return Ok(None);
-        };
-        let bytes = update.download(|_, _| {}, || {}).await?;
-        Ok::<_, tauri_plugin_updater::Error>(Some(Downloaded { update, bytes }))
-    }
-    .await;
+    let checked = async { app.updater()?.check().await }.await;
 
-    match fetched {
-        Ok(Some(downloaded)) => with(&app, |state| state.update = Some(downloaded)),
+    match checked {
+        Ok(Some(update)) => with(&app, |state| {
+            if !matches!(state.update, Some(Newer::Installing(_))) {
+                state.update = Some(if updates_itself() {
+                    Newer::Offered(Box::new(update))
+                } else {
+                    Newer::Download(update.version)
+                });
+            }
+        }),
         Ok(None) => {}
         Err(e) => note(&app, &format!("no update: {e}")),
     }
 }
 
-/// Install the downloaded Rollport and start it. On Windows the installer
-/// ends the app by itself.
+/// Whether this copy can replace itself. The portable Windows program
+/// carries the installer's bundle type too, so only the uninstaller the
+/// installer writes beside it tells an installed copy apart.
+fn updates_itself() -> bool {
+    if cfg!(windows) {
+        std::env::current_exe()
+            .ok()
+            .and_then(|program| Some(program.parent()?.join("uninstall.exe")))
+            .is_some_and(|uninstaller| uninstaller.exists())
+    } else {
+        tauri::utils::platform::bundle_type().is_some()
+    }
+}
+
+/// Download the offered Rollport, install it, and start it. On Windows
+/// `install` ends the app itself. When it fails, the download page opens, so
+/// the update can still be had by hand.
 #[tauri::command]
 async fn install_update(app: AppHandle) {
-    let Some(Downloaded { update, bytes }) = with(&app, |state| state.take_update()) else {
+    let Some(update) = with(&app, |state| state.take_update()) else {
+        return;
+    };
+    let version = update.version.clone();
+
+    let bytes = match update.download(|_, _| {}, || {}).await {
+        Ok(bytes) => bytes,
+        Err(e) => return update_failed(&app, version, &e.to_string()),
+    };
+
+    let Some(update) = with(&app, |state| state.install_now(update)) else {
         return;
     };
 
-    let installed = tauri::async_runtime::spawn_blocking(move || update.install(&bytes)).await;
-
-    match installed {
+    match tauri::async_runtime::spawn_blocking(move || update.install(&bytes)).await {
         Ok(Ok(())) => app.restart(),
-        Ok(Err(e)) => note(&app, &format!("cannot install the update: {e}")),
-        Err(e) => note(&app, &format!("cannot install the update: {e}")),
+        Ok(Err(e)) => update_failed(&app, version, &e.to_string()),
+        Err(e) => update_failed(&app, version, &e.to_string()),
+    }
+}
+
+fn update_failed(app: &AppHandle, version: String, reason: &str) {
+    note(app, &format!("cannot install the update: {reason}"));
+    with(app, |state| state.update = Some(Newer::Download(version)));
+    open(DOWNLOAD.into());
+}
+
+/// Look for a newer Rollport as the app opens, or not. Turned on, it looks
+/// now.
+#[tauri::command]
+fn set_update_check(app: AppHandle, check: bool) {
+    Remembered::change(&app, |remembered| remembered.no_update_check = !check);
+    with(&app, |state| state.check_updates = check);
+    if check {
+        tauri::async_runtime::spawn(check_update(app));
     }
 }
 
@@ -902,7 +949,12 @@ pub fn run() {
                 choose_folder(&handle, folder)
             }
 
-            tauri::async_runtime::spawn(fetch_update(handle.clone()));
+            with(&handle, |state| {
+                state.check_updates = !remembered.no_update_check
+            });
+            if !remembered.no_update_check {
+                tauri::async_runtime::spawn(check_update(handle.clone()));
+            }
 
             // The listen stream borrows its connection and is not Send, so it
             // cannot live on the shared runtime.
@@ -923,6 +975,7 @@ pub fn run() {
             reveal_destination,
             show_help,
             install_update,
+            set_update_check,
             zoom
         ])
         .run(tauri::generate_context!())

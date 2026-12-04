@@ -4,14 +4,14 @@
     import Footer from "./Footer.svelte"
     import Prompt from "./Prompt.svelte"
     import { fitText } from "../fit"
-    import { places, tell, type Screen } from "../flow"
+    import { places, tell, type Screen, type Updates } from "../flow"
 
     // What the window says before there is a folder: no phone to import from
     // yet, or no folder to import into.
     let {
         view,
-        update,
-    }: { view: Extract<Screen, { screen: "setup" }>; update: string | null } =
+        updates,
+    }: { view: Extract<Screen, { screen: "setup" }>; updates: Updates } =
         $props()
 </script>
 
@@ -76,4 +76,4 @@
     </div>
 </div>
 
-<Footer variant="help" {update} />
+<Footer variant="help" {updates} />

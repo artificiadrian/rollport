@@ -1,14 +1,17 @@
 <script lang="ts">
     import type { Snippet } from "svelte"
+    import { DropdownMenu } from "bits-ui"
     import { getVersion } from "@tauri-apps/api/app"
-    import { tell } from "../flow"
+    import Check from "@lucide/svelte/icons/check"
+    import ArrowUpRight from "@lucide/svelte/icons/arrow-up-right"
+    import Settings from "@lucide/svelte/icons/settings"
+    import { tell, type Updates } from "../flow"
 
-    // The row at the bottom of every screen, with the help at its end, and
-    // before it the restart into a downloaded update.
+    // The row at the bottom of every screen: a newer Rollport, if one is out,
+    // and at the end a menu with the help and the look for updates.
     let props: {
-        /// A newer Rollport that waits for a restart. Null while a copy
-        /// runs: the restart would end it.
-        update: string | null
+        /// `newer` is null while a copy runs: installing would end it.
+        updates: Updates
     } & (
         | {
               /// A bar: what the run is doing, or the way into Options.
@@ -16,7 +19,7 @@
               children: Snippet
           }
         | {
-              /// Only the help, in the corner where the status bar has it; no
+              /// Only the menu, in the corner where the status bar has it; no
               /// bar, since there is nothing else to hold.
               variant: "help"
           }
@@ -28,6 +31,10 @@
     getVersion()
         .then((answer) => (version = answer))
         .catch(() => {})
+
+    const newer = $derived(props.updates.newer)
+    const item =
+        "flex min-h-8 cursor-default items-center gap-2 rounded-md py-1.5 pr-4 pl-2 outline-none select-none data-highlighted:bg-element"
 </script>
 
 <footer
@@ -38,29 +45,82 @@
     {#if props.variant === "status"}
         {@render props.children()}
     {/if}
-    {#if props.update}
+    {#if newer}
         <button
             type="button"
-            onclick={() => tell("install_update")}
-            title="Rollport {props.update} is downloaded"
-            class="h-6 shrink-0 rounded-full bg-element px-2.5 text-xs font-medium text-ink transition-colors hover:bg-fill active:bg-edge"
+            disabled={newer.stage === "installing"}
+            onclick={() =>
+                newer.stage === "download"
+                    ? tell("show_help", { page: "download" })
+                    : tell("install_update")}
+            title={newer.stage === "download"
+                ? `Rollport ${newer.version} is out. This copy does not update itself: get it from the download page.`
+                : `Download and install Rollport ${newer.version}, then restart`}
+            class="h-6 shrink-0 rounded-full bg-element px-2.5 text-xs font-medium text-ink transition-colors hover:bg-fill active:bg-edge disabled:text-muted disabled:hover:bg-element"
         >
-            Restart to update
+            {#if newer.stage === "installing"}
+                Updating…
+            {:else if newer.stage === "download"}
+                Download {newer.version}
+            {:else}
+                Update to {newer.version}
+            {/if}
         </button>
     {/if}
-    <!-- The help pages, opened in the browser. A 28 px target around the
-         20 px circle; -mr-1 keeps the circle where it was. -->
-    <button
-        type="button"
-        onclick={() => tell("show_help", { page: "help" })}
-        aria-label="Help"
-        title={version ? `Help (Rollport ${version})` : "Help"}
-        class="group -mr-1 grid size-7 shrink-0 place-items-center rounded-full"
-    >
-        <span
-            class="grid size-5 place-items-center rounded-full bg-element font-semibold text-muted transition-colors group-hover:bg-fill group-hover:text-ink group-active:bg-edge"
+    <DropdownMenu.Root>
+        <!-- The help, the update check, and the version. A 28 px target;
+             -mr-1 keeps the cog where the help circle was. -->
+        <DropdownMenu.Trigger
+            aria-label="Help and settings"
+            title="Help and settings"
+            class="-mr-1 grid size-7 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-element hover:text-ink active:bg-fill data-[state=open]:bg-element data-[state=open]:text-ink"
         >
-            ?
-        </span>
-    </button>
+            <Settings size={16} aria-hidden="true" />
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+            <DropdownMenu.Content
+                align="end"
+                sideOffset={4}
+                collisionPadding={8}
+                class="z-60 w-max rounded-lg border border-line bg-canvas p-1 text-sm shadow-lg transition-[opacity,translate] duration-150 ease-out outline-none data-ending-style:translate-y-2 data-ending-style:opacity-0 data-starting-style:translate-y-2 data-starting-style:opacity-0 motion-reduce:transition-none"
+            >
+                <DropdownMenu.Item
+                    class={item}
+                    onSelect={() => tell("show_help", { page: "help" })}
+                >
+                    <span class="w-4 shrink-0"></span>
+                    Help
+                    <ArrowUpRight
+                        size={14}
+                        aria-hidden="true"
+                        class="ml-auto text-muted"
+                    />
+                </DropdownMenu.Item>
+                <DropdownMenu.CheckboxItem
+                    class={item}
+                    checked={props.updates.check}
+                    onCheckedChange={(check) =>
+                        tell("set_update_check", { check })}
+                    closeOnSelect={false}
+                >
+                    {#snippet children({ checked })}
+                        <span class="grid w-4 shrink-0 place-items-center">
+                            {#if checked}
+                                <Check size={16} aria-hidden="true" />
+                            {/if}
+                        </span>
+                        Check for updates automatically
+                    {/snippet}
+                </DropdownMenu.CheckboxItem>
+                {#if version}
+                    <DropdownMenu.Separator class="mx-2 my-1 h-px bg-line" />
+                    <div
+                        class="py-1.5 pr-4 pl-8 text-xs text-muted select-text"
+                    >
+                        Rollport {version}
+                    </div>
+                {/if}
+            </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+    </DropdownMenu.Root>
 </footer>

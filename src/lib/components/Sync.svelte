@@ -854,7 +854,9 @@
      sentence centres on the window. -->
 <Footer
     variant="status"
-    update={view.screen === "importing" ? null : flow.update}
+    updates={view.screen === "importing"
+        ? { ...flow.updates, newer: null }
+        : flow.updates}
 >
     {#if view.screen === "importing"}
         <span class="grow pl-7 text-center"> Stop keeps what is copied. </span>

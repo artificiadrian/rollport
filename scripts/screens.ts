@@ -141,7 +141,7 @@ const base: Flow = {
         { range: { range: "last", days: 30 }, items: 75 },
         { range: { range: "last", days: 365 }, items: 224 },
     ],
-    update: null,
+    updates: { check: true, newer: null },
 }
 const finished = (
     end: Report,
@@ -383,9 +383,25 @@ const STATES: State[] = [
         folder: folder({ free: 120e6 }),
     }),
     state("ready-network", "", { folder: folder({ network: true }) }),
-    state("ready-update", "A newer Rollport waits for a restart", {
-        update: "0.3.0",
+    state("ready-update", "A newer Rollport is out, for a click", {
+        updates: { check: true, newer: { version: "0.3.0", stage: "offered" } },
     }),
+    state("ready-updating", "The click downloads and installs it", {
+        updates: {
+            check: true,
+            newer: { version: "0.3.0", stage: "installing" },
+        },
+    }),
+    state(
+        "ready-update-download",
+        "A copy that does not update itself, such as the portable .exe",
+        {
+            updates: {
+                check: true,
+                newer: { version: "0.3.0", stage: "download" },
+            },
+        },
+    ),
     state(
         "ready-undated",
         "Photos' dates could not be read, in a folder that takes the Hidden album",
@@ -717,6 +733,28 @@ const STATES: State[] = [
                 await options(page)
                 await menu(page, "File names, saved with this folder")
             },
+        },
+    ),
+    state(
+        "ready-settings-menu",
+        "The menu at the end of the footer: help, updates, version",
+        {},
+        {
+            act: (page) =>
+                page.getByRole("button", { name: "Help and settings" }).click(),
+        },
+    ),
+    state(
+        "setup-settings-menu",
+        "The same menu where there is no bar, the update check off",
+        {
+            folder: { folder: "unset", suggested: "~/Pictures/iPhone" },
+            roll: null,
+            updates: { check: false, newer: null },
+        },
+        {
+            act: (page) =>
+                page.getByRole("button", { name: "Help and settings" }).click(),
         },
     ),
     state(

@@ -232,7 +232,7 @@
      it: a window that fits each screen jumps as the screens change. -->
 <main class="flex h-screen cursor-default flex-col text-sm select-none">
     {#if view.screen === "setup"}
-        <Setup {view} update={flow.update} />
+        <Setup {view} updates={flow.updates} />
     {:else if flow.folder.folder === "known"}
         <Sync {view} {flow} folder={flow.folder} />
     {/if}

@@ -212,7 +212,7 @@ function demo() {
         run: null,
         range: { range: "everything" },
         presets: presets(EVERYTHING),
-        update: null,
+        updates: { check: true, newer: null },
     }
 
     // The stills that start somewhere other than ready.
@@ -478,6 +478,16 @@ function demo() {
             },
             rescan: () => rescan(),
             // Rust counts again for the new range or kinds; so does this.
+            // The tick is kept for this visit only.
+            set_update_check: (args) => {
+                publish({
+                    ...flow,
+                    updates: {
+                        ...flow.updates,
+                        check: args["check"] as boolean,
+                    },
+                })
+            },
             set_range: (args) => {
                 flow = { ...flow, range: args["range"] as Range }
                 recount()

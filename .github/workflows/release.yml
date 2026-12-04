@@ -7,9 +7,9 @@
 # always gives the newest release's file, and the site links to that.
 # Each build is also signed for the updater, with the key in the
 # TAURI_SIGNING_PRIVATE_KEY secret, and tauri-action writes latest.json, which
-# the app reads from the newest release as it opens. The three jobs each add
-# their system to latest.json and can overwrite each other: before publishing
-# the draft, check that it names darwin, windows and linux.
+# the app reads from the newest release as it opens. The jobs run one at a
+# time: each reads latest.json, adds its system, and uploads it again, so two
+# at once would drop one system.
 name: Release
 
 on:
@@ -22,6 +22,7 @@ jobs:
       contents: write
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         include:
           # One Mac download for both Apple silicon and Intel.
