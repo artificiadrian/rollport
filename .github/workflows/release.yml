@@ -12,8 +12,8 @@
 # needs the owner's approval, set on GitHub, so no pushed change to this file
 # can reach the key without them; the three builds wait on it together.
 # Each build adds its system to latest.json as it ends. Two that end within the
-# same seconds can drop one, so check that the draft's latest.json lists all
-# three systems before publishing, and run a missing one again.
+# same seconds can drop one; the last job checks for that, and a missing
+# system is fixed by running its build again.
 name: Release
 
 on:
@@ -102,3 +102,23 @@ jobs:
           args: ${{ matrix.args }}
           releaseAssetNamePattern: ${{ matrix.names }}
           uploadPlainBinary: ${{ matrix.plain || false }}
+
+  # Fails if a system is missing from latest.json, which two builds ending
+  # at once can cause. It writes nothing; run the missing build again.
+  check:
+    name: Check latest.json
+    needs: build
+    runs-on: ubuntu-latest
+    # Only a token that may write can see a draft release.
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - run: |
+          gh release download "$TAG" --pattern latest.json --output latest.json
+          jq -e '.platforms | has("darwin-aarch64") and has("darwin-x86_64")
+            and has("windows-x86_64") and has("linux-x86_64")' latest.json ||
+            { echo "::error::latest.json is missing a system. Run its build again."; exit 1; }
