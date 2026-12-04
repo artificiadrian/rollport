@@ -998,8 +998,11 @@ async function overflow(page: Page) {
     })
 }
 
-const only = process.argv[2]
-const states = STATES.filter((s) => !only || s.name.includes(only))
+// Only the states whose names hold one of the words given, or every state.
+const only = process.argv.slice(2)
+const states = STATES.filter(
+    (s) => only.length === 0 || only.some((word) => s.name.includes(word)),
+)
 
 execFileSync("pnpm", ["build"], { cwd: fileURLToPath(root), stdio: "inherit" })
 await rm(out, { recursive: true, force: true })

@@ -9,6 +9,7 @@
     import RotateCw from "@lucide/svelte/icons/rotate-cw"
     import ArrowUpRight from "@lucide/svelte/icons/arrow-up-right"
     import Settings from "@lucide/svelte/icons/settings"
+    import TriangleAlert from "@lucide/svelte/icons/triangle-alert"
     import { tell, type Updates } from "../flow"
 
     // The row at the bottom of every screen, with a menu at its end: the
@@ -176,10 +177,22 @@
                             </span>
                             <span
                                 class={[
-                                    "block text-xs",
-                                    failed ? "text-tomato-11" : "text-muted",
+                                    "flex w-fit items-center gap-1 text-xs",
+                                    // A failure reads as a small alert.
+                                    failed
+                                        ? "mt-0.5 rounded-sm bg-tomato-3 px-1.5 py-0.5 text-tomato-11"
+                                        : "text-muted",
                                 ]}
                             >
+                                <!-- The mark every failure in the app carries. -->
+                                {#if failed}
+                                    <TriangleAlert
+                                        size={12}
+                                        strokeWidth={2.5}
+                                        aria-hidden="true"
+                                        class="shrink-0"
+                                    />
+                                {/if}
                                 {sub}
                             </span>
                         </span>

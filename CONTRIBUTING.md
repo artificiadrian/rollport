@@ -20,6 +20,7 @@ pnpm install
 pnpm tauri dev      # run it
 pnpm tauri build    # build it
 pnpm screens        # every state of the window, photographed into screens/index.html
+pnpm screens update ready-one   # only the states whose names hold one of these
 pnpm clip           # the README's clip, light and dark, into docs/ (needs brew install webp)
 ```
 
