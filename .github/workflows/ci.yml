@@ -105,3 +105,7 @@ jobs:
     permissions:
       contents: write
     uses: ./.github/workflows/release.yml
+    # Without it the build sees no secrets, not even those of the "signing"
+    # environment it names. The repository itself keeps no secrets; the key
+    # is only in that environment.
+    secrets: inherit

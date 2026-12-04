@@ -26,9 +26,8 @@ jobs:
   build:
     name: Build for ${{ matrix.system }}
     # The signing key and its password are secrets of this environment, which
-    # only v* tags may use and which waits for the owner's approval. A called
-    # workflow gets no repository secrets from its caller, but it does get
-    # those of an environment it names.
+    # only v* tags may use and which waits for the owner's approval. They
+    # reach this called workflow only because ci.yml passes secrets on.
     environment: signing
     permissions:
       contents: write
