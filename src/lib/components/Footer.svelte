@@ -34,6 +34,25 @@
         .catch(() => {})
 
     const newer = $derived(props.updates.newer)
+    // What a click on the update does, said under its version.
+    const sub = $derived(
+        newer?.stage === "installing"
+            ? "Installing, then restarting"
+            : newer?.stage === "download"
+              ? "On the website"
+              : "Restarts to update",
+    )
+    const short = $derived(
+        newer?.stage === "download"
+            ? "Download"
+            : newer?.stage === "installing"
+              ? "Updating"
+              : "Update",
+    )
+    const act = () =>
+        newer?.stage === "download"
+            ? tell("show_help", { page: "download" })
+            : tell("install_update")
     const item =
         "flex min-h-9 cursor-default items-center gap-2.5 rounded-md px-2 py-2 outline-none select-none data-disabled:text-muted data-highlighted:bg-element"
 </script>
@@ -49,7 +68,7 @@
     <DropdownMenu.Root>
         <!-- The help, the update check, and the version. A 28 px target;
              -mr-1 keeps the cog where the help circle was. A dot on it says
-             a newer Rollport is out, offered inside. -->
+             a newer Rollport is out, offered at the end of the menu. -->
         <DropdownMenu.Trigger
             aria-label={newer
                 ? `Help and settings, Rollport ${newer.version} is out`
@@ -61,6 +80,10 @@
         >
             <Settings size={16} aria-hidden="true" />
             {#if newer}
+                <!-- Pulses a few times as it appears, then stays still. -->
+                <span
+                    class="absolute top-1 right-1 size-2 animate-ping rounded-full bg-ink [animation-iteration-count:3] motion-reduce:hidden"
+                ></span>
                 <span
                     class={[
                         "absolute top-1 right-1 size-2 rounded-full bg-ink ring-2",
@@ -80,52 +103,9 @@
             >
                 <!-- Which Rollport this is, where a bug report can find it:
                      there is no About window on Windows or Linux. -->
-                <div class="px-2 pt-1.5 pb-1 text-xs text-muted select-text">
+                <div class="px-2 py-2 text-xs text-muted select-text">
                     Rollport {version}
                 </div>
-                {#if newer}
-                    <DropdownMenu.Item
-                        class={item}
-                        disabled={newer.stage === "installing"}
-                        onSelect={() =>
-                            newer.stage === "download"
-                                ? tell("show_help", { page: "download" })
-                                : tell("install_update")}
-                        title={newer.stage === "download"
-                            ? "This copy does not update itself: the download page has the new one."
-                            : "Downloads and installs it, then restarts Rollport"}
-                    >
-                        {#if newer.stage === "installing"}
-                            <LoaderCircle
-                                size={16}
-                                aria-hidden="true"
-                                class="shrink-0 animate-spin text-muted motion-reduce:animate-none"
-                            />
-                            <span class="grow">
-                                Updating to {newer.version}…
-                            </span>
-                        {:else}
-                            <Download
-                                size={16}
-                                aria-hidden="true"
-                                class="shrink-0 text-ink"
-                            />
-                            <span class="grow font-medium">
-                                {newer.stage === "download"
-                                    ? `Download ${newer.version}`
-                                    : `Update to ${newer.version}`}
-                            </span>
-                            {#if newer.stage === "download"}
-                                <ArrowUpRight
-                                    size={14}
-                                    aria-hidden="true"
-                                    class="shrink-0 text-faint"
-                                />
-                            {/if}
-                        {/if}
-                    </DropdownMenu.Item>
-                    <DropdownMenu.Separator class="mx-2 my-1 h-px bg-line" />
-                {/if}
                 <DropdownMenu.CheckboxItem
                     class={item}
                     checked={props.updates.check}
@@ -174,6 +154,39 @@
                         class="shrink-0 text-faint"
                     />
                 </DropdownMenu.Item>
+                {#if newer}
+                    <DropdownMenu.Separator class="-mx-1 my-1 h-px bg-line" />
+                    <DropdownMenu.Item
+                        class="flex cursor-default items-center gap-3 rounded-md px-2 py-2 outline-none select-none data-highlighted:bg-element"
+                        disabled={newer.stage === "installing"}
+                        onSelect={act}
+                    >
+                        <span class="min-w-0 grow">
+                            <span class="block font-medium text-ink">
+                                Rollport {newer.version}
+                            </span>
+                            <span class="block text-xs text-muted">
+                                {sub}
+                            </span>
+                        </span>
+                        <span
+                            class="flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-ink px-2.5 text-xs font-medium text-canvas"
+                        >
+                            {#if newer.stage === "installing"}
+                                <LoaderCircle
+                                    size={13}
+                                    aria-hidden="true"
+                                    class="animate-spin motion-reduce:animate-none"
+                                />
+                            {:else if newer.stage === "download"}
+                                <ArrowUpRight size={13} aria-hidden="true" />
+                            {:else}
+                                <Download size={13} aria-hidden="true" />
+                            {/if}
+                            {short}
+                        </span>
+                    </DropdownMenu.Item>
+                {/if}
             </DropdownMenu.Content>
         </DropdownMenu.Portal>
     </DropdownMenu.Root>
