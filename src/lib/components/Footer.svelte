@@ -6,6 +6,7 @@
     import Download from "@lucide/svelte/icons/download"
     import LoaderCircle from "@lucide/svelte/icons/loader-circle"
     import RefreshCw from "@lucide/svelte/icons/refresh-cw"
+    import RotateCw from "@lucide/svelte/icons/rotate-cw"
     import ArrowUpRight from "@lucide/svelte/icons/arrow-up-right"
     import Settings from "@lucide/svelte/icons/settings"
     import { tell, type Updates } from "../flow"
@@ -34,20 +35,28 @@
         .catch(() => {})
 
     const newer = $derived(props.updates.newer)
-    // What a click on the update does, said under its version.
+    // What a click on the update does, or why the last try failed.
     const sub = $derived(
         newer?.stage === "installing"
             ? "Installing, then restarting"
-            : newer?.stage === "download"
-              ? "On the website"
-              : "Restarts to update",
+            : newer?.stage === "retry"
+              ? newer.reason
+              : newer?.stage === "download"
+                ? (newer.reason ?? "On the website")
+                : "Restarts to update",
+    )
+    const failed = $derived(
+        newer?.stage === "retry" ||
+            (newer?.stage === "download" && !!newer.reason),
     )
     const short = $derived(
         newer?.stage === "download"
             ? "Download"
             : newer?.stage === "installing"
               ? "Updating"
-              : "Update",
+              : newer?.stage === "retry"
+                ? "Try again"
+                : "Update",
     )
     const act = () =>
         newer?.stage === "download"
@@ -165,7 +174,12 @@
                             <span class="block font-medium text-ink">
                                 Rollport {newer.version}
                             </span>
-                            <span class="block text-xs text-muted">
+                            <span
+                                class={[
+                                    "block text-xs",
+                                    failed ? "text-tomato-11" : "text-muted",
+                                ]}
+                            >
                                 {sub}
                             </span>
                         </span>
@@ -180,6 +194,8 @@
                                 />
                             {:else if newer.stage === "download"}
                                 <ArrowUpRight size={13} aria-hidden="true" />
+                            {:else if newer.stage === "retry"}
+                                <RotateCw size={13} aria-hidden="true" />
                             {:else}
                                 <Download size={13} aria-hidden="true" />
                             {/if}

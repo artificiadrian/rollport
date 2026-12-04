@@ -1093,15 +1093,17 @@ pub struct Updates {
 #[derive(Serialize, Clone)]
 pub struct NewerView {
     pub version: String,
+    #[serde(flatten)]
     pub stage: Stage,
 }
 
-#[derive(Serialize, Clone, Copy)]
-#[serde(rename_all = "camelCase")]
+#[derive(Serialize, Clone)]
+#[serde(tag = "stage", rename_all = "camelCase")]
 pub enum Stage {
     Offered,
     Installing,
-    Download,
+    Retry { reason: String },
+    Download { reason: Option<String> },
 }
 
 /// A newer Rollport than this one.
@@ -1110,9 +1112,19 @@ pub enum Newer {
     Offered(Box<tauri_plugin_updater::Update>),
     /// Being downloaded and installed: the version.
     Installing(String),
-    /// A copy that was not installed, such as the portable .exe, or one whose
-    /// update failed: the version, to fetch by hand from the download page.
-    Download(String),
+    /// The download failed, say for want of a connection: why, and the update
+    /// to try again.
+    Retry {
+        update: Box<tauri_plugin_updater::Update>,
+        reason: String,
+    },
+    /// To fetch by hand from the download page: a copy that was not
+    /// installed, such as the portable .exe, or one that could not install
+    /// the update, and why. Trying again would fail the same way.
+    Download {
+        version: String,
+        reason: Option<String>,
+    },
 }
 
 pub struct State {
@@ -1146,15 +1158,15 @@ impl State {
         }
     }
 
-    /// The offered update, to download and install now; it is then shown as
-    /// installing. None while a copy runs: installing ends the app, and the
+    /// The offered update, or the one to try again, to download and install
+    /// now; it is then shown as installing. None while a copy runs: installing ends the app, and the
     /// copy with it.
     pub fn take_update(&mut self) -> Option<tauri_plugin_updater::Update> {
         if self.copying() {
             return None;
         }
         match self.update.take() {
-            Some(Newer::Offered(update)) => {
+            Some(Newer::Offered(update) | Newer::Retry { update, .. }) => {
                 self.update = Some(Newer::Installing(update.version.clone()));
                 Some(*update)
             }
@@ -1828,9 +1840,17 @@ impl State {
                         version: version.clone(),
                         stage: Stage::Installing,
                     },
-                    Newer::Download(version) => NewerView {
+                    Newer::Retry { update, reason } => NewerView {
+                        version: update.version.clone(),
+                        stage: Stage::Retry {
+                            reason: reason.clone(),
+                        },
+                    },
+                    Newer::Download { version, reason } => NewerView {
                         version: version.clone(),
-                        stage: Stage::Download,
+                        stage: Stage::Download {
+                            reason: reason.clone(),
+                        },
                     },
                 }),
             },

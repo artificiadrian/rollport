@@ -804,7 +804,10 @@ async fn check_update(app: AppHandle) {
                 state.update = Some(if updates_itself() {
                     Newer::Offered(Box::new(update))
                 } else {
-                    Newer::Download(update.version)
+                    Newer::Download {
+                        version: update.version,
+                        reason: None,
+                    }
                 });
             }
         }),
@@ -828,10 +831,12 @@ fn updates_itself() -> bool {
 }
 
 /// Download the offered Rollport, install it, and start it. On Windows
-/// `install` ends the app itself. When it fails, the download page opens, so
-/// the update can still be had by hand.
+/// `install` ends the app itself. A download that fails can be tried again;
+/// an install that fails would fail again, so the download page is offered.
 #[tauri::command]
 async fn install_update(app: AppHandle) {
+    use tauri_plugin_updater::Error;
+
     let Some(update) = with(&app, |state| state.take_update()) else {
         return;
     };
@@ -839,24 +844,39 @@ async fn install_update(app: AppHandle) {
 
     let bytes = match update.download(|_, _| {}, || {}).await {
         Ok(bytes) => bytes,
-        Err(e) => return update_failed(&app, version, &e.to_string()),
+        Err(e) => {
+            note(&app, &format!("cannot download the update: {e}"));
+            let reason = match e {
+                Error::Reqwest(_) | Error::Network(_) => "No connection",
+                Error::Minisign(_) | Error::SignatureUtf8(_) => "The download did not check out",
+                _ => "Could not download",
+            };
+            with(&app, |state| {
+                state.update = Some(Newer::Retry {
+                    update: Box::new(update),
+                    reason: reason.into(),
+                })
+            });
+            return;
+        }
     };
 
     let Some(update) = with(&app, |state| state.install_now(update)) else {
         return;
     };
 
-    match tauri::async_runtime::spawn_blocking(move || update.install(&bytes)).await {
+    let failed = match tauri::async_runtime::spawn_blocking(move || update.install(&bytes)).await {
         Ok(Ok(())) => app.restart(),
-        Ok(Err(e)) => update_failed(&app, version, &e.to_string()),
-        Err(e) => update_failed(&app, version, &e.to_string()),
-    }
-}
-
-fn update_failed(app: &AppHandle, version: String, reason: &str) {
-    note(app, &format!("cannot install the update: {reason}"));
-    with(app, |state| state.update = Some(Newer::Download(version)));
-    open(DOWNLOAD.into());
+        Ok(Err(e)) => e.to_string(),
+        Err(e) => e.to_string(),
+    };
+    note(&app, &format!("cannot install the update: {failed}"));
+    with(&app, |state| {
+        state.update = Some(Newer::Download {
+            version,
+            reason: Some("Could not install".into()),
+        })
+    });
 }
 
 /// Look for a newer Rollport as the app opens, or not. Turned on, it looks

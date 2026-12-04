@@ -417,7 +417,37 @@ const STATES: State[] = [
         {
             updates: {
                 check: true,
-                newer: { version: "0.3.0", stage: "download" },
+                newer: { version: "0.3.0", stage: "download", reason: null },
+            },
+        },
+        { act: settings },
+    ),
+    state(
+        "ready-update-retry-menu",
+        "The download failed: no connection, try again",
+        {
+            updates: {
+                check: true,
+                newer: {
+                    version: "0.3.0",
+                    stage: "retry",
+                    reason: "No connection",
+                },
+            },
+        },
+        { act: settings },
+    ),
+    state(
+        "ready-update-failed-menu",
+        "The install failed: the download page instead",
+        {
+            updates: {
+                check: true,
+                newer: {
+                    version: "0.3.0",
+                    stage: "download",
+                    reason: "Could not install",
+                },
             },
         },
         { act: settings },
