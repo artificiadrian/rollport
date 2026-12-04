@@ -192,6 +192,9 @@ const options = (page: Page) =>
 
 const menu = (page: Page, name: string) =>
     page.getByRole("combobox", { name }).click()
+// The cog at the end of the footer, whose name says when an update is out.
+const settings = (page: Page) =>
+    page.getByRole("button", { name: /^Help and settings/ }).click()
 
 async function choose(page: Page, name: string, item: string) {
     await menu(page, name)
@@ -383,17 +386,33 @@ const STATES: State[] = [
         folder: folder({ free: 120e6 }),
     }),
     state("ready-network", "", { folder: folder({ network: true }) }),
-    state("ready-update", "A newer Rollport is out, for a click", {
+    state("ready-update", "A newer Rollport is out: a dot on the cog", {
         updates: { check: true, newer: { version: "0.3.0", stage: "offered" } },
     }),
-    state("ready-updating", "The click downloads and installs it", {
-        updates: {
-            check: true,
-            newer: { version: "0.3.0", stage: "installing" },
-        },
-    }),
     state(
-        "ready-update-download",
+        "ready-update-menu",
+        "The menu offers it",
+        {
+            updates: {
+                check: true,
+                newer: { version: "0.3.0", stage: "offered" },
+            },
+        },
+        { act: settings },
+    ),
+    state(
+        "ready-updating-menu",
+        "The click downloads and installs it",
+        {
+            updates: {
+                check: true,
+                newer: { version: "0.3.0", stage: "installing" },
+            },
+        },
+        { act: settings },
+    ),
+    state(
+        "ready-update-download-menu",
         "A copy that does not update itself, such as the portable .exe",
         {
             updates: {
@@ -401,6 +420,7 @@ const STATES: State[] = [
                 newer: { version: "0.3.0", stage: "download" },
             },
         },
+        { act: settings },
     ),
     state(
         "ready-undated",
@@ -740,8 +760,7 @@ const STATES: State[] = [
         "The menu at the end of the footer: help, updates, version",
         {},
         {
-            act: (page) =>
-                page.getByRole("button", { name: "Help and settings" }).click(),
+            act: settings,
         },
     ),
     state(
@@ -753,8 +772,7 @@ const STATES: State[] = [
             updates: { check: false, newer: null },
         },
         {
-            act: (page) =>
-                page.getByRole("button", { name: "Help and settings" }).click(),
+            act: settings,
         },
     ),
     state(
