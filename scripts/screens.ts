@@ -24,7 +24,7 @@ import {
 } from "../src/lib/flow.ts"
 
 const root = new URL("../", import.meta.url)
-const build = fileURLToPath(new URL("build/", root))
+const build = fileURLToPath(new URL("dist/", root))
 const photos = fileURLToPath(new URL("site/demo/photos/", root))
 const out = new URL("screens/", root)
 

@@ -11,7 +11,7 @@
     import FolderIcon from "@lucide/svelte/icons/folder"
     import FolderOpen from "@lucide/svelte/icons/folder-open"
     import ImageIcon from "@lucide/svelte/icons/image"
-    import { ICONS } from "$lib/icons"
+    import { ICONS } from "../icons"
     import RotateCw from "@lucide/svelte/icons/rotate-cw"
     import SlidersHorizontal from "@lucide/svelte/icons/sliders-horizontal"
     import Smartphone from "@lucide/svelte/icons/smartphone"
@@ -19,14 +19,14 @@
     import Unplug from "@lucide/svelte/icons/unplug"
     import TriangleAlert from "@lucide/svelte/icons/triangle-alert"
     import HardDrive from "@lucide/svelte/icons/hard-drive"
-    import Button from "$lib/components/Button.svelte"
-    import { fitText } from "$lib/fit"
-    import Footer from "$lib/components/Footer.svelte"
-    import HelpLink from "$lib/components/HelpLink.svelte"
-    import Menu from "$lib/components/Menu.svelte"
-    import Options from "$lib/components/Options.svelte"
-    import Prompt from "$lib/components/Prompt.svelte"
-    import Reason from "$lib/components/Reason.svelte"
+    import Button from "./Button.svelte"
+    import { fitText } from "../fit"
+    import Footer from "./Footer.svelte"
+    import HelpLink from "./HelpLink.svelte"
+    import Menu from "./Menu.svelte"
+    import Options from "./Options.svelte"
+    import Prompt from "./Prompt.svelte"
+    import Reason from "./Reason.svelte"
     import {
         count,
         linux,
@@ -40,7 +40,7 @@
         type Flow,
         type Folder,
         type Screen,
-    } from "$lib/flow"
+    } from "../flow"
 
     // The screen every run after the first opens on: where from, where to,
     // and one thing in the middle — how many are new, how far the copy is,

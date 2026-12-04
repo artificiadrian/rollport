@@ -1,6 +1,6 @@
 # Contributing
 
-[Tauri 2](https://tauri.app) + SvelteKit. The iPhone side uses the
+[Tauri 2](https://tauri.app) + Svelte 5 on Vite. The iPhone side uses the
 [`idevice`](https://crates.io/crates/idevice) crate.
 
 ## What you need

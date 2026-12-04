@@ -8,7 +8,7 @@
 @import "@radix-ui/colors/orange-dark.css";
 
 /* Radix turns its dark scales on with a class, not with the system setting.
-   app.html sets the class from the system setting, and dark: follows it too,
+   index.html sets the class from the system setting, and dark: follows it too,
    so the two cannot disagree. */
 @custom-variant dark (&:where(.dark, .dark *));
 

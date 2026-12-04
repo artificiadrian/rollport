@@ -4,8 +4,8 @@
     import ChevronDown from "@lucide/svelte/icons/chevron-down"
     import EyeOff from "@lucide/svelte/icons/eye-off"
     import Lock from "@lucide/svelte/icons/lock"
-    import Menu from "$lib/components/Menu.svelte"
-    import { ICONS } from "$lib/icons"
+    import Menu from "./Menu.svelte"
+    import { ICONS } from "../icons"
     import {
         EVERYTHING,
         KINDS,
@@ -19,7 +19,7 @@
         type Folder,
         type Range,
         type Roll,
-    } from "$lib/flow"
+    } from "../flow"
 
     // What the popover under Options holds: which dates this run takes, and
     // the two answers the folder keeps in its rollport-library.db — what it takes in and

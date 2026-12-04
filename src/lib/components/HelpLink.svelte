@@ -1,6 +1,6 @@
 <script lang="ts">
     import type { Snippet } from "svelte"
-    import { tell } from "$lib/flow"
+    import { tell } from "../flow"
 
     // Under what went wrong: a page that helps, opened in the browser.
     let {

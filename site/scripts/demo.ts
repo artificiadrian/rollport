@@ -13,7 +13,7 @@ const out = new URL("../public/demo/", import.meta.url)
 execFileSync("pnpm", ["build"], { cwd: fileURLToPath(app), stdio: "inherit" })
 
 await rm(out, { recursive: true, force: true })
-await cp(new URL("build/", app), out, { recursive: true })
+await cp(new URL("dist/", app), out, { recursive: true })
 await cp(new URL("../demo/photos/", import.meta.url), new URL("photos/", out), {
     recursive: true,
 })
@@ -22,16 +22,9 @@ const page = new URL("index.html", out)
 const fake = stripTypeScriptTypes(
     await readFile(new URL("../demo/tauri.ts", import.meta.url), "utf8"),
 )
-const built = await readFile(page, "utf8")
-// The app loads its code from /_app/, and here that is /demo/_app/ under the
-// site's base. Its base path it works out from the page's own address (hash
-// router).
-if (!built.includes('"/_app/'))
-    throw new Error(
-        "the app's index.html no longer loads /_app/; update scripts/demo.ts",
-    )
-const html = built
-    .replaceAll('"/_app/', `"${url("/demo/_app/")}`)
+// The app loads its code by relative paths (vite.config.ts), so it runs
+// under /demo/ as it is.
+const html = (await readFile(page, "utf8"))
     // A frame shows no icon, and the app's icon path has no base.
     .replace(/<link rel="icon"[^>]*>\s*/, "")
     // Before the app's own scripts, which reach for the Tauri globals at once.
@@ -98,7 +91,7 @@ for (const os of SYSTEMS)
             await tab.waitForTimeout(500)
         }
         const saved = await tab.evaluate(() => {
-            // Only app.html's theme script stays: light and dark follow the system.
+            // Only index.html's theme script stays: light and dark follow the system.
             for (const script of document.querySelectorAll("script"))
                 if (!script.textContent.includes("prefers-color-scheme"))
                     script.remove()

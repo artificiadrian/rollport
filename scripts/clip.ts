@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url"
 import { chromium } from "playwright"
 
 const root = new URL("../", import.meta.url)
-const build = fileURLToPath(new URL("build/", root))
+const build = fileURLToPath(new URL("dist/", root))
 const photos = fileURLToPath(new URL("site/demo/photos/", root))
 const docs = fileURLToPath(new URL("docs/", root))
 
@@ -135,7 +135,7 @@ async function record(scheme: "light" | "dark", out: string) {
         colorScheme: scheme,
         reducedMotion: "no-preference",
     })
-    // The fake's photo paths are relative to the app's page, under /app/.
+    // The app's files and the fake's photo paths are relative to its page, under /app/.
     await page.route("http://app.local/**", (route) => {
         const path = new URL(route.request().url()).pathname
         if (path === "/")
@@ -145,7 +145,7 @@ async function record(scheme: "light" | "dark", out: string) {
         const photo = path.indexOf("/photos/")
         if (photo >= 0)
             return route.fulfill({ path: photos + path.slice(photo + 8) })
-        return route.fulfill({ path: build + path })
+        return route.fulfill({ path: build + path.replace(/^\/app\//, "/") })
     })
 
     const shots: { file: string; at: number }[] = []

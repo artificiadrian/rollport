@@ -1,10 +1,10 @@
 <script lang="ts">
     import FolderIcon from "@lucide/svelte/icons/folder"
-    import Button from "$lib/components/Button.svelte"
-    import Footer from "$lib/components/Footer.svelte"
-    import Prompt from "$lib/components/Prompt.svelte"
-    import { fitText } from "$lib/fit"
-    import { places, tell, type Screen } from "$lib/flow"
+    import Button from "./Button.svelte"
+    import Footer from "./Footer.svelte"
+    import Prompt from "./Prompt.svelte"
+    import { fitText } from "../fit"
+    import { places, tell, type Screen } from "../flow"
 
     // What the window says before there is a folder: no phone to import from
     // yet, or no folder to import into.

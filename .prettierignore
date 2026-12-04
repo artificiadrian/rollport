@@ -1,10 +1,10 @@
-.svelte-kit
-build
+.svelte-check
+dist
 node_modules
 pnpm-lock.yaml
 src-tauri/gen
 src-tauri/target
-static
+public
 site/dist
 site/.astro
 site/public/demo

@@ -1,7 +1,7 @@
 <script lang="ts">
     import type { Snippet } from "svelte"
     import { getVersion } from "@tauri-apps/api/app"
-    import { tell } from "$lib/flow"
+    import { tell } from "../flow"
 
     // The row at the bottom of every screen, with the help at its end, and
     // before it the restart into a downloaded update.

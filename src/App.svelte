@@ -6,9 +6,17 @@
     import { prefersReducedMotion } from "svelte/motion"
     import { fade } from "svelte/transition"
     import FolderInput from "@lucide/svelte/icons/folder-input"
-    import Setup from "$lib/components/Setup.svelte"
-    import Sync from "$lib/components/Sync.svelte"
-    import { QUIET, count, mac, screen, size, tell, type Flow } from "$lib/flow"
+    import Setup from "./lib/components/Setup.svelte"
+    import Sync from "./lib/components/Sync.svelte"
+    import {
+        QUIET,
+        count,
+        mac,
+        screen,
+        size,
+        tell,
+        type Flow,
+    } from "./lib/flow"
 
     let flow = $state<Flow>(QUIET)
 
@@ -220,7 +228,9 @@
 
 <svelte:window onkeydown={keys} onclickcapture={once} onkeydowncapture={once} />
 
-<main class="flex h-full cursor-default flex-col text-sm select-none">
+<!-- The window has one size, set in tauri.conf.json, and every screen fills
+     it: a window that fits each screen jumps as the screens change. -->
+<main class="flex h-screen cursor-default flex-col text-sm select-none">
     {#if view.screen === "setup"}
         <Setup {view} update={flow.update} />
     {:else if flow.folder.folder === "known"}

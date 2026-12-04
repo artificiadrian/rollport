@@ -5,7 +5,7 @@ import Scan from "@lucide/svelte/icons/scan"
 import SquarePen from "@lucide/svelte/icons/square-pen"
 import Target from "@lucide/svelte/icons/target"
 import Video from "@lucide/svelte/icons/video"
-import type { Kind } from "$lib/flow"
+import type { Kind } from "./flow"
 
 /// What each kind of file looks like: in Media types, and on a print with
 /// no photo of its own.

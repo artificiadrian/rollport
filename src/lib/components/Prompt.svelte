@@ -5,9 +5,9 @@
     import LoaderCircle from "@lucide/svelte/icons/loader-circle"
     import Lock from "@lucide/svelte/icons/lock"
     import TriangleAlert from "@lucide/svelte/icons/triangle-alert"
-    import HelpLink from "$lib/components/HelpLink.svelte"
-    import Reason from "$lib/components/Reason.svelte"
-    import type { Said } from "$lib/flow"
+    import HelpLink from "./HelpLink.svelte"
+    import Reason from "./Reason.svelte"
+    import type { Said } from "../flow"
 
     let {
         said,
