@@ -178,6 +178,10 @@ pub struct Media {
     /// shows it. What the file is named and dated with.
     pub taken: chrono::DateTime<chrono::FixedOffset>,
     pub kind: Kind,
+    /// In the Photos app's Hidden album, as Photos' record says. A Live
+    /// Photo's clip and an edit are hidden with their photo. False when the
+    /// record could not be read: then nobody knows.
+    pub hidden: bool,
 }
 
 /// What a file is, as Photos files it. Without Photos' record a file is a
@@ -263,6 +267,7 @@ impl Media {
             mtime: when,
             taken: here(when),
             kind: Kind::of(path),
+            hidden: false,
         }
     }
 }
@@ -488,12 +493,35 @@ impl Range {
 /// The short clip with each Live Photo is part of a picture rather than a
 /// film of its own, and most of what a camera roll weighs. It is taken only
 /// with the Live Photos themselves.
+///
+/// Beside the kinds, whether it takes the photos and videos of the Hidden
+/// album, of any kind. Somebody hid them from whoever looks at the iPhone, so
+/// a folder leaves them there until it is told otherwise: one that has never
+/// said, from before this was asked, does too.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Takes(u8);
 
+/// The bit past every kind's that says the Hidden album is taken.
+const HIDDEN: u8 = 1 << 7;
+/// How the folder and the window write it, among the kinds.
+const HIDDEN_NAME: &str = "hidden";
+
 impl Takes {
-    /// What a new folder takes, and one that has never said.
+    /// What a new folder takes, and one that has never said: every kind, and
+    /// nothing from the Hidden album.
     pub const EVERYTHING: Takes = Takes((1 << Kind::ALL.len()) - 1);
+
+    pub fn hidden(self) -> bool {
+        self.0 & HIDDEN != 0
+    }
+
+    pub fn with_hidden(self, hidden: bool) -> Takes {
+        Takes(if hidden {
+            self.0 | HIDDEN
+        } else {
+            self.0 & !HIDDEN
+        })
+    }
 
     pub fn of(kinds: impl IntoIterator<Item = Kind>) -> Takes {
         Takes(
@@ -511,7 +539,9 @@ impl Takes {
 
     pub fn takes(&self, file: &Media) -> bool {
         let has = |kind| self.kinds().any(|taken| taken == kind);
-        has(file.kind) && (file.kind != Kind::LiveVideo || has(Kind::LivePhoto))
+        has(file.kind)
+            && (file.kind != Kind::LiveVideo || has(Kind::LivePhoto))
+            && (!file.hidden || self.hidden())
     }
 
     /// One that takes nothing is no answer: an import of it would do nothing.
@@ -519,20 +549,30 @@ impl Takes {
         self.kinds().any(|kind| kind != Kind::LiveVideo)
     }
 
-    /// How the folder writes it down: the kinds it takes.
-    pub fn stored(&self) -> String {
-        self.kinds().map(Kind::name).collect::<Vec<_>>().join(",")
+    /// The names of what it takes: its kinds, and `hidden` when it takes the
+    /// Hidden album.
+    fn names(self) -> impl Iterator<Item = &'static str> {
+        self.kinds()
+            .map(Kind::name)
+            .chain(self.hidden().then_some(HIDDEN_NAME))
     }
 
-    /// How it reads it back, from the folder's `kinds`. One that names
-    /// nothing we know takes everything, as a new folder does.
+    /// How the folder writes it down. A version from before the Hidden album
+    /// was asked passes over the word it does not know.
+    pub fn stored(&self) -> String {
+        self.names().collect::<Vec<_>>().join(",")
+    }
+
+    /// How it reads it back, from the folder's `kinds`. One that names no
+    /// kind we know takes every kind, as a new folder does.
     pub fn read(stored: &str) -> Takes {
         let takes = Takes::of(stored.split(',').filter_map(Kind::named));
-        if takes.any() {
+        let takes = if takes.any() {
             takes
         } else {
             Takes::EVERYTHING
-        }
+        };
+        takes.with_hidden(stored.split(',').any(|name| name == HIDDEN_NAME))
     }
 
     /// What a folder says under `takes`, the key before `kinds`: one of the
@@ -550,16 +590,26 @@ impl Takes {
     }
 }
 
-/// The window gets the kinds a folder takes as a list, and answers with one.
+/// The window gets what a folder takes as a list of names, as the folder
+/// writes them, and answers with one.
 impl Serialize for Takes {
     fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
-        to.collect_seq(self.kinds())
+        to.collect_seq(self.names())
     }
 }
 
 impl<'de> Deserialize<'de> for Takes {
     fn deserialize<D: serde::Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
-        Ok(Takes::of(Vec::<Kind>::deserialize(from)?))
+        let names = Vec::<String>::deserialize(from)?;
+        let mut kinds = Vec::new();
+        for name in &names {
+            match Kind::named(name) {
+                Some(kind) => kinds.push(kind),
+                None if name == HIDDEN_NAME => {}
+                None => return Err(serde::de::Error::custom(format!("no kind {name}"))),
+            }
+        }
+        Ok(Takes::of(kinds).with_hidden(names.iter().any(|name| name == HIDDEN_NAME)))
     }
 }
 
@@ -961,6 +1011,9 @@ pub enum RollView {
         /// what each choice under Media types would add. Edits are counted
         /// with their photo.
         counts: Counts,
+        /// New photos and videos of the kinds the folder takes that are in
+        /// the Hidden album, whether it takes them or not.
+        hidden: usize,
     },
 }
 
@@ -1302,6 +1355,7 @@ impl State {
 
     /// A hundred more files seen. Answers whether the walk should go on.
     pub fn roll_seen(&mut self, ticket: u64, count: usize, latest: Option<String>) -> bool {
+        let takes_hidden = self.takes().hidden();
         let Some(Roll::Reading {
             seen,
             announced,
@@ -1314,6 +1368,11 @@ impl State {
 
         *seen = count;
         *failed = None;
+
+        // Which photos are hidden is only known once the walk ends, so a
+        // folder that leaves them on the iPhone shows none while it counts:
+        // the one just found could be one.
+        let latest = latest.filter(|_| takes_hidden);
 
         // A hundred files with no new photo still name the same one again.
         if let Some(path) = latest
@@ -1460,6 +1519,12 @@ impl State {
             return None;
         };
 
+        // Which photos are hidden is only in Photos' record. Without it, a
+        // folder that leaves them on the iPhone would get them with the rest.
+        if undated.is_some() && !facts.settings.takes.hidden() {
+            return None;
+        }
+
         let media: Vec<Media> = wanted(media, facts.settings.takes, self.range, &facts.keys)
             .cloned()
             .collect();
@@ -1577,6 +1642,13 @@ impl State {
         matches!(self.run, Some(Run::Copying { .. }))
     }
 
+    /// What the folder in use takes; without one, what a new folder would.
+    fn takes(&self) -> Takes {
+        self.folder
+            .facts()
+            .map_or(Takes::EVERYTHING, |facts| facts.settings.takes)
+    }
+
     pub fn view(&self) -> Flow {
         let source = match &self.devices {
             Devices::Unavailable { reason } => Source::Unavailable {
@@ -1591,10 +1663,8 @@ impl State {
 
         // Without a folder, everything the phone has is new.
         let none = HashSet::new();
-        let (takes, keys) = match self.folder.facts() {
-            Some(facts) => (facts.settings.takes, &facts.keys),
-            None => (Takes::EVERYTHING, &none),
-        };
+        let takes = self.takes();
+        let keys = self.folder.facts().map_or(&none, |facts| &facts.keys);
 
         let roll = self
             .phone
@@ -1611,12 +1681,33 @@ impl State {
                     latest: announced.last().cloned(),
                     failed: failed.clone(),
                 },
-                Roll::Done { media, undated } => RollView::Done {
-                    all: Batch::of(wanted(media, takes, self.range, &HashSet::new())),
-                    new: Batch::of(wanted(media, takes, self.range, keys)),
-                    undated: undated.is_some(),
-                    counts: counts(wanted(media, Takes::EVERYTHING, self.range, keys)),
-                },
+                Roll::Done { media, undated } => {
+                    // Without Photos' record any photo could be a hidden one,
+                    // so a folder that leaves those on the iPhone shows none.
+                    let unsure = undated.is_some() && !takes.hidden();
+                    let shown = |mut batch: Batch| {
+                        if unsure {
+                            batch.newest.clear();
+                        }
+                        batch
+                    };
+                    RollView::Done {
+                        all: shown(Batch::of(wanted(media, takes, self.range, &HashSet::new()))),
+                        new: shown(Batch::of(wanted(media, takes, self.range, keys))),
+                        undated: undated.is_some(),
+                        counts: counts(wanted(
+                            media,
+                            Takes::EVERYTHING.with_hidden(takes.hidden()),
+                            self.range,
+                            keys,
+                        )),
+                        hidden: Batch::of(
+                            wanted(media, takes.with_hidden(true), self.range, keys)
+                                .filter(|file| file.hidden),
+                        )
+                        .items,
+                    }
+                }
             });
 
         let media = match self.phone.as_ref().and_then(|phone| phone.roll.as_ref()) {
@@ -1696,6 +1787,7 @@ mod tests {
     #[test]
     fn a_batch_tells_kinds_apart_and_names_the_newest_prints() {
         let file = |path: &str, live_video: bool, second| Media {
+            hidden: false,
             path: path.into(),
             name: path.rsplit('/').next().unwrap_or(path).into(),
             size: 10,
@@ -2210,6 +2302,7 @@ mod tests {
     #[test]
     fn a_walk_keeps_every_photo_it_announced() {
         let mut state = state(vec![phone("a")]);
+        open(&mut state, takes_hidden());
         let ticket = ticket(&state);
 
         // A hundred files with no new photo name the same one again.
@@ -2923,5 +3016,129 @@ mod tests {
     fn open(state: &mut State, facts: FolderFacts) {
         state.choose_destination("/tmp/x".into());
         state.opened(Path::new("/tmp/x"), Ok(facts));
+    }
+
+    /// A new folder that was told to take the Hidden album too.
+    fn takes_hidden() -> FolderFacts {
+        let mut facts = folder(HashSet::new());
+        facts.settings.takes = Takes::EVERYTHING.with_hidden(true);
+        facts
+    }
+
+    /// One photo anybody may see, and a newer one from the Hidden album.
+    fn roll_with_a_hidden_photo() -> Vec<Media> {
+        vec![
+            media("/DCIM/100APPLE/IMG_0001.HEIC", 1),
+            Media {
+                hidden: true,
+                ..Media::at("/DCIM/100APPLE/IMG_0002.HEIC", "2026-09-03 10:00:00")
+            },
+        ]
+    }
+
+    fn hidden_count(state: &State) -> usize {
+        match state.view().roll {
+            Some(RollView::Done { hidden, .. }) => hidden,
+            _ => panic!("the camera roll has not been read"),
+        }
+    }
+
+    /// Somebody hid them from whoever looks at the iPhone: a folder that has
+    /// not been told to take them leaves them there, and does not show them.
+    #[test]
+    fn hidden_photos_stay_on_the_iphone_until_the_folder_takes_them() {
+        let mut state = state(vec![phone("a")]);
+        open(&mut state, folder(HashSet::new()));
+        read(&mut state, roll_with_a_hidden_photo());
+
+        let new = fresh(&state);
+        assert_eq!(new.items, 1);
+        let prints: Vec<&str> = new.newest.iter().map(|print| print.path.as_str()).collect();
+        assert_eq!(prints, ["/DCIM/100APPLE/IMG_0001.HEIC"]);
+        // Still counted, for the choice that would take it.
+        assert_eq!(hidden_count(&state), 1);
+
+        let import = state.start_import().expect("the copy should start");
+        let paths: Vec<&str> = import.media.iter().map(|file| file.path.as_str()).collect();
+        assert_eq!(paths, ["/DCIM/100APPLE/IMG_0001.HEIC"]);
+    }
+
+    #[test]
+    fn a_folder_that_takes_the_hidden_album_imports_it_with_the_rest() {
+        let mut state = state(vec![phone("a")]);
+        open(&mut state, takes_hidden());
+        read(&mut state, roll_with_a_hidden_photo());
+
+        assert_eq!(fresh(&state).items, 2);
+        assert_eq!(hidden_count(&state), 1);
+        assert_eq!(
+            state
+                .start_import()
+                .expect("the copy should start")
+                .media
+                .len(),
+            2
+        );
+    }
+
+    /// The scan shows the photo it just found, but which ones are hidden is
+    /// only known once it ends.
+    #[test]
+    fn nothing_is_shown_while_counting_unless_the_folder_takes_the_hidden_album() {
+        let mut state = state(vec![phone("a")]);
+        open(&mut state, folder(HashSet::new()));
+        let ticket = ticket(&state);
+        assert!(state.roll_seen(ticket, 100, Some("/DCIM/1/A.HEIC".into())));
+        assert!(matches!(
+            state.view().roll,
+            Some(RollView::Reading { latest: None, .. })
+        ));
+    }
+
+    /// Which photos are hidden is only in Photos' record. Without it, a
+    /// folder that leaves them on the iPhone would get them with the rest.
+    #[test]
+    fn nothing_is_imported_while_nobody_knows_which_photos_are_hidden() {
+        let unread = |facts| {
+            let mut state = state(vec![phone("a")]);
+            open(&mut state, facts);
+            let ticket = ticket(&state);
+            state.roll_read(
+                ticket,
+                Ok((
+                    vec![media("/DCIM/100APPLE/IMG_0001.HEIC", 1)],
+                    Some("Photos.sqlite: cannot open it".into()),
+                )),
+            );
+            state
+        };
+
+        let mut state = unread(folder(HashSet::new()));
+        // Any of them could be a hidden one, so none is shown.
+        assert!(fresh(&state).newest.is_empty());
+        assert!(state.start_import().is_none());
+        assert!(!state.copying());
+
+        assert!(unread(takes_hidden()).start_import().is_some());
+    }
+
+    /// The Hidden album is written among the kinds, in a word a version from
+    /// before it passes over; a folder from then has not said, so it leaves
+    /// hidden photos on the iPhone.
+    #[test]
+    fn a_folder_keeps_whether_it_takes_the_hidden_album() {
+        let takes = Takes::read("photos,videos,hidden");
+        assert!(takes.hidden());
+        assert_eq!(takes.stored(), "photos,videos,hidden");
+        assert_eq!(Takes::read(&takes.stored()), takes);
+
+        assert!(!Takes::read("photos,videos").hidden());
+        assert!(!Takes::EVERYTHING.hidden());
+        // Hidden photos alone take no kind, which is no answer.
+        assert_eq!(Takes::read("hidden"), Takes::EVERYTHING.with_hidden(true));
+
+        let json = serde_json::to_string(&takes).unwrap();
+        assert_eq!(json, r#"["photos","videos","hidden"]"#);
+        assert_eq!(serde_json::from_str::<Takes>(&json).unwrap(), takes);
     }
 }

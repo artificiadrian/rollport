@@ -18,7 +18,7 @@ import {
     type Batch,
     type Counts,
     type Print,
-    type Kind,
+    type Takes,
     type Device,
     type Flow,
     type Report,
@@ -69,6 +69,7 @@ const read = (fresh: number, bytes?: number, undated = false): Roll => ({
     new: batch(fresh, bytes),
     undated,
     counts: kinds(fresh),
+    hidden: 0,
 })
 const reading = (failed: string | null = null): Roll => ({
     roll: "reading",
@@ -455,7 +456,7 @@ describe("the date ranges in words", () => {
 describe("the media types in words", () => {
     test("short enough for one line", () => {
         assert.equal(named(EVERYTHING), "All media")
-        const without = (...off: Kind[]) =>
+        const without = (...off: Takes) =>
             named(EVERYTHING.filter((kind) => !off.includes(kind)))
         assert.equal(without("liveVideos"), "No Live Photo videos")
         // Without the Live Photos, their videos are not a kind of their own.
@@ -531,11 +532,21 @@ describe("which screen wins", () => {
         const shown = screen(
             flow({
                 roll: read(3, undefined, true),
-                folder: { ...known, network: true },
+                folder: {
+                    ...known,
+                    network: true,
+                    takes: [...EVERYTHING, "hidden"],
+                },
             }),
         )
         assert.ok(shown.screen === "ready")
         assert.match(shown.warning?.text ?? "", /dates from Photos/)
+    })
+
+    test("without Photos, a folder that leaves hidden photos does not import", () => {
+        const shown = screen(flow({ roll: read(3, undefined, true) }))
+        assert.ok(shown.screen === "prompt")
+        assert.match(shown.said.title, /hidden/)
     })
 
     test("nothing new and never imported: no last import is named", () => {

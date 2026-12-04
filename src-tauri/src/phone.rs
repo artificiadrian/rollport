@@ -138,13 +138,19 @@ pub async fn walk(
             kept = known
                 .iter()
                 .filter_map(|(path, known)| match known {
-                    Known::Kept { taken, kind, name } => Some(Media {
+                    Known::Kept {
+                        taken,
+                        kind,
+                        name,
+                        hidden,
+                    } => Some(Media {
                         path: path.clone(),
                         name: name.clone(),
                         size: 0,
                         mtime: chrono::NaiveDateTime::default(),
                         taken: *taken,
                         kind: kind.unwrap_or(Kind::of(name)),
+                        hidden: *hidden,
                     }),
                     _ => None,
                 })
@@ -276,6 +282,8 @@ async fn edits(afc: &mut AfcClient, original: &Media) -> Result<Vec<Media>, Stri
             mtime: info.modified,
             taken: original.taken,
             kind,
+            // An edit is where its photo is.
+            hidden: original.hidden,
         });
     }
 
@@ -333,6 +341,8 @@ async fn walk_dcim(app: &AppHandle, udid: &str, ticket: u64) -> Result<Vec<Media
                 size: info.size as u64,
                 mtime: info.modified,
                 taken: here(info.modified),
+                // Only Photos' record says; `settle` reads it.
+                hidden: false,
             };
 
             if file.kind != Kind::Video {
@@ -366,6 +376,8 @@ pub enum Known {
         kind: Option<Kind>,
         /// Edited in Photos: its render sits under /PhotoData/Mutations.
         edited: bool,
+        /// In the Hidden album: shown there, and nowhere else in Photos.
+        hidden: bool,
     },
     /// An original iCloud Photos keeps on the phone outside /DCIM: taken on
     /// another device, or shared to this one. Photos names its file by an
@@ -374,10 +386,13 @@ pub enum Known {
         taken: chrono::DateTime<chrono::FixedOffset>,
         kind: Option<Kind>,
         name: String,
+        /// In the Hidden album.
+        hidden: bool,
     },
     /// Photos does not show it: it is in Recently Deleted, where it stays in
     /// /DCIM for 30 days, or it is a frame of a burst that was not picked.
-    Hidden,
+    /// Not the Hidden album: a photo there is kept, and says so above.
+    Unshown,
 }
 
 /// Core Data counts seconds from 2001-01-01 UTC.
@@ -567,11 +582,13 @@ pub fn read_photos(path: &Path) -> rusqlite::Result<HashMap<String, Known>> {
     );
     let (adjusted, has_adjustments) = (a("ZADJUSTMENTSSTATE"), a("ZHASADJUSTMENTS"));
     let (original, cloud) = (x("ZORIGINALFILENAME"), a("ZCLOUDLOCALSTATE"));
+    let in_hidden = a("ZHIDDEN");
 
     let mut rows = db.prepare(&format!(
         "SELECT a.ZDIRECTORY, a.ZFILENAME, {created}, {trashed}, {zone},
                 {burst} IS NOT NULL AND {visibility} != 0, {kind},
-                COALESCE({adjusted}, 0) > 0 OR COALESCE({has_adjustments}, 0) = 1, {original}
+                COALESCE({adjusted}, 0) > 0 OR COALESCE({has_adjustments}, 0) = 1, {original},
+                COALESCE({in_hidden}, 0) != 0
          FROM {table} a {join}
          WHERE (a.ZDIRECTORY LIKE 'DCIM/%'
                 OR ({cloud} = 1 AND (a.ZDIRECTORY LIKE 'PhotoData/CPLAssets%'
@@ -602,9 +619,10 @@ pub fn read_photos(path: &Path) -> rusqlite::Result<HashMap<String, Known>> {
         };
         let edited: Option<bool> = row.get(7)?;
         let original: Option<String> = row.get(8)?;
+        let hidden: bool = row.get(9)?;
 
         if trashed.unwrap_or(0) != 0 || unpicked.unwrap_or(false) {
-            return Ok(Some((path, Known::Hidden)));
+            return Ok(Some((path, Known::Unshown)));
         }
 
         let utc = created
@@ -629,7 +647,15 @@ pub fn read_photos(path: &Path) -> rusqlite::Result<HashMap<String, Known>> {
                 .map(|name| portable(&name))
                 .filter(|name| !name.is_empty())
                 .unwrap_or(file);
-            return Ok(Some((path, Known::Kept { taken, kind, name })));
+            return Ok(Some((
+                path,
+                Known::Kept {
+                    taken,
+                    kind,
+                    name,
+                    hidden,
+                },
+            )));
         }
 
         let edited = edited.unwrap_or(false);
@@ -639,6 +665,7 @@ pub fn read_photos(path: &Path) -> rusqlite::Result<HashMap<String, Known>> {
                 taken,
                 kind,
                 edited,
+                hidden,
             },
         )))
     })?
@@ -657,7 +684,7 @@ pub fn read_photos(path: &Path) -> rusqlite::Result<HashMap<String, Known>> {
 pub fn settle(media: &mut Vec<Media>, known: &HashMap<String, Known>) {
     let mut held: HashSet<String> = known
         .iter()
-        .filter(|(_, known)| **known == Known::Hidden)
+        .filter(|(_, known)| **known == Known::Unshown)
         .map(|(path, _)| stem(path))
         .collect();
 
@@ -673,10 +700,27 @@ pub fn settle(media: &mut Vec<Media>, known: &HashMap<String, Known>) {
 
     media.retain(|file| !held.contains(&stem(&file.path)));
 
+    // A Live Photo's clip has no row of its own, and is hidden with its
+    // still: by the name they share, as it is paired everywhere else.
+    let hidden: HashSet<String> = known
+        .iter()
+        .filter(|(_, known)| matches!(known, Known::Taken { hidden: true, .. }))
+        .map(|(path, _)| stem(path))
+        .collect();
+
     for file in media.iter_mut() {
-        if let Some(Known::Taken { taken, kind, .. }) = known.get(&file.path) {
-            file.taken = *taken;
-            file.kind = kind.unwrap_or(file.kind);
+        match known.get(&file.path) {
+            Some(Known::Taken {
+                taken,
+                kind,
+                hidden,
+                ..
+            }) => {
+                file.taken = *taken;
+                file.kind = kind.unwrap_or(file.kind);
+                file.hidden = *hidden;
+            }
+            _ => file.hidden = hidden.contains(&stem(&file.path)),
         }
     }
 }
@@ -2234,6 +2278,7 @@ mod tests {
     #[test]
     fn a_live_photo_clip_is_named_and_dated_with_its_still() {
         let file = |path: &str, at: &str| Media {
+            hidden: false,
             path: path.into(),
             name: name_of(path).into(),
             size: 1,
@@ -2309,6 +2354,7 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
 
         let at = |text: &str, kind, edited| Known::Taken {
+            hidden: false,
             taken: chrono::DateTime::parse_from_rfc3339(text).unwrap(),
             kind,
             edited,
@@ -2337,13 +2383,13 @@ mod tests {
                 ..
             }
         ));
-        assert_eq!(known["/DCIM/100APPLE/IMG_0004.HEIC"], Known::Hidden);
+        assert_eq!(known["/DCIM/100APPLE/IMG_0004.HEIC"], Known::Unshown);
         // A burst: the picked frame, and one that was not.
         assert!(matches!(
             known["/DCIM/100APPLE/IMG_0006.HEIC"],
             Known::Taken { .. }
         ));
-        assert_eq!(known["/DCIM/100APPLE/IMG_0007.HEIC"], Known::Hidden);
+        assert_eq!(known["/DCIM/100APPLE/IMG_0007.HEIC"], Known::Unshown);
         // No zone: the same instant, in this machine's zone.
         let Known::Taken { taken: no_zone, .. } = known["/DCIM/100APPLE/IMG_0003.PNG"] else {
             panic!("a photo with no zone is still dated")
@@ -2379,6 +2425,7 @@ mod tests {
             taken,
             kind,
             edited,
+            ..
         } = known["/DCIM/100APPLE/IMG_0001.PNG"]
         else {
             panic!("an old database still dates its photos")
@@ -2507,6 +2554,64 @@ mod tests {
         );
     }
 
+    /// The Hidden album is a column of its own. A photo there is kept, not
+    /// deleted, so it is still part of the camera roll; its Live Photo clip,
+    /// which has no row, is hidden with it.
+    #[test]
+    fn photos_says_which_files_are_in_the_hidden_album() {
+        let dir = std::env::temp_dir().join(format!("rollport-hidden-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("Photos.sqlite");
+        rusqlite::Connection::open(&path)
+            .unwrap()
+            .execute_batch(
+                "CREATE TABLE ZASSET (Z_PK INTEGER PRIMARY KEY, ZDIRECTORY VARCHAR,
+                     ZFILENAME VARCHAR, ZDATECREATED TIMESTAMP, ZHIDDEN INTEGER,
+                     ZCLOUDLOCALSTATE INTEGER);
+                 INSERT INTO ZASSET VALUES
+                     (1, 'DCIM/100APPLE', 'IMG_0001.HEIC', 810000000, 1, 0),
+                     (2, 'DCIM/100APPLE', 'IMG_0002.HEIC', 810000000, 0, 0),
+                     (3, 'DCIM/100APPLE', 'IMG_0003.HEIC', 810000000, NULL, 0),
+                     (4, 'PhotoData/CPLAssets/group1', 'A1.JPG', 810000000, 1, 1);",
+            )
+            .unwrap();
+
+        let known = read_photos(&path).unwrap();
+        let _ = fs::remove_dir_all(&dir);
+
+        let hidden = |path: &str| match &known[path] {
+            Known::Taken { hidden, .. } | Known::Kept { hidden, .. } => *hidden,
+            Known::Unshown => panic!("{path} is shown"),
+        };
+        assert!(hidden("/DCIM/100APPLE/IMG_0001.HEIC"));
+        assert!(!hidden("/DCIM/100APPLE/IMG_0002.HEIC"));
+        assert!(!hidden("/DCIM/100APPLE/IMG_0003.HEIC"));
+        assert!(hidden("/PhotoData/CPLAssets/group1/A1.JPG"));
+
+        let file = |path: &str| Media::at(path, "2026-11-02 10:00:00");
+        let mut media = vec![
+            file("/DCIM/100APPLE/IMG_0001.HEIC"),
+            file("/DCIM/100APPLE/IMG_0001.MOV"),
+            file("/DCIM/100APPLE/IMG_0002.HEIC"),
+            file("/DCIM/100APPLE/IMG_0002.MOV"),
+        ];
+        settle(&mut media, &known);
+
+        let hidden: Vec<&str> = media
+            .iter()
+            .filter(|file| file.hidden)
+            .map(|file| file.path.as_str())
+            .collect();
+        assert_eq!(
+            hidden,
+            [
+                "/DCIM/100APPLE/IMG_0001.HEIC",
+                "/DCIM/100APPLE/IMG_0001.MOV"
+            ]
+        );
+    }
+
     #[test]
     fn settling_dates_by_photos_and_leaves_out_recently_deleted() {
         let file = |path: &str| Media::at(path, "2026-11-02 10:00:00");
@@ -2527,15 +2632,17 @@ mod tests {
             (
                 "/DCIM/100APPLE/IMG_0001.HEIC".to_string(),
                 Known::Taken {
+                    hidden: false,
                     taken,
                     kind: None,
                     edited: false,
                 },
             ),
-            ("/DCIM/100APPLE/IMG_0004.HEIC".to_string(), Known::Hidden),
+            ("/DCIM/100APPLE/IMG_0004.HEIC".to_string(), Known::Unshown),
             (
                 "/DCIM/100APPLE/IMG_0005.HEIC".to_string(),
                 Known::Taken {
+                    hidden: false,
                     taken,
                     kind: None,
                     edited: false,
@@ -2591,7 +2698,7 @@ mod tests {
 
         let started = Instant::now();
         let known = photos(&udid, 0, &|| true).await.unwrap();
-        let hidden = known.values().filter(|k| **k == Known::Hidden).count();
+        let hidden = known.values().filter(|k| **k == Known::Unshown).count();
         eprintln!(
             "Photos.sqlite: {} files, {hidden} hidden, {:.1}s",
             known.len(),
@@ -2626,6 +2733,7 @@ mod tests {
             let info = afc.get_file_info(path).await.unwrap();
             if (info.modified - taken.naive_utc()).num_days() > 30 {
                 late = Some(Media {
+                    hidden: false,
                     name: name_of(path).into(),
                     path: path.clone(),
                     size: info.size as u64,
@@ -2709,6 +2817,7 @@ mod tests {
             .expect("an edited photo on this iPhone");
         let info = afc.get_file_info(&path).await.unwrap();
         let original = Media {
+            hidden: false,
             kind: Kind::of(&path),
             name: name_of(&path).into(),
             path,
@@ -2747,6 +2856,7 @@ mod tests {
         fs::write(&path, [0; 42]).unwrap();
 
         let file = Media {
+            hidden: false,
             path: "/DCIM/100APPLE/IMG_0001.HEIC".into(),
             name: "IMG_0001.HEIC".into(),
             size: 42,

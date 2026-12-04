@@ -206,6 +206,7 @@ function demo() {
             all: ALL,
             new: wanted({ range: "everything" }, EVERYTHING),
             undated: false,
+            hidden: 0,
             counts: kinds(PHOTOS, VIDEOS),
         },
         run: null,
@@ -279,6 +280,7 @@ function demo() {
                 all: ALL,
                 new: left(batch, imported),
                 undated: false,
+                hidden: 0,
                 counts: kinds(PHOTOS, VIDEOS),
             },
             presets: presets(
@@ -386,6 +388,7 @@ function demo() {
                     all: ALL,
                     new: current(),
                     undated: false,
+                    hidden: 0,
                     counts: kinds(PHOTOS, VIDEOS),
                 },
                 presets: presets(

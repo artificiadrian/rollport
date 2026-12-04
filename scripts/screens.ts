@@ -125,6 +125,7 @@ const done = (
         screenshots: 12,
         screenRecordings: 1,
     },
+    hidden: 3,
 })
 
 const base: Flow = {
@@ -381,9 +382,21 @@ const STATES: State[] = [
         folder: folder({ free: 120e6 }),
     }),
     state("ready-network", "", { folder: folder({ network: true }) }),
-    state("ready-undated", "Photos' dates could not be read", {
-        roll: { ...done(4210, 312), undated: true },
-    }),
+    state(
+        "ready-undated",
+        "Photos' dates could not be read, in a folder that takes the Hidden album",
+        {
+            folder: folder({ takes: [...EVERYTHING, "hidden"] }),
+            roll: { ...done(4210, 312), undated: true },
+        },
+    ),
+    state(
+        "hidden-unknown",
+        "Photos could not be read, so the hidden photos are not known",
+        {
+            roll: { ...done(4210, 312, []), undated: true },
+        },
+    ),
     state("ready-full-network", "A full disk is said before the network", {
         folder: folder({ free: 120e6, network: true }),
     }),

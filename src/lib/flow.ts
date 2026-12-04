@@ -46,6 +46,9 @@ export type Roll =
           /// New files of each kind in the range, whatever the folder takes.
           /// Edits are counted with their photo.
           counts: Counts
+          /// New photos and videos of the kinds the folder takes that are in
+          /// the Hidden album, whether it takes them or not.
+          hidden: number
       }
 
 /// What could not be copied. One bad file does not end a run.
@@ -107,7 +110,7 @@ export type Folder =
           free: number
           network: boolean
           layout: string
-          /// What it takes in: one answer for each kind.
+          /// What it takes in: each kind, and the Hidden album.
           takes: Takes
       }
 
@@ -150,9 +153,10 @@ export const KINDS = [
     { kind: "screenRecordings", noun: "screen recordings" },
 ] as const
 export type Kind = (typeof KINDS)[number]["kind"]
-/// The kinds a folder takes in.
-export type Takes = Kind[]
-/// What a new folder takes: everything.
+/// The kinds a folder takes in, and "hidden" when it takes the photos and
+/// videos of the Hidden album too.
+export type Takes = (Kind | "hidden")[]
+/// What a new folder takes: every kind, and nothing from the Hidden album.
 export const EVERYTHING: Takes = KINDS.map(({ kind }) => kind)
 export type Counts = Record<Kind, number>
 
@@ -626,6 +630,20 @@ export function screen(flow: Flow): Screen {
 
     if (roll?.roll !== "done")
         return { screen: "counting", found: roll?.seen ?? 0 }
+
+    // Which photos are hidden is only in Photos' record, and Rust will not
+    // import into a folder that leaves them on the iPhone without it.
+    if (roll.undated && !folder.takes.includes("hidden") && roll.new.files > 0)
+        return {
+            screen: "prompt",
+            said: {
+                art: "trouble",
+                title: "Cannot tell which photos are hidden",
+                detail: "Rollport could not read Photos on the iPhone, and leaves the Hidden album there. Plug the iPhone in again, or choose Hidden album under Media types in Options to import everything.",
+                reason: "",
+                status: null,
+            },
+        }
 
     if (roll.new.files === 0) {
         const last = folder.lastImport

@@ -2,6 +2,7 @@
     import { tick } from "svelte"
     import { invoke } from "@tauri-apps/api/core"
     import ChevronDown from "@lucide/svelte/icons/chevron-down"
+    import EyeOff from "@lucide/svelte/icons/eye-off"
     import Lock from "@lucide/svelte/icons/lock"
     import Menu from "$lib/components/Menu.svelte"
     import { ICONS } from "$lib/icons"
@@ -176,9 +177,10 @@
 
     // Each kind is ticked on its own, with how many new files of it the
     // iPhone holds. The last one ticked cannot be unticked: an import of
-    // nothing is not an answer, and Rust refuses it too.
-    const kinds = $derived(
-        KINDS.map(({ kind, noun }) => ({
+    // nothing is not an answer, and Rust refuses it too. Below them, the
+    // Hidden album, which is photos and videos of any kind.
+    const kinds = $derived([
+        ...KINDS.map(({ kind, noun }) => ({
             value: kind,
             // A Live Photo's videos are part of it: ticked under it, and only
             // while it is.
@@ -192,12 +194,22 @@
             disabled:
                 kind === "liveVideos" && !folder.takes.includes("livePhotos"),
         })),
-    )
+        {
+            value: "hidden",
+            label: "Hidden album",
+            icon: EyeOff,
+            aside: roll ? `${count(roll.hidden)} new` : undefined,
+            indent: false,
+            disabled: false,
+        },
+    ])
 
     // Rust refuses a list that takes nothing, and the menu shows its answer.
     function tickKinds(values: string[]) {
         tell("set_takes", {
-            takes: EVERYTHING.filter((kind) => values.includes(kind)),
+            takes: [...EVERYTHING, "hidden"].filter((name) =>
+                values.includes(name),
+            ),
         })
     }
 
