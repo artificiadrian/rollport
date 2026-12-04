@@ -32,8 +32,8 @@ jobs:
             names: "[name][setup][ext]"
           # The setup .exe only: the MSI did not install in the first test.
           # The same build also gives Rollport.exe, which runs without being
-          # installed ([setup] is empty for it). It carries the installer's
-          # bundle type, so its updater installs Rollport with the setup.
+          # installed ([setup] is empty for it). It has no uninstall.exe beside
+          # it, so the app offers it the download page, not an update.
           # The name is written out: [name] is "binary" for the plain program.
           - system: Windows
             platform: windows-latest

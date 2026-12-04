@@ -412,6 +412,16 @@ const STATES: State[] = [
         { act: settings },
     ),
     state(
+        "ready-updating",
+        "Installing: Import waits, since the restart would end a copy",
+        {
+            updates: {
+                check: true,
+                newer: { version: "0.3.0", stage: "installing" },
+            },
+        },
+    ),
+    state(
         "ready-update-download-menu",
         "A copy that does not update itself, such as the portable .exe",
         {

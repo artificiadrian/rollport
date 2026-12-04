@@ -1572,7 +1572,8 @@ impl State {
     /// cancel handle is the only way to stop it. Otherwise a finished report is
     /// put away: the question has changed.
     fn act(&mut self) -> bool {
-        if self.copying() {
+        // An update that is installing restarts the app, which would end it.
+        if self.copying() || matches!(self.update, Some(Newer::Installing(_))) {
             return false;
         }
 
@@ -1831,28 +1832,33 @@ impl State {
             presets,
             updates: Updates {
                 check: self.check_updates,
-                newer: self.update.as_ref().map(|newer| match newer {
-                    Newer::Offered(update) => NewerView {
-                        version: update.version.clone(),
-                        stage: Stage::Offered,
-                    },
-                    Newer::Installing(version) => NewerView {
-                        version: version.clone(),
-                        stage: Stage::Installing,
-                    },
-                    Newer::Retry { update, reason } => NewerView {
-                        version: update.version.clone(),
-                        stage: Stage::Retry {
-                            reason: reason.clone(),
+                // Turned off, an offer hides; an install under way stays.
+                newer: self
+                    .update
+                    .as_ref()
+                    .filter(|newer| self.check_updates || matches!(newer, Newer::Installing(_)))
+                    .map(|newer| match newer {
+                        Newer::Offered(update) => NewerView {
+                            version: update.version.clone(),
+                            stage: Stage::Offered,
                         },
-                    },
-                    Newer::Download { version, reason } => NewerView {
-                        version: version.clone(),
-                        stage: Stage::Download {
-                            reason: reason.clone(),
+                        Newer::Installing(version) => NewerView {
+                            version: version.clone(),
+                            stage: Stage::Installing,
                         },
-                    },
-                }),
+                        Newer::Retry { update, reason } => NewerView {
+                            version: update.version.clone(),
+                            stage: Stage::Retry {
+                                reason: reason.clone(),
+                            },
+                        },
+                        Newer::Download { version, reason } => NewerView {
+                            version: version.clone(),
+                            stage: Stage::Download {
+                                reason: reason.clone(),
+                            },
+                        },
+                    }),
             },
         }
     }
@@ -2844,6 +2850,17 @@ mod tests {
             }))
         ));
         assert!(state.start_import().is_some());
+    }
+
+    /// The restart that ends an install would end the copy with it.
+    #[test]
+    fn no_import_starts_while_an_update_installs() {
+        let mut state = state(vec![phone("a")]);
+        open(&mut state, folder(HashSet::new()));
+        read(&mut state, vec![media("/DCIM/100APPLE/IMG_0001.HEIC", 1)]);
+
+        state.update = Some(Newer::Installing("0.3.1".into()));
+        assert!(state.start_import().is_none());
     }
 
     /// Read, then locked: the button would start a copy that cannot read.

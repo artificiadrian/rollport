@@ -123,7 +123,11 @@
     /// Start the import. Options close, so they do not come back by
     /// themselves when the run is over. The prints start as the ready
     /// screen's.
+    // An update that is installing restarts the app, which would end a copy.
+    const installing = $derived(flow.updates.newer?.stage === "installing")
+
     function start() {
+        if (installing) return
         close()
         dealt = photos.still.map(({ key }) => key)
         oldest = 2
@@ -690,9 +694,10 @@
                             variant="main"
                             size="large"
                             onclick={start}
+                            disabled={installing}
                             title={`Import (${shownEnter})`}
                             aria-keyshortcuts={enter}
-                            class="mt-6"
+                            class="mt-6 disabled:opacity-50"
                         >
                             <ArrowDownToLine
                                 size={16}
@@ -768,7 +773,8 @@
                                 <Button
                                     variant="main"
                                     onclick={start}
-                                    disabled={view.next === "later"}
+                                    disabled={view.next === "later" ||
+                                        installing}
                                     class="disabled:opacity-50"
                                     title={`${again ? "Import again" : "Import what is left"} (${shownEnter})`}
                                     aria-keyshortcuts={enter}

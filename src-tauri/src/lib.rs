@@ -796,11 +796,21 @@ async fn check_update(app: AppHandle) {
         return;
     }
 
-    let checked = async { app.updater()?.check().await }.await;
+    // Without a timeout a stalled download spins until a restart. It covers
+    // the whole download, so it allows for a slow line.
+    let checked = async {
+        app.updater_builder()
+            .timeout(std::time::Duration::from_secs(300))
+            .build()?
+            .check()
+            .await
+    }
+    .await;
 
     match checked {
         Ok(Some(update)) => with(&app, |state| {
-            if !matches!(state.update, Some(Newer::Installing(_))) {
+            // An offer already there, or one that failed, stays as it is.
+            if state.update.is_none() {
                 state.update = Some(if updates_itself() {
                     Newer::Offered(Box::new(update))
                 } else {
@@ -825,6 +835,13 @@ fn updates_itself() -> bool {
             .ok()
             .and_then(|program| Some(program.parent()?.join("uninstall.exe")))
             .is_some_and(|uninstaller| uninstaller.exists())
+    } else if cfg!(target_os = "macos") {
+        // Run from the disk image, or from the read-only copy macOS makes of
+        // an app it has not moved yet, it cannot replace itself.
+        std::env::current_exe().is_ok_and(|program| {
+            let path = program.to_string_lossy();
+            !path.starts_with("/Volumes/") && !path.contains("/AppTranslocation/")
+        })
     } else {
         tauri::utils::platform::bundle_type().is_some()
     }
@@ -847,7 +864,9 @@ async fn install_update(app: AppHandle) {
         Err(e) => {
             note(&app, &format!("cannot download the update: {e}"));
             let reason = match e {
-                Error::Reqwest(_) | Error::Network(_) => "No connection",
+                Error::Reqwest(_) => "No connection",
+                // The server answered, but not with the file.
+                Error::Network(_) => "Download not available",
                 Error::Minisign(_) | Error::SignatureUtf8(_) => "The download did not check out",
                 _ => "Could not download",
             };
@@ -884,8 +903,11 @@ async fn install_update(app: AppHandle) {
 #[tauri::command]
 fn set_update_check(app: AppHandle, check: bool) {
     Remembered::change(&app, |remembered| remembered.no_update_check = !check);
-    with(&app, |state| state.check_updates = check);
-    if check {
+    let unknown = with(&app, |state| {
+        state.check_updates = check;
+        state.update.is_none()
+    });
+    if check && unknown {
         tauri::async_runtime::spawn(check_update(app));
     }
 }
