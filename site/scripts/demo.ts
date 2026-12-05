@@ -28,7 +28,12 @@ const html = (await readFile(page, "utf8"))
     // A frame shows no icon, and the app's icon path has no base.
     .replace(/<link rel="icon"[^>]*>\s*/, "")
     // Before the app's own scripts, which reach for the Tauri globals at once.
-    .replace("<head>", () => `<head>\n<script>\n${fake}</script>`)
+    // Rust sets the version; the demo names the app's own.
+    .replace(
+        "<head>",
+        () =>
+            `<head>\n<script>\nwindow.__ROLLPORT_VERSION__ = ${JSON.stringify(site.version)}\n${fake}</script>`,
+    )
 await writeFile(page, html)
 console.log("demo: built into public/demo/")
 

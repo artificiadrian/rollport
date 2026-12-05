@@ -98,6 +98,10 @@
     const named = $derived(view.screen)
     let before: string | null = null
 
+    /// The stage holds the focus because the screen had no main button to
+    /// give it to yet, such as a greyed Continue.
+    let parked = false
+
     $effect.pre(() => {
         void view
         focused = document.activeElement
@@ -113,20 +117,20 @@
         before = named
         if (!focused) return
         // A click on the stage's empty space focuses the stage; that is not
-        // lost focus unless the screen around it changed.
-        const lost =
-            !focused.isConnected ||
-            (changed && focused.hasAttribute("data-stage"))
+        // lost focus unless the screen around it changed, or the stage was
+        // only holding it until the main button could take it.
+        const onStage = focused.hasAttribute("data-stage")
+        const lost = !focused.isConnected || (onStage && (changed || parked))
         if (!lost) return
 
         const stage = document.querySelector<HTMLElement>("[data-stage]")
-        // A greyed button cannot take the focus, and it would stay nowhere.
-        const target =
-            stage?.querySelector<HTMLElement>(".btn-main:not(:disabled)") ??
-            stage?.querySelector<HTMLElement>("button:not(:disabled)") ??
-            stage
-
-        target?.focus()
+        // A greyed button cannot take the focus. Nor does a link such as
+        // Copy details, where Enter would do something else than go on.
+        const main = stage?.querySelector<HTMLElement>(
+            ".btn-main:not(:disabled)",
+        )
+        parked = !main
+        ;(main ?? stage)?.focus()
     })
 
     /// Parts of what the screen says, each a sentence, the empty ones left out.

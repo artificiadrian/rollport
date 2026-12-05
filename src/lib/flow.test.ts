@@ -715,7 +715,7 @@ describe("a folder being opened", () => {
         assert.equal(shown.screen, "setup")
         assert.equal(
             shown.screen === "setup" && shown.said.title,
-            "Opening iPhone",
+            "Opening ~/Pictures/iPhone",
         )
     })
 })
@@ -773,4 +773,20 @@ describe("what Rust really sends", () => {
         ])
             assert.ok(shown.has(name as Screen["screen"]), name)
     })
+})
+
+test("each help link opens a section the help has", async () => {
+    const { readFile } = await import("node:fs/promises")
+    const { help } = await import("../../site/src/help.ts")
+    const ids = new Set<string>(
+        help.flatMap((page) => page.sections.map((section) => section.id)),
+    )
+    const source = await readFile(new URL("./flow.ts", import.meta.url), "utf8")
+    const linked = [
+        ...source.matchAll(
+            /troubleshooting\("([a-z-]+)"\)|section: "([a-z-]+)"/g,
+        ),
+    ].map((match) => match[1] ?? match[2] ?? "")
+    assert.ok(linked.length >= 6)
+    for (const id of linked) assert.ok(ids.has(id), `no help section ${id}`)
 })

@@ -2,6 +2,7 @@
     import { convertFileSrc } from "@tauri-apps/api/core"
     import { cubicOut, linear } from "svelte/easing"
     import { Tween, prefersReducedMotion } from "svelte/motion"
+    import { untrack } from "svelte"
     import { SvelteMap } from "svelte/reactivity"
     import { fade, fly } from "svelte/transition"
     import LoaderCircle from "@lucide/svelte/icons/loader-circle"
@@ -133,6 +134,7 @@
     function start() {
         close()
         dealt = [...pictures]
+        landed.clear()
         oldest = 2
         tell("start_import")
     }
@@ -146,7 +148,8 @@
                 : start
             : view.screen === "done" && view.next === "continue"
               ? start
-              : view.screen === "done" && view.next === "rescan"
+              : (view.screen === "done" && view.next === "rescan") ||
+                  (view.screen === "prompt" && view.said.again)
                 ? () => tell("rescan")
                 : null,
     )
@@ -191,11 +194,12 @@
     const DEAL = 1000
 
     /// The prints' photos, by place: front, left, right. A print without
-    /// one, or whose thumbnail will not load, is drawn as paper. The import
-    /// and its report show what was dealt; any other screen, its own.
+    /// one, or whose thumbnail will not load, is drawn as paper. Counting,
+    /// the import and its report show what was dealt; any other screen, its
+    /// own.
     const pictures = $derived.by(() => {
-        const run = view.screen === "importing" || view.screen === "done"
-        return run && dealt.some(Boolean)
+        const dealing = ["counting", "importing", "done"].includes(view.screen)
+        return dealing && dealt.some(Boolean)
             ? dealt
             : photos.still.map(({ key }) => key)
     })
@@ -228,7 +232,11 @@
         was = udid
         if (udid === null) return
 
-        for (const key in seen) if (seen[key] === "broken") delete seen[key]
+        // Untracked: this runs again only when the phone changes, not on
+        // every thumbnail measured.
+        untrack(() => {
+            for (const key in seen) if (seen[key] === "broken") delete seen[key]
+        })
         if (last !== null && last !== udid) dealt = []
         last = udid
     })
@@ -934,8 +942,8 @@
 </Footer>
 
 <!-- Options float over the window rather than growing it, and close on a
-     click outside or Esc. The window keeps its size. After the footer, so Tab
-     goes from the Options button into them. -->
+     click outside or Esc. The window keeps its size. The focus moves into
+     them as they open. -->
 {#if options}
     <button
         type="button"
@@ -950,6 +958,15 @@
     <div
         role="dialog"
         id="{id}-options"
+        {@attach (panel) => {
+            // Into the panel as it opens: the footer's cog comes before it
+            // in the page, and Tab would reach that first.
+            panel
+                .querySelector<HTMLElement>(
+                    "button:not([tabindex='-1']), input, [role=combobox]",
+                )
+                ?.focus()
+        }}
         aria-label="Options"
         data-popover
         transition:fly={{ y: 8, duration: still ? 0 : 150 }}

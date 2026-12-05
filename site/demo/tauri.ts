@@ -78,9 +78,6 @@ function demo() {
         kind: "photos",
         edit: false,
     })
-    // The last one found is the first tint; the home page starts its glow
-    // with it (firstPhoto in src/pages/index.astro).
-    const found = ["lake", "city", "sunset"]
     const landed = ["forest", "dunes", "flowers", "aurora", "beach", "forest"]
 
     /** A still for the site's pictures (scripts/demo.ts): one screen, held. */
@@ -156,7 +153,10 @@ function demo() {
             newest:
                 files === 0
                     ? []
-                    : (recent
+                    : // The front print is the first tint; the home page
+                      // starts its glow with it (firstPhoto in
+                      // src/pages/index.astro).
+                      (recent
                           ? ["sunset", "lake", "city"]
                           : ["forest", "beach", "dunes"]
                       ).map(print),
@@ -240,14 +240,15 @@ function demo() {
 
     let flow = (still !== null && starts[still]) || ready
 
+    // A folder that leaves the Hidden album on the iPhone is shown no photo
+    // while the camera roll is counted, as in Rust: any could be a hidden one.
     function counting(share: number): Flow {
-        const latest = found[Math.floor(share * found.length)]
         return {
             ...flow,
             roll: {
                 roll: "reading",
                 seen: Math.round(4522 * share),
-                latest: latest ? photo(latest) : null,
+                latest: null,
                 failed: null,
             },
             run: null,
@@ -509,10 +510,10 @@ function demo() {
             choose_destination: () => chooseSuggested(),
             reveal_destination: () => null,
             // The help is this site: the demo sits in /demo/, the help beside it.
-            show_help: ({ page }) =>
+            show_help: ({ page, section }) =>
                 open(
                     page === "troubleshooting"
-                        ? "../help/troubleshooting"
+                        ? `../help/troubleshooting${section ? `#${section}` : ""}`
                         : "../help",
                     "_top",
                 ),
@@ -547,7 +548,6 @@ function demo() {
     Object.assign(window, {
         __TAURI_INTERNALS__: internals,
         __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} },
-        __ROLLPORT_VERSION__: "0.3.0",
     })
 
     idle()

@@ -111,9 +111,10 @@ const shortcuts = [
             a button to try again. If you import anyway, each file is dated by
             when it was saved on the iPhone, and photos in Recently Deleted come
             along. A folder that leaves the Hidden album on the iPhone cannot
-            import until Photos can be read. If two files would get the same
-            name, the second gets <code>_1</code> before its extension, the next{" "}
-            <code>_2</code>, and so on.
+            import until Photos can be read, or until you tick{" "}
+            <b>Hidden album</b> in <b>Options</b>. If two files would get the
+            same name, the second gets <code>_1</code> before its extension, the
+            next <code>_2</code>, and so on.
         </p>
         <p>
             A photo or video you edited in Photos comes twice: the original, and
@@ -242,10 +243,12 @@ const shortcuts = [
         </p>
         <p>
             Rollport remembers each iPhone's folder: when you connect an iPhone,
-            it opens the folder that iPhone last imported into. An iPhone that
-            has never imported gets the folder in use. With more than one iPhone
-            connected, click the iPhone's name at the top of the window to
-            choose one.
+            it opens the folder last chosen for it. A folder you choose while no
+            iPhone is connected becomes the folder of the next iPhone you
+            connect. An iPhone Rollport has not seen before is offered the
+            folder in use: click <b>Use this folder</b>, or choose another. With
+            more than one iPhone connected, click the iPhone's name at the top
+            of the window to choose one.
         </p>
     </HelpSection>
 
@@ -290,17 +293,21 @@ const shortcuts = [
             </table>
         </div>
         <p>
-            Rollport remembers the window size you choose. The <b>?</b> button
-            at the bottom of the window also opens this help. Hover over it to
-            see which version of Rollport you have.
+            Rollport remembers the window size you choose. The cog at the bottom
+            right opens a menu with this help, the version of Rollport you have,
+            and <b>Check for updates automatically</b>. When a newer version is
+            out, the menu offers <b>Update</b>; Rollport downloads it and
+            restarts. A copy that cannot update itself offers <b>Download</b>,
+            which opens the download page.
         </p>
     </HelpSection>
 
     <HelpSection id="remembered">
         <p>
             Rollport remembers the folder you used last, so it opens there next
-            time. It also remembers which folder each iPhone imports into, and
-            how large you made the window. It does not keep your iPhone's name.
+            time. It also remembers which folder each iPhone imports into, how
+            large you made the window, and whether to check for updates. It does
+            not keep your iPhone's name.
         </p>
         <p>
             Each folder records which photos it already has and how its files

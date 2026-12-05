@@ -554,25 +554,24 @@ enum Page {
     Troubleshooting,
     #[serde(rename = "apple-devices")]
     AppleDevices,
-    /// Troubleshooting, opened at "Linux does not find the iPhone".
-    #[serde(rename = "linux-usbmuxd")]
-    LinuxUsbmuxd,
 }
 
-/// Open a help page, or the Store page of Apple Devices, in the browser. A help
-/// page is told the version, so it can speak to the one that asked.
+/// Open a help page, or the Store page of Apple Devices, in the browser.
+/// `section` is the id of a part of Troubleshooting to open it at.
 #[tauri::command]
-fn show_help(app: AppHandle, page: Page) {
-    let version = &app.package_info().version;
+fn show_help(page: Page, section: Option<String>) {
+    // An id is lowercase words joined by hyphens; anything else would change
+    // the address rather than name a place on the page.
+    let at = section
+        .filter(|id| id.chars().all(|c| c.is_ascii_lowercase() || c == '-'))
+        .map(|id| format!("#{id}"))
+        .unwrap_or_default();
     open(match page {
-        Page::Help => format!("{HELP}?version={version}").into(),
+        Page::Help => HELP.into(),
         Page::Download => DOWNLOAD.into(),
-        Page::Troubleshooting => format!("{HELP}/troubleshooting?version={version}").into(),
+        Page::Troubleshooting => format!("{HELP}/troubleshooting{at}").into(),
         // The Store page the README and the site link to.
         Page::AppleDevices => "https://apps.microsoft.com/detail/9np83lwlpz9k".into(),
-        Page::LinuxUsbmuxd => {
-            format!("{HELP}/troubleshooting?version={version}#linux-usbmuxd").into()
-        }
     })
 }
 
@@ -799,7 +798,7 @@ fn menu(app: &AppHandle) -> tauri::Result<()> {
             "actual" => Step::Actual,
             "in" => Step::In,
             "out" => Step::Out,
-            "help" => return show_help(app.clone(), Page::Help),
+            "help" => return show_help(Page::Help, None),
             "quit" => return quit(app.clone()),
             _ => return,
         };

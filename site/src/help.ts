@@ -67,6 +67,10 @@ export const help = [
                 id: "camera-roll",
                 title: "Cannot read the camera roll",
             },
+            {
+                id: "photos-unread",
+                title: "Cannot tell which photos are hidden",
+            },
             { id: "folder-unusable", title: "Cannot use this folder" },
             { id: "not-enough-space", title: "Not enough space" },
             {

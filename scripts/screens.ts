@@ -9,6 +9,7 @@ import { execFileSync } from "node:child_process"
 import { mkdir, readdir, rm, writeFile } from "node:fs/promises"
 import { fileURLToPath } from "node:url"
 import { webkit, type Page } from "playwright"
+import app from "../package.json" with { type: "json" }
 import {
     EVERYTHING,
     type Batch,
@@ -36,10 +37,10 @@ const out = new URL("screens/", root)
 // The facts, built up from a few pieces so each state says only what differs.
 
 const other: Device = { ...iphone, udid: "00008030-000B", name: "Work iPhone" }
-const known = folder({
-    frozen: true,
-    layout: "{taken:%Y}/{taken:%m}/{name}",
-})
+/// A folder that has imported, so its naming is frozen, with these changes.
+const imported = (changes: Parameters<typeof folder>[0] = {}) =>
+    folder({ frozen: true, layout: "{taken:%Y}/{taken:%m}/{name}", ...changes })
+const known = imported()
 
 const NEWEST = [
     print("/DCIM/100APPLE/IMG_4821.HEIC"),
@@ -311,11 +312,11 @@ const STATES: State[] = [
     ),
     state("current-first", "Up to date, never imported here", {
         roll: done(4210, 0),
-        folder: folder({ lastImport: null }),
+        folder: imported({ lastImport: null }),
     }),
     state("current", "Up to date, last import today", {
         roll: done(4210, 0),
-        folder: folder({ lastImport: Math.floor(Date.now() / 1000) - 3600 }),
+        folder: imported({ lastImport: Math.floor(Date.now() / 1000) - 3600 }),
     }),
 
     // Ready.
@@ -352,9 +353,9 @@ const STATES: State[] = [
         },
     ),
     state("ready-full-disk", "The warning that comes first", {
-        folder: folder({ free: 120e6 }),
+        folder: imported({ free: 120e6 }),
     }),
-    state("ready-network", "", { folder: folder({ network: true }) }),
+    state("ready-network", "", { folder: imported({ network: true }) }),
     state("ready-update", "A newer Rollport is out: a dot on the cog", {
         updates: { check: true, newer: { version: "0.3.0", stage: "offered" } },
     }),
@@ -464,10 +465,18 @@ const STATES: State[] = [
         { act: settings },
     ),
     state(
+        "ready-short-undated",
+        "Not enough space, and Photos could not be read",
+        {
+            folder: imported({ free: 120e6, takes: [...EVERYTHING, "hidden"] }),
+            roll: { ...done(4210, 312), undated: true },
+        },
+    ),
+    state(
         "ready-undated",
         "Photos' dates could not be read, in a folder that takes the Hidden album",
         {
-            folder: folder({ takes: [...EVERYTHING, "hidden"] }),
+            folder: imported({ takes: [...EVERYTHING, "hidden"] }),
             roll: { ...done(4210, 312), undated: true },
         },
     ),
@@ -479,7 +488,7 @@ const STATES: State[] = [
         },
     ),
     state("ready-full-network", "A full disk is said before the network", {
-        folder: folder({ free: 120e6, network: true }),
+        folder: imported({ free: 120e6, network: true }),
     }),
     state("ready-two-phones", "The phone pill is a menu", {
         source: listed(iphone, other),
@@ -489,7 +498,7 @@ const STATES: State[] = [
         "The footer says the range and the media types",
         {
             range: { range: "between", from: "2026-06-01", to: "2026-08-31" },
-            folder: folder({
+            folder: imported({
                 takes: ["photos", "livePhotos", "screenshots"],
             }),
             // What Rust counts with them: photos only, from those days.
@@ -511,13 +520,13 @@ const STATES: State[] = [
             ...iphone,
             name: "Anna Katharina’s iPhone 17 Pro Max",
         }),
-        folder: folder({
+        folder: imported({
             path: "/Volumes/Photo Archive 2026/Family/Anna/iPhone imports/September",
         }),
     }),
 
     state("ready-drive", "A folder on a drive with a short name", {
-        folder: folder({
+        folder: imported({
             path: "/Volumes/PHOTOS/Family/iPhone imports/September",
         }),
     }),
@@ -578,14 +587,14 @@ const STATES: State[] = [
     ),
     state("report-full", "Stopped before the disk was too full", {
         ...finished(report({ end: "full", imported: 140 }), done(4210, 172)),
-        folder: folder({ free: 120e6 }),
+        folder: imported({ free: 120e6 }),
     }),
     state("report-full-none", "Not even the first file fit", {
         ...finished(
             report({ end: "full", imported: 0, bytes: 0 }),
             done(4210, 312),
         ),
-        folder: folder({ free: 120e6 }),
+        folder: imported({ free: 120e6 }),
     }),
     state(
         "report-stopped-none",
@@ -685,7 +694,7 @@ const STATES: State[] = [
     state("report-full-unplugged", "Stopped for space, then unplugged", {
         ...finished(report({ end: "full", imported: 140 }), null),
         source: { source: "missing" },
-        folder: folder({ free: 120e6 }),
+        folder: imported({ free: 120e6 }),
     }),
     state(
         "report-folder-broken",
@@ -754,7 +763,7 @@ const STATES: State[] = [
         "options-menu-kinds",
         "The Media types checklist: no Live Photos, so their videos wait; no screenshots",
         {
-            folder: folder({
+            folder: imported({
                 takes: EVERYTHING.filter(
                     (kind) => kind !== "livePhotos" && kind !== "screenshots",
                 ),
@@ -781,7 +790,7 @@ const STATES: State[] = [
     state(
         "options-menu",
         "A menu open over the Options",
-        { folder: folder({ frozen: false }) },
+        { folder: imported({ frozen: false }) },
         {
             act: async (page) => {
                 await options(page)
@@ -850,7 +859,7 @@ const STATES: State[] = [
         "options-own-pattern",
         "A folder that has not named files yet: a pattern of your own",
         {
-            folder: folder({
+            folder: imported({
                 frozen: false,
                 layout: "{name}",
             }),
@@ -870,7 +879,7 @@ const STATES: State[] = [
         "options-refused-pattern",
         "Rust refuses the pattern and says why",
         {
-            folder: folder({
+            folder: imported({
                 frozen: false,
                 layout: "{name}",
             }),
@@ -914,7 +923,15 @@ const THEMES = [
 
 /// Runs in the page before the app: the Tauri globals the app calls, answering
 /// from `flow`. Thumbnails come from the site demo's sample photos.
-function fake({ flow, refuse }: { flow: Flow; refuse: string | null }) {
+function fake({
+    flow,
+    refuse,
+    version,
+}: {
+    flow: Flow
+    refuse: string | null
+    version: string
+}) {
     const callbacks = new Map<number, (message: unknown) => void>()
     const listeners = new Map<string, number[]>()
     let next = 1
@@ -925,7 +942,7 @@ function fake({ flow, refuse }: { flow: Flow; refuse: string | null }) {
             callbacks.get(id)?.({ event, id, payload }),
         )
 
-    w.__ROLLPORT_VERSION__ = "0.3.0"
+    w.__ROLLPORT_VERSION__ = version
     w.__TAURI_INTERNALS__ = {
         metadata: {
             currentWindow: { label: "main" },
@@ -1033,6 +1050,7 @@ for (const s of states) {
         await context.addInitScript(fake, {
             flow: s.flow,
             refuse: s.refuse ?? null,
+            version: app.version,
         })
         await context.route("http://photos.local/**", (route) => {
             const name = new URL(route.request().url()).pathname.slice(1)

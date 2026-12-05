@@ -83,8 +83,10 @@
 
 {#if said.links?.length}
     <div class="flex gap-3">
-        {#each said.links as link (link.page)}
-            <HelpLink page={link.page}>{link.label}</HelpLink>
+        {#each said.links as link (link.label)}
+            <HelpLink page={link.page} section={link.section}>
+                {link.label}
+            </HelpLink>
         {/each}
     </div>
 {/if}

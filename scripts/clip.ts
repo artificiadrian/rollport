@@ -14,6 +14,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { chromium } from "playwright"
+import pkg from "../package.json" with { type: "json" }
 
 const root = new URL("../", import.meta.url)
 const build = fileURLToPath(new URL("dist/", root))
@@ -51,7 +52,9 @@ const fake = stripTypeScriptTypes(
 // document, which does not exist yet for a script that runs before the page.
 const app = (await readFile(build + "index.html", "utf8")).replace(
     "<head>",
-    () => `<head><script>${fake}</script>`,
+    // Rust sets the version; the clip names the app's own.
+    () =>
+        `<head><script>window.__ROLLPORT_VERSION__ = ${JSON.stringify(pkg.version)};${fake}</script>`,
 )
 
 // The frame as site/src/components/Window.astro draws Windows 11: the title on

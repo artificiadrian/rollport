@@ -271,15 +271,18 @@ export type Said = {
     again?: true
 }
 
-/// A help page, and the words of its link.
+/// A help page, the part of Troubleshooting to open it at, and the words of
+/// its link.
 export type Link = {
-    page: Extract<Page, "troubleshooting" | "apple-devices" | "linux-usbmuxd">
+    page: Extract<Page, "troubleshooting" | "apple-devices">
+    section?: string | undefined
     label: string
 }
 
-/// The Troubleshooting page, for anything that went wrong.
-const TROUBLESHOOTING: Link[] = [
-    { page: "troubleshooting", label: "Troubleshooting" },
+/// The Troubleshooting page, for anything that went wrong, opened at the
+/// part about it: the ids in `site/src/help.ts`.
+const troubleshooting = (section: string): Link[] => [
+    { page: "troubleshooting", section, label: "Troubleshooting" },
 ]
 
 /// What the window shows. `setup` is drawn by Setup, before there is a
@@ -524,8 +527,7 @@ export function size(bytes: number) {
 /// arrives as the next flow — but a command that could not be delivered at
 /// all should say so somewhere rather than as an unhandled rejection.
 /// A page of the help on the website, as Rust's `Page` names it.
-export type Page =
-    "help" | "download" | "troubleshooting" | "apple-devices" | "linux-usbmuxd"
+export type Page = "help" | "download" | "troubleshooting" | "apple-devices"
 
 /// Each command Rust answers, with what it takes: the window's whole access
 /// to the system. `null` takes nothing.
@@ -537,7 +539,7 @@ export type Commands = {
     choose_destination: null
     use_suggested_destination: null
     reveal_destination: null
-    show_help: { page: Page }
+    show_help: { page: Page; section?: string | undefined }
     set_range: { range: Range }
     set_takes: { takes: Takes }
     set_layout: { layout: string }
@@ -609,12 +611,18 @@ const WAITING: Record<Waiting, Omit<Said, "reason">> = {
         status: "Checking again every few seconds",
         // Commands are typed from the help, where they can be copied.
         links: linux
-            ? [{ page: "linux-usbmuxd", label: "How to fix usbmuxd" }]
+            ? [
+                  {
+                      page: "troubleshooting",
+                      section: "linux-usbmuxd",
+                      label: "How to fix usbmuxd",
+                  },
+              ]
             : mac
-              ? TROUBLESHOOTING
+              ? troubleshooting("nothing-happens")
               : [
                     { page: "apple-devices", label: "Get Apple Devices" },
-                    ...TROUBLESHOOTING,
+                    ...troubleshooting("windows-apple-devices"),
                 ],
     },
     missing: {
@@ -645,7 +653,7 @@ const WAITING: Record<Waiting, Omit<Said, "reason">> = {
     },
     failed: {
         art: "trouble",
-        links: TROUBLESHOOTING,
+        links: troubleshooting("cannot-connect"),
         title: "Cannot connect to the iPhone",
         detail: mac
             ? "Unplug the iPhone, unlock it, and plug it in again. Rollport keeps trying."
@@ -776,9 +784,9 @@ export function screen(flow: Flow): Screen {
             screen: "prompt",
             said: {
                 art: "trouble",
-                links: TROUBLESHOOTING,
+                links: troubleshooting("camera-roll"),
                 title: "Cannot read the camera roll",
-                detail: "Unlock the iPhone. Rollport keeps trying.",
+                detail: "Unplug the iPhone and plug it in again. Rollport keeps trying.",
                 reason: roll.failed.need === "failed" ? roll.failed.reason : "",
                 status: "Checking again every few seconds",
             },
@@ -795,7 +803,7 @@ export function screen(flow: Flow): Screen {
             screen: "prompt",
             said: {
                 art: "trouble",
-                links: TROUBLESHOOTING,
+                links: troubleshooting("photos-unread"),
                 title: "Cannot tell which photos are hidden",
                 detail: "Rollport could not read Photos on the iPhone. Check again, or choose Hidden album in Options to import everything.",
                 reason: "",
@@ -816,30 +824,40 @@ export function screen(flow: Flow): Screen {
 
     // "312 / 4.1 GB to import": what the button will do, in its own word,
     // and what it weighs. A full disk is said first: it will stop the run.
+    const blocked = installing(flow)
     return {
         screen: "ready",
-        blocked: installing(flow),
+        blocked,
         items: roll.new.items,
         bytes: roll.new.bytes,
         details: breakdown(roll.new),
-        warning:
-            roll.new.bytes > folder.free
+        warning: blocked
+            ? {
+                  tone: "note",
+                  text: "Rollport is updating and restarts in a moment.",
+              }
+            : roll.new.bytes > folder.free
+              ? {
+                    tone: "space",
+                    // Photos unread is said too: it changes what comes along. One
+                    // line shorter then, to leave room for Check again.
+                    text: roll.undated
+                        ? `Free up ${size(roll.new.bytes - folder.free)}. Photos could not be read either.`
+                        : `Free up ${size(roll.new.bytes - folder.free)}, or choose fewer dates or media types in Options.`,
+                    ...(roll.undated && { again: true as const }),
+                }
+              : roll.undated
                 ? {
-                      tone: "space",
-                      text: `Free up ${size(roll.new.bytes - folder.free)}, or choose fewer dates or media types in Options.`,
+                      tone: "note",
+                      text: "Could not read Photos: files are dated as saved, and Recently Deleted comes along.",
+                      again: true,
                   }
-                : roll.undated
+                : folder.network
                   ? {
                         tone: "note",
-                        text: "Could not read Photos: files are dated as saved, and Recently Deleted comes along.",
-                        again: true,
+                        text: "On a network drive, a dropped connection stops the import. You can go on later.",
                     }
-                  : folder.network
-                    ? {
-                          tone: "note",
-                          text: "On a network drive, a dropped connection stops the import. You can go on later.",
-                      }
-                    : null,
+                  : null,
     }
 }
 
@@ -854,11 +872,11 @@ function folderStep(
         screen: "setup",
         said: {
             art: broken ? "trouble" : "folder",
-            links: broken ? TROUBLESHOOTING : [],
+            links: broken ? troubleshooting("folder-unusable") : [],
             title: broken
                 ? "Cannot use this folder"
                 : opening
-                  ? `Opening ${folder.path.split(/[\\/]/).at(-1) || folder.path}`
+                  ? `Opening ${places(folder.path)[0]}`
                   : "Choose where photos go",
             detail: broken
                 ? `Choose another folder, or check that ${places(folder.path)[0]} is there and you can write to it.`

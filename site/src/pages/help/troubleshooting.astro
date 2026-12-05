@@ -101,10 +101,34 @@ import { site } from "../../site"
 
     <HelpSection question id="camera-roll">
         <p>
-            The iPhone did not let Rollport read its photos. The red text says
-            why. Unlock the iPhone and keep it unlocked. Rollport tries again
-            every few seconds. If that does not help, unplug the iPhone and plug
-            it in again.
+            The iPhone stopped answering while Rollport read its photos. The red
+            text says why. Unplug the iPhone and plug it in again. Rollport
+            tries again every few seconds. If that does not help, restart the
+            iPhone.
+        </p>
+    </HelpSection>
+
+    <HelpSection question id="photos-unread">
+        <p>
+            Rollport reads the iPhone's Photos library to learn which photos are
+            in the Hidden album and when each was taken. When it cannot, it does
+            not know which photos are hidden, so a folder that leaves the Hidden
+            album on the iPhone cannot import. You can:
+        </p>
+        <ul>
+            <li>
+                Click <b>Check again</b>. If it keeps failing, unplug the iPhone
+                and plug it in again first.
+            </li>
+            <li>
+                Tick <b>Hidden album</b> in <b>Options</b> to import every
+                photo, hidden or not.
+            </li>
+        </ul>
+        <p>
+            A folder that takes the Hidden album can import without Photos. Each
+            file is then dated by when it was saved on the iPhone, and photos in
+            Recently Deleted come along too.
         </p>
     </HelpSection>
 
@@ -282,9 +306,9 @@ import { site } from "../../site"
         />
         <p>
             That folder holds only the folder you used last, the folder of each
-            iPhone, and the window size. Your photos and folders are not
-            touched. The next time you open Rollport, it starts as if newly
-            installed.
+            iPhone, the window size, and whether to check for updates. Your
+            photos and folders are not touched. The next time you open Rollport,
+            it starts as if newly installed.
         </p>
     </HelpSection>
 
