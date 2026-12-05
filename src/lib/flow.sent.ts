@@ -1074,7 +1074,7 @@ export const SENT = [
     },
     "presets": [
       {
-        "items": 2,
+        "items": 3,
         "range": {
           "range": "everything"
         }
@@ -1106,10 +1106,10 @@ export const SENT = [
     },
     "roll": {
       "all": {
-        "bytes": 3,
-        "edits": 0,
-        "files": 3,
-        "items": 2,
+        "bytes": 4,
+        "edits": 1,
+        "files": 4,
+        "items": 3,
         "kinds": {
           "livePhotos": 0,
           "liveVideos": 0,
@@ -1130,10 +1130,10 @@ export const SENT = [
       },
       "hidden": 0,
       "new": {
-        "bytes": 3,
-        "edits": 0,
-        "files": 3,
-        "items": 2,
+        "bytes": 4,
+        "edits": 1,
+        "files": 4,
+        "items": 3,
         "kinds": {
           "livePhotos": 0,
           "liveVideos": 0,
@@ -1399,7 +1399,7 @@ export const SENT = [
     },
     "presets": [
       {
-        "items": 2,
+        "items": 3,
         "range": {
           "range": "everything"
         }
@@ -1431,10 +1431,10 @@ export const SENT = [
     },
     "roll": {
       "all": {
-        "bytes": 3,
-        "edits": 0,
-        "files": 3,
-        "items": 2,
+        "bytes": 4,
+        "edits": 1,
+        "files": 4,
+        "items": 3,
         "kinds": {
           "livePhotos": 0,
           "liveVideos": 0,
@@ -1444,6 +1444,12 @@ export const SENT = [
           "videos": 1
         },
         "newest": [
+          {
+            "edit": true,
+            "kind": "photos",
+            "name": "IMG_E0003.JPG",
+            "path": "/PhotoData/Mutations/DCIM/100APPLE/IMG_0003/Adjustments/FullSizeRender.jpg"
+          },
           {
             "edit": false,
             "kind": "videos",
@@ -1468,10 +1474,10 @@ export const SENT = [
       },
       "hidden": 0,
       "new": {
-        "bytes": 3,
-        "edits": 0,
-        "files": 3,
-        "items": 2,
+        "bytes": 4,
+        "edits": 1,
+        "files": 4,
+        "items": 3,
         "kinds": {
           "livePhotos": 0,
           "liveVideos": 0,
@@ -1481,6 +1487,12 @@ export const SENT = [
           "videos": 1
         },
         "newest": [
+          {
+            "edit": true,
+            "kind": "photos",
+            "name": "IMG_E0003.JPG",
+            "path": "/PhotoData/Mutations/DCIM/100APPLE/IMG_0003/Adjustments/FullSizeRender.jpg"
+          },
           {
             "edit": false,
             "kind": "videos",
@@ -1541,7 +1553,7 @@ export const SENT = [
     },
     "presets": [
       {
-        "items": 2,
+        "items": 3,
         "range": {
           "range": "everything"
         }
@@ -1573,10 +1585,10 @@ export const SENT = [
     },
     "roll": {
       "all": {
-        "bytes": 3,
-        "edits": 0,
-        "files": 3,
-        "items": 2,
+        "bytes": 4,
+        "edits": 1,
+        "files": 4,
+        "items": 3,
         "kinds": {
           "livePhotos": 0,
           "liveVideos": 0,
@@ -1586,6 +1598,12 @@ export const SENT = [
           "videos": 1
         },
         "newest": [
+          {
+            "edit": true,
+            "kind": "photos",
+            "name": "IMG_E0003.JPG",
+            "path": "/PhotoData/Mutations/DCIM/100APPLE/IMG_0003/Adjustments/FullSizeRender.jpg"
+          },
           {
             "edit": false,
             "kind": "videos",
@@ -1610,10 +1628,10 @@ export const SENT = [
       },
       "hidden": 0,
       "new": {
-        "bytes": 3,
-        "edits": 0,
-        "files": 3,
-        "items": 2,
+        "bytes": 4,
+        "edits": 1,
+        "files": 4,
+        "items": 3,
         "kinds": {
           "livePhotos": 0,
           "liveVideos": 0,
@@ -1623,6 +1641,12 @@ export const SENT = [
           "videos": 1
         },
         "newest": [
+          {
+            "edit": true,
+            "kind": "photos",
+            "name": "IMG_E0003.JPG",
+            "path": "/PhotoData/Mutations/DCIM/100APPLE/IMG_0003/Adjustments/FullSizeRender.jpg"
+          },
           {
             "edit": false,
             "kind": "videos",
@@ -1686,7 +1710,7 @@ export const SENT = [
     },
     "presets": [
       {
-        "items": 2,
+        "items": 3,
         "range": {
           "range": "everything"
         }
@@ -1718,10 +1742,10 @@ export const SENT = [
     },
     "roll": {
       "all": {
-        "bytes": 3,
-        "edits": 0,
-        "files": 3,
-        "items": 2,
+        "bytes": 4,
+        "edits": 1,
+        "files": 4,
+        "items": 3,
         "kinds": {
           "livePhotos": 0,
           "liveVideos": 0,
@@ -1731,6 +1755,12 @@ export const SENT = [
           "videos": 1
         },
         "newest": [
+          {
+            "edit": true,
+            "kind": "photos",
+            "name": "IMG_E0003.JPG",
+            "path": "/PhotoData/Mutations/DCIM/100APPLE/IMG_0003/Adjustments/FullSizeRender.jpg"
+          },
           {
             "edit": false,
             "kind": "videos",
@@ -1755,10 +1785,10 @@ export const SENT = [
       },
       "hidden": 0,
       "new": {
-        "bytes": 3,
-        "edits": 0,
-        "files": 3,
-        "items": 2,
+        "bytes": 4,
+        "edits": 1,
+        "files": 4,
+        "items": 3,
         "kinds": {
           "livePhotos": 0,
           "liveVideos": 0,
@@ -1768,6 +1798,12 @@ export const SENT = [
           "videos": 1
         },
         "newest": [
+          {
+            "edit": true,
+            "kind": "photos",
+            "name": "IMG_E0003.JPG",
+            "path": "/PhotoData/Mutations/DCIM/100APPLE/IMG_0003/Adjustments/FullSizeRender.jpg"
+          },
           {
             "edit": false,
             "kind": "videos",
@@ -1833,7 +1869,7 @@ export const SENT = [
     },
     "presets": [
       {
-        "items": 2,
+        "items": 3,
         "range": {
           "range": "everything"
         }
@@ -1865,10 +1901,10 @@ export const SENT = [
     },
     "roll": {
       "all": {
-        "bytes": 3,
-        "edits": 0,
-        "files": 3,
-        "items": 2,
+        "bytes": 4,
+        "edits": 1,
+        "files": 4,
+        "items": 3,
         "kinds": {
           "livePhotos": 0,
           "liveVideos": 0,
@@ -1878,6 +1914,12 @@ export const SENT = [
           "videos": 1
         },
         "newest": [
+          {
+            "edit": true,
+            "kind": "photos",
+            "name": "IMG_E0003.JPG",
+            "path": "/PhotoData/Mutations/DCIM/100APPLE/IMG_0003/Adjustments/FullSizeRender.jpg"
+          },
           {
             "edit": false,
             "kind": "videos",
@@ -1902,10 +1944,10 @@ export const SENT = [
       },
       "hidden": 0,
       "new": {
-        "bytes": 3,
-        "edits": 0,
-        "files": 3,
-        "items": 2,
+        "bytes": 4,
+        "edits": 1,
+        "files": 4,
+        "items": 3,
         "kinds": {
           "livePhotos": 0,
           "liveVideos": 0,
@@ -1915,6 +1957,12 @@ export const SENT = [
           "videos": 1
         },
         "newest": [
+          {
+            "edit": true,
+            "kind": "photos",
+            "name": "IMG_E0003.JPG",
+            "path": "/PhotoData/Mutations/DCIM/100APPLE/IMG_0003/Adjustments/FullSizeRender.jpg"
+          },
           {
             "edit": false,
             "kind": "videos",
@@ -1978,7 +2026,7 @@ export const SENT = [
     },
     "presets": [
       {
-        "items": 2,
+        "items": 3,
         "range": {
           "range": "everything"
         }
@@ -2010,10 +2058,10 @@ export const SENT = [
     },
     "roll": {
       "all": {
-        "bytes": 3,
-        "edits": 0,
-        "files": 3,
-        "items": 2,
+        "bytes": 4,
+        "edits": 1,
+        "files": 4,
+        "items": 3,
         "kinds": {
           "livePhotos": 0,
           "liveVideos": 0,
@@ -2023,6 +2071,12 @@ export const SENT = [
           "videos": 1
         },
         "newest": [
+          {
+            "edit": true,
+            "kind": "photos",
+            "name": "IMG_E0003.JPG",
+            "path": "/PhotoData/Mutations/DCIM/100APPLE/IMG_0003/Adjustments/FullSizeRender.jpg"
+          },
           {
             "edit": false,
             "kind": "videos",
@@ -2047,10 +2101,10 @@ export const SENT = [
       },
       "hidden": 0,
       "new": {
-        "bytes": 3,
-        "edits": 0,
-        "files": 3,
-        "items": 2,
+        "bytes": 4,
+        "edits": 1,
+        "files": 4,
+        "items": 3,
         "kinds": {
           "livePhotos": 0,
           "liveVideos": 0,
@@ -2060,6 +2114,12 @@ export const SENT = [
           "videos": 1
         },
         "newest": [
+          {
+            "edit": true,
+            "kind": "photos",
+            "name": "IMG_E0003.JPG",
+            "path": "/PhotoData/Mutations/DCIM/100APPLE/IMG_0003/Adjustments/FullSizeRender.jpg"
+          },
           {
             "edit": false,
             "kind": "videos",
@@ -2124,7 +2184,7 @@ export const SENT = [
     },
     "presets": [
       {
-        "items": 2,
+        "items": 3,
         "range": {
           "range": "everything"
         }
@@ -2156,10 +2216,10 @@ export const SENT = [
     },
     "roll": {
       "all": {
-        "bytes": 3,
-        "edits": 0,
-        "files": 3,
-        "items": 2,
+        "bytes": 4,
+        "edits": 1,
+        "files": 4,
+        "items": 3,
         "kinds": {
           "livePhotos": 0,
           "liveVideos": 0,
@@ -2169,6 +2229,12 @@ export const SENT = [
           "videos": 1
         },
         "newest": [
+          {
+            "edit": true,
+            "kind": "photos",
+            "name": "IMG_E0003.JPG",
+            "path": "/PhotoData/Mutations/DCIM/100APPLE/IMG_0003/Adjustments/FullSizeRender.jpg"
+          },
           {
             "edit": false,
             "kind": "videos",
@@ -2193,10 +2259,10 @@ export const SENT = [
       },
       "hidden": 0,
       "new": {
-        "bytes": 3,
-        "edits": 0,
-        "files": 3,
-        "items": 2,
+        "bytes": 4,
+        "edits": 1,
+        "files": 4,
+        "items": 3,
         "kinds": {
           "livePhotos": 0,
           "liveVideos": 0,
@@ -2206,6 +2272,12 @@ export const SENT = [
           "videos": 1
         },
         "newest": [
+          {
+            "edit": true,
+            "kind": "photos",
+            "name": "IMG_E0003.JPG",
+            "path": "/PhotoData/Mutations/DCIM/100APPLE/IMG_0003/Adjustments/FullSizeRender.jpg"
+          },
           {
             "edit": false,
             "kind": "videos",
@@ -2270,7 +2342,7 @@ export const SENT = [
     },
     "presets": [
       {
-        "items": 2,
+        "items": 3,
         "range": {
           "range": "everything"
         }
@@ -2302,10 +2374,10 @@ export const SENT = [
     },
     "roll": {
       "all": {
-        "bytes": 3,
-        "edits": 0,
-        "files": 3,
-        "items": 2,
+        "bytes": 4,
+        "edits": 1,
+        "files": 4,
+        "items": 3,
         "kinds": {
           "livePhotos": 0,
           "liveVideos": 0,
@@ -2315,6 +2387,12 @@ export const SENT = [
           "videos": 1
         },
         "newest": [
+          {
+            "edit": true,
+            "kind": "photos",
+            "name": "IMG_E0003.JPG",
+            "path": "/PhotoData/Mutations/DCIM/100APPLE/IMG_0003/Adjustments/FullSizeRender.jpg"
+          },
           {
             "edit": false,
             "kind": "videos",
@@ -2339,10 +2417,10 @@ export const SENT = [
       },
       "hidden": 0,
       "new": {
-        "bytes": 3,
-        "edits": 0,
-        "files": 3,
-        "items": 2,
+        "bytes": 4,
+        "edits": 1,
+        "files": 4,
+        "items": 3,
         "kinds": {
           "livePhotos": 0,
           "liveVideos": 0,
@@ -2352,6 +2430,491 @@ export const SENT = [
           "videos": 1
         },
         "newest": [
+          {
+            "edit": true,
+            "kind": "photos",
+            "name": "IMG_E0003.JPG",
+            "path": "/PhotoData/Mutations/DCIM/100APPLE/IMG_0003/Adjustments/FullSizeRender.jpg"
+          },
+          {
+            "edit": false,
+            "kind": "videos",
+            "name": "IMG_0002.MOV",
+            "path": "/DCIM/100APPLE/IMG_0002.MOV"
+          },
+          {
+            "edit": false,
+            "kind": "photos",
+            "name": "IMG_0001.HEIC",
+            "path": "/DCIM/100APPLE/IMG_0001.HEIC"
+          }
+        ]
+      },
+      "roll": "done",
+      "undated": false
+    },
+    "run": {
+      "bytes": 0,
+      "done": 0,
+      "eta": null,
+      "latest": null,
+      "run": "copying",
+      "total": 3,
+      "totalBytes": 4
+    },
+    "source": {
+      "chosen": {
+        "name": "iPhone",
+        "state": "ready",
+        "udid": "a",
+        "version": "26.1"
+      },
+      "devices": [
+        {
+          "name": "iPhone",
+          "state": "ready",
+          "udid": "a",
+          "version": "26.1"
+        }
+      ],
+      "source": "listed"
+    },
+    "updates": {
+      "check": true,
+      "newer": null
+    }
+  },
+  {
+    "folder": {
+      "folder": "known",
+      "free": 18446744073709551615,
+      "frozen": false,
+      "lastImport": null,
+      "layout": "{taken:%Y-%m-%d_%H-%M-%S}_{name}",
+      "network": false,
+      "path": "/tmp/x",
+      "takes": [
+        "photos",
+        "livePhotos",
+        "liveVideos",
+        "videos",
+        "screenshots",
+        "screenRecordings"
+      ]
+    },
+    "presets": [
+      {
+        "items": 3,
+        "range": {
+          "range": "everything"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 7,
+          "range": "last"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 30,
+          "range": "last"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 365,
+          "range": "last"
+        }
+      }
+    ],
+    "range": {
+      "range": "everything"
+    },
+    "roll": {
+      "all": {
+        "bytes": 4,
+        "edits": 1,
+        "files": 4,
+        "items": 3,
+        "kinds": {
+          "livePhotos": 0,
+          "liveVideos": 0,
+          "photos": 1,
+          "screenRecordings": 0,
+          "screenshots": 0,
+          "videos": 1
+        },
+        "newest": [
+          {
+            "edit": true,
+            "kind": "photos",
+            "name": "IMG_E0003.JPG",
+            "path": "/PhotoData/Mutations/DCIM/100APPLE/IMG_0003/Adjustments/FullSizeRender.jpg"
+          },
+          {
+            "edit": false,
+            "kind": "videos",
+            "name": "IMG_0002.MOV",
+            "path": "/DCIM/100APPLE/IMG_0002.MOV"
+          },
+          {
+            "edit": false,
+            "kind": "photos",
+            "name": "IMG_0001.HEIC",
+            "path": "/DCIM/100APPLE/IMG_0001.HEIC"
+          }
+        ]
+      },
+      "counts": {
+        "livePhotos": 0,
+        "liveVideos": 0,
+        "photos": 1,
+        "screenRecordings": 0,
+        "screenshots": 0,
+        "videos": 2
+      },
+      "hidden": 0,
+      "new": {
+        "bytes": 4,
+        "edits": 1,
+        "files": 4,
+        "items": 3,
+        "kinds": {
+          "livePhotos": 0,
+          "liveVideos": 0,
+          "photos": 1,
+          "screenRecordings": 0,
+          "screenshots": 0,
+          "videos": 1
+        },
+        "newest": [
+          {
+            "edit": true,
+            "kind": "photos",
+            "name": "IMG_E0003.JPG",
+            "path": "/PhotoData/Mutations/DCIM/100APPLE/IMG_0003/Adjustments/FullSizeRender.jpg"
+          },
+          {
+            "edit": false,
+            "kind": "videos",
+            "name": "IMG_0002.MOV",
+            "path": "/DCIM/100APPLE/IMG_0002.MOV"
+          },
+          {
+            "edit": false,
+            "kind": "photos",
+            "name": "IMG_0001.HEIC",
+            "path": "/DCIM/100APPLE/IMG_0001.HEIC"
+          }
+        ]
+      },
+      "roll": "done",
+      "undated": false
+    },
+    "run": null,
+    "source": {
+      "chosen": {
+        "name": "iPhone",
+        "state": "ready",
+        "udid": "a",
+        "version": "26.1"
+      },
+      "devices": [
+        {
+          "name": "iPhone",
+          "state": "ready",
+          "udid": "a",
+          "version": "26.1"
+        }
+      ],
+      "source": "listed"
+    },
+    "updates": {
+      "check": true,
+      "newer": {
+        "got": 1048576,
+        "stage": "downloading",
+        "total": null,
+        "version": "9.9.9"
+      }
+    }
+  },
+  {
+    "folder": {
+      "folder": "known",
+      "free": 18446744073709551615,
+      "frozen": false,
+      "lastImport": null,
+      "layout": "{taken:%Y-%m-%d_%H-%M-%S}_{name}",
+      "network": false,
+      "path": "/tmp/x",
+      "takes": [
+        "photos",
+        "livePhotos",
+        "liveVideos",
+        "videos",
+        "screenshots",
+        "screenRecordings"
+      ]
+    },
+    "presets": [
+      {
+        "items": 3,
+        "range": {
+          "range": "everything"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 7,
+          "range": "last"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 30,
+          "range": "last"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 365,
+          "range": "last"
+        }
+      }
+    ],
+    "range": {
+      "range": "everything"
+    },
+    "roll": {
+      "all": {
+        "bytes": 4,
+        "edits": 1,
+        "files": 4,
+        "items": 3,
+        "kinds": {
+          "livePhotos": 0,
+          "liveVideos": 0,
+          "photos": 1,
+          "screenRecordings": 0,
+          "screenshots": 0,
+          "videos": 1
+        },
+        "newest": [
+          {
+            "edit": true,
+            "kind": "photos",
+            "name": "IMG_E0003.JPG",
+            "path": "/PhotoData/Mutations/DCIM/100APPLE/IMG_0003/Adjustments/FullSizeRender.jpg"
+          },
+          {
+            "edit": false,
+            "kind": "videos",
+            "name": "IMG_0002.MOV",
+            "path": "/DCIM/100APPLE/IMG_0002.MOV"
+          },
+          {
+            "edit": false,
+            "kind": "photos",
+            "name": "IMG_0001.HEIC",
+            "path": "/DCIM/100APPLE/IMG_0001.HEIC"
+          }
+        ]
+      },
+      "counts": {
+        "livePhotos": 0,
+        "liveVideos": 0,
+        "photos": 1,
+        "screenRecordings": 0,
+        "screenshots": 0,
+        "videos": 2
+      },
+      "hidden": 0,
+      "new": {
+        "bytes": 4,
+        "edits": 1,
+        "files": 4,
+        "items": 3,
+        "kinds": {
+          "livePhotos": 0,
+          "liveVideos": 0,
+          "photos": 1,
+          "screenRecordings": 0,
+          "screenshots": 0,
+          "videos": 1
+        },
+        "newest": [
+          {
+            "edit": true,
+            "kind": "photos",
+            "name": "IMG_E0003.JPG",
+            "path": "/PhotoData/Mutations/DCIM/100APPLE/IMG_0003/Adjustments/FullSizeRender.jpg"
+          },
+          {
+            "edit": false,
+            "kind": "videos",
+            "name": "IMG_0002.MOV",
+            "path": "/DCIM/100APPLE/IMG_0002.MOV"
+          },
+          {
+            "edit": false,
+            "kind": "photos",
+            "name": "IMG_0001.HEIC",
+            "path": "/DCIM/100APPLE/IMG_0001.HEIC"
+          }
+        ]
+      },
+      "roll": "done",
+      "undated": false
+    },
+    "run": null,
+    "source": {
+      "chosen": {
+        "name": "iPhone",
+        "state": "ready",
+        "udid": "a",
+        "version": "26.1"
+      },
+      "devices": [
+        {
+          "name": "iPhone",
+          "state": "ready",
+          "udid": "a",
+          "version": "26.1"
+        }
+      ],
+      "source": "listed"
+    },
+    "updates": {
+      "check": true,
+      "newer": {
+        "reason": "Could not install",
+        "stage": "manual",
+        "version": "9.9.9"
+      }
+    }
+  },
+  {
+    "folder": {
+      "folder": "known",
+      "free": 18446744073709551615,
+      "frozen": false,
+      "lastImport": null,
+      "layout": "{taken:%Y-%m-%d_%H-%M-%S}_{name}",
+      "network": false,
+      "path": "/tmp/x",
+      "takes": [
+        "photos",
+        "livePhotos",
+        "liveVideos",
+        "videos",
+        "screenshots",
+        "screenRecordings"
+      ]
+    },
+    "presets": [
+      {
+        "items": 3,
+        "range": {
+          "range": "everything"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 7,
+          "range": "last"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 30,
+          "range": "last"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 365,
+          "range": "last"
+        }
+      }
+    ],
+    "range": {
+      "range": "everything"
+    },
+    "roll": {
+      "all": {
+        "bytes": 4,
+        "edits": 1,
+        "files": 4,
+        "items": 3,
+        "kinds": {
+          "livePhotos": 0,
+          "liveVideos": 0,
+          "photos": 1,
+          "screenRecordings": 0,
+          "screenshots": 0,
+          "videos": 1
+        },
+        "newest": [
+          {
+            "edit": true,
+            "kind": "photos",
+            "name": "IMG_E0003.JPG",
+            "path": "/PhotoData/Mutations/DCIM/100APPLE/IMG_0003/Adjustments/FullSizeRender.jpg"
+          },
+          {
+            "edit": false,
+            "kind": "videos",
+            "name": "IMG_0002.MOV",
+            "path": "/DCIM/100APPLE/IMG_0002.MOV"
+          },
+          {
+            "edit": false,
+            "kind": "photos",
+            "name": "IMG_0001.HEIC",
+            "path": "/DCIM/100APPLE/IMG_0001.HEIC"
+          }
+        ]
+      },
+      "counts": {
+        "livePhotos": 0,
+        "liveVideos": 0,
+        "photos": 1,
+        "screenRecordings": 0,
+        "screenshots": 0,
+        "videos": 2
+      },
+      "hidden": 0,
+      "new": {
+        "bytes": 4,
+        "edits": 1,
+        "files": 4,
+        "items": 3,
+        "kinds": {
+          "livePhotos": 0,
+          "liveVideos": 0,
+          "photos": 1,
+          "screenRecordings": 0,
+          "screenshots": 0,
+          "videos": 1
+        },
+        "newest": [
+          {
+            "edit": true,
+            "kind": "photos",
+            "name": "IMG_E0003.JPG",
+            "path": "/PhotoData/Mutations/DCIM/100APPLE/IMG_0003/Adjustments/FullSizeRender.jpg"
+          },
           {
             "edit": false,
             "kind": "videos",
@@ -2425,7 +2988,7 @@ export const SENT = [
     },
     "presets": [
       {
-        "items": 2,
+        "items": 3,
         "range": {
           "range": "everything"
         }
@@ -2457,10 +3020,10 @@ export const SENT = [
     },
     "roll": {
       "all": {
-        "bytes": 3,
-        "edits": 0,
-        "files": 3,
-        "items": 2,
+        "bytes": 4,
+        "edits": 1,
+        "files": 4,
+        "items": 3,
         "kinds": {
           "livePhotos": 0,
           "liveVideos": 0,
@@ -2470,6 +3033,12 @@ export const SENT = [
           "videos": 1
         },
         "newest": [
+          {
+            "edit": true,
+            "kind": "photos",
+            "name": "IMG_E0003.JPG",
+            "path": "/PhotoData/Mutations/DCIM/100APPLE/IMG_0003/Adjustments/FullSizeRender.jpg"
+          },
           {
             "edit": false,
             "kind": "videos",
@@ -2494,10 +3063,10 @@ export const SENT = [
       },
       "hidden": 0,
       "new": {
-        "bytes": 3,
-        "edits": 0,
-        "files": 3,
-        "items": 2,
+        "bytes": 4,
+        "edits": 1,
+        "files": 4,
+        "items": 3,
         "kinds": {
           "livePhotos": 0,
           "liveVideos": 0,
@@ -2507,6 +3076,12 @@ export const SENT = [
           "videos": 1
         },
         "newest": [
+          {
+            "edit": true,
+            "kind": "photos",
+            "name": "IMG_E0003.JPG",
+            "path": "/PhotoData/Mutations/DCIM/100APPLE/IMG_0003/Adjustments/FullSizeRender.jpg"
+          },
           {
             "edit": false,
             "kind": "videos",
@@ -2584,7 +3159,7 @@ export const SENT = [
     },
     "presets": [
       {
-        "items": 2,
+        "items": 3,
         "range": {
           "range": "everything"
         }
@@ -2616,10 +3191,10 @@ export const SENT = [
     },
     "roll": {
       "all": {
-        "bytes": 3,
-        "edits": 0,
-        "files": 3,
-        "items": 2,
+        "bytes": 4,
+        "edits": 1,
+        "files": 4,
+        "items": 3,
         "kinds": {
           "livePhotos": 0,
           "liveVideos": 0,
@@ -2629,6 +3204,12 @@ export const SENT = [
           "videos": 1
         },
         "newest": [
+          {
+            "edit": true,
+            "kind": "photos",
+            "name": "IMG_E0003.JPG",
+            "path": "/PhotoData/Mutations/DCIM/100APPLE/IMG_0003/Adjustments/FullSizeRender.jpg"
+          },
           {
             "edit": false,
             "kind": "videos",
@@ -2653,10 +3234,10 @@ export const SENT = [
       },
       "hidden": 0,
       "new": {
-        "bytes": 3,
-        "edits": 0,
-        "files": 3,
-        "items": 2,
+        "bytes": 4,
+        "edits": 1,
+        "files": 4,
+        "items": 3,
         "kinds": {
           "livePhotos": 0,
           "liveVideos": 0,
@@ -2666,6 +3247,12 @@ export const SENT = [
           "videos": 1
         },
         "newest": [
+          {
+            "edit": true,
+            "kind": "photos",
+            "name": "IMG_E0003.JPG",
+            "path": "/PhotoData/Mutations/DCIM/100APPLE/IMG_0003/Adjustments/FullSizeRender.jpg"
+          },
           {
             "edit": false,
             "kind": "videos",
@@ -2743,7 +3330,7 @@ export const SENT = [
     },
     "presets": [
       {
-        "items": 2,
+        "items": 3,
         "range": {
           "range": "everything"
         }
@@ -2775,10 +3362,10 @@ export const SENT = [
     },
     "roll": {
       "all": {
-        "bytes": 3,
-        "edits": 0,
-        "files": 3,
-        "items": 2,
+        "bytes": 4,
+        "edits": 1,
+        "files": 4,
+        "items": 3,
         "kinds": {
           "livePhotos": 0,
           "liveVideos": 0,
@@ -2788,6 +3375,12 @@ export const SENT = [
           "videos": 1
         },
         "newest": [
+          {
+            "edit": true,
+            "kind": "photos",
+            "name": "IMG_E0003.JPG",
+            "path": "/PhotoData/Mutations/DCIM/100APPLE/IMG_0003/Adjustments/FullSizeRender.jpg"
+          },
           {
             "edit": false,
             "kind": "videos",
@@ -2812,10 +3405,10 @@ export const SENT = [
       },
       "hidden": 0,
       "new": {
-        "bytes": 3,
-        "edits": 0,
-        "files": 3,
-        "items": 2,
+        "bytes": 4,
+        "edits": 1,
+        "files": 4,
+        "items": 3,
         "kinds": {
           "livePhotos": 0,
           "liveVideos": 0,
@@ -2825,6 +3418,12 @@ export const SENT = [
           "videos": 1
         },
         "newest": [
+          {
+            "edit": true,
+            "kind": "photos",
+            "name": "IMG_E0003.JPG",
+            "path": "/PhotoData/Mutations/DCIM/100APPLE/IMG_0003/Adjustments/FullSizeRender.jpg"
+          },
           {
             "edit": false,
             "kind": "videos",
@@ -2902,7 +3501,7 @@ export const SENT = [
     },
     "presets": [
       {
-        "items": 2,
+        "items": 3,
         "range": {
           "range": "everything"
         }
@@ -2934,10 +3533,10 @@ export const SENT = [
     },
     "roll": {
       "all": {
-        "bytes": 3,
-        "edits": 0,
-        "files": 3,
-        "items": 2,
+        "bytes": 4,
+        "edits": 1,
+        "files": 4,
+        "items": 3,
         "kinds": {
           "livePhotos": 0,
           "liveVideos": 0,
@@ -2947,6 +3546,12 @@ export const SENT = [
           "videos": 1
         },
         "newest": [
+          {
+            "edit": true,
+            "kind": "photos",
+            "name": "IMG_E0003.JPG",
+            "path": "/PhotoData/Mutations/DCIM/100APPLE/IMG_0003/Adjustments/FullSizeRender.jpg"
+          },
           {
             "edit": false,
             "kind": "videos",
@@ -2971,10 +3576,10 @@ export const SENT = [
       },
       "hidden": 0,
       "new": {
-        "bytes": 3,
-        "edits": 0,
-        "files": 3,
-        "items": 2,
+        "bytes": 4,
+        "edits": 1,
+        "files": 4,
+        "items": 3,
         "kinds": {
           "livePhotos": 0,
           "liveVideos": 0,
@@ -2984,6 +3589,12 @@ export const SENT = [
           "videos": 1
         },
         "newest": [
+          {
+            "edit": true,
+            "kind": "photos",
+            "name": "IMG_E0003.JPG",
+            "path": "/PhotoData/Mutations/DCIM/100APPLE/IMG_0003/Adjustments/FullSizeRender.jpg"
+          },
           {
             "edit": false,
             "kind": "videos",
@@ -3061,7 +3672,7 @@ export const SENT = [
     },
     "presets": [
       {
-        "items": 2,
+        "items": 3,
         "range": {
           "range": "everything"
         }
@@ -3093,10 +3704,10 @@ export const SENT = [
     },
     "roll": {
       "all": {
-        "bytes": 3,
-        "edits": 0,
-        "files": 3,
-        "items": 2,
+        "bytes": 4,
+        "edits": 1,
+        "files": 4,
+        "items": 3,
         "kinds": {
           "livePhotos": 0,
           "liveVideos": 0,
@@ -3106,6 +3717,12 @@ export const SENT = [
           "videos": 1
         },
         "newest": [
+          {
+            "edit": true,
+            "kind": "photos",
+            "name": "IMG_E0003.JPG",
+            "path": "/PhotoData/Mutations/DCIM/100APPLE/IMG_0003/Adjustments/FullSizeRender.jpg"
+          },
           {
             "edit": false,
             "kind": "videos",
@@ -3130,10 +3747,10 @@ export const SENT = [
       },
       "hidden": 0,
       "new": {
-        "bytes": 3,
-        "edits": 0,
-        "files": 3,
-        "items": 2,
+        "bytes": 4,
+        "edits": 1,
+        "files": 4,
+        "items": 3,
         "kinds": {
           "livePhotos": 0,
           "liveVideos": 0,
@@ -3143,6 +3760,12 @@ export const SENT = [
           "videos": 1
         },
         "newest": [
+          {
+            "edit": true,
+            "kind": "photos",
+            "name": "IMG_E0003.JPG",
+            "path": "/PhotoData/Mutations/DCIM/100APPLE/IMG_0003/Adjustments/FullSizeRender.jpg"
+          },
           {
             "edit": false,
             "kind": "videos",
@@ -3220,7 +3843,7 @@ export const SENT = [
     },
     "presets": [
       {
-        "items": 2,
+        "items": 3,
         "range": {
           "range": "everything"
         }
@@ -3252,10 +3875,10 @@ export const SENT = [
     },
     "roll": {
       "all": {
-        "bytes": 3,
-        "edits": 0,
-        "files": 3,
-        "items": 2,
+        "bytes": 4,
+        "edits": 1,
+        "files": 4,
+        "items": 3,
         "kinds": {
           "livePhotos": 0,
           "liveVideos": 0,
@@ -3265,6 +3888,12 @@ export const SENT = [
           "videos": 1
         },
         "newest": [
+          {
+            "edit": true,
+            "kind": "photos",
+            "name": "IMG_E0003.JPG",
+            "path": "/PhotoData/Mutations/DCIM/100APPLE/IMG_0003/Adjustments/FullSizeRender.jpg"
+          },
           {
             "edit": false,
             "kind": "videos",
@@ -3289,10 +3918,10 @@ export const SENT = [
       },
       "hidden": 0,
       "new": {
-        "bytes": 3,
-        "edits": 0,
-        "files": 3,
-        "items": 2,
+        "bytes": 4,
+        "edits": 1,
+        "files": 4,
+        "items": 3,
         "kinds": {
           "livePhotos": 0,
           "liveVideos": 0,
@@ -3302,6 +3931,12 @@ export const SENT = [
           "videos": 1
         },
         "newest": [
+          {
+            "edit": true,
+            "kind": "photos",
+            "name": "IMG_E0003.JPG",
+            "path": "/PhotoData/Mutations/DCIM/100APPLE/IMG_0003/Adjustments/FullSizeRender.jpg"
+          },
           {
             "edit": false,
             "kind": "videos",

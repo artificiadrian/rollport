@@ -77,6 +77,25 @@ async fn asked<T>(
     }
 }
 
+/// Why a question about one file beside /DCIM went unanswered. A lock or a
+/// silent phone would fail every later question the same way; a refusal is
+/// this file's.
+#[derive(Debug)]
+enum Fault {
+    Unlock,
+    Silent(String),
+    Refused(String),
+}
+
+impl From<Fault> for Need {
+    fn from(fault: Fault) -> Need {
+        match fault {
+            Fault::Unlock => Need::Unlock,
+            Fault::Silent(reason) | Fault::Refused(reason) => Need::Failed { reason },
+        }
+    }
+}
+
 /// What a refusal asks of the person.
 fn refusal(what: &str, e: IdeviceError) -> Need {
     match e {
@@ -112,7 +131,7 @@ pub async fn files_of(udid: &str) -> Result<AfcClient, Need> {
 /// ready. Most files have one; the newest few may not yet, and a Live
 /// Photo's clip never does.
 pub async fn thumbnail(udid: &str, path: &str) -> Result<Vec<u8>, String> {
-    let mut afc = files_of(udid).await?;
+    let mut afc = files_of(udid).await.map_err(|need| need.to_string())?;
     let place = format!("/PhotoData/Thumbnails/V2{path}/5005.JPG");
 
     let mut file = within("no thumbnail", afc.open(place, AfcFopenMode::RdOnly)).await?;
@@ -138,7 +157,8 @@ pub async fn walk(
     // A walk that failed or was replaced has no use for the dates, and the
     // database is hundreds of megabytes on the same cable.
     let failed = AtomicBool::new(false);
-    let wanted = || !failed.load(Ordering::Relaxed) && crate::lock(app).reading(ticket).is_some();
+    let wanted =
+        || !failed.load(Ordering::Relaxed) && crate::peek(app, |state| state.reads(ticket));
     let started = Instant::now();
     let mut copied = Pulled::default();
 
@@ -160,12 +180,14 @@ pub async fn walk(
             settle(&mut media, known);
             None
         }
+        // Read again once it opens, with its dates.
+        Err(Need::Unlock) => return Err(Need::Unlock),
         Err(reason) => {
             crate::note(
                 app,
                 &format!("dating files by when they were written: {reason}"),
             );
-            Some(reason.clone())
+            Some(reason.to_string())
         }
     };
 
@@ -180,6 +202,8 @@ pub async fn walk(
                 media.extend(found);
                 skipped = missed;
             }
+            // Read again once it opens, edits and all.
+            Err(Need::Unlock) => return Err(Need::Unlock),
             Err(reason) => crate::note(
                 app,
                 &format!("cannot read the edits or iCloud's originals: {reason}"),
@@ -209,14 +233,15 @@ pub async fn walk(
 async fn if_there<T>(
     what: &str,
     call: impl Future<Output = Result<T, IdeviceError>>,
-) -> Result<Option<T>, String> {
-    within(what, async {
-        match call.await {
-            Err(IdeviceError::Afc(AfcError::ObjectNotFound)) => Ok(None),
-            answered => answered.map(Some),
-        }
-    })
-    .await
+) -> Result<Option<T>, Fault> {
+    match tokio::time::timeout(PATIENCE, call).await {
+        Err(_) => Err(Fault::Silent(format!("{what}: no answer in time"))),
+        Ok(Err(IdeviceError::Afc(AfcError::ObjectNotFound))) => Ok(None),
+        Ok(answered) => answered.map(Some).map_err(|e| match refusal(what, e) {
+            Need::Unlock => Fault::Unlock,
+            need => Fault::Refused(need.to_string()),
+        }),
+    }
 }
 
 /// Photos' render of each edited file, and the originals iCloud keeps on the
@@ -227,8 +252,8 @@ async fn beside(
     udid: &str,
     media: &[Media],
     known: &HashMap<String, Known>,
-    wanted: &impl Fn() -> bool,
-) -> Result<(Vec<Media>, usize), String> {
+    wanted: &(dyn Fn() -> bool + Sync),
+) -> Result<(Vec<Media>, usize), Need> {
     let edited: Vec<&Media> = media
         .iter()
         .filter(|file| {
@@ -256,7 +281,9 @@ async fn beside(
         }
         match edits(&mut afc, original).await {
             Ok(edits) => found.extend(edits),
-            Err(_) => skipped += 1,
+            Err(Fault::Refused(_)) => skipped += 1,
+            // Every later question would wait as long, or fail the same way.
+            Err(fault) => return Err(fault.into()),
         }
     }
 
@@ -285,7 +312,8 @@ async fn beside(
                 hidden: *hidden,
             }),
             Ok(None) => {}
-            Err(_) => skipped += 1,
+            Err(Fault::Refused(_)) => skipped += 1,
+            Err(fault) => return Err(fault.into()),
         }
     }
 
@@ -295,7 +323,7 @@ async fn beside(
 /// Photos' render of one edited file: FullSizeRender.jpg, .heic or .mov,
 /// beside the recipe of the edit. It is dated and sorted with its original;
 /// the clip of an edited Live Photo is that Live Photo's clip.
-async fn edits(afc: &mut AfcClient, original: &Media) -> Result<Vec<Media>, String> {
+async fn edits(afc: &mut AfcClient, original: &Media) -> Result<Vec<Media>, Fault> {
     let Some((folder, name)) = original.path.rsplit_once('/') else {
         return Ok(Vec::new());
     };
@@ -457,7 +485,7 @@ async fn photos(
     ticket: u64,
     wanted: &(dyn Fn() -> bool + Sync),
     copied: &mut Pulled,
-) -> Result<HashMap<String, Known>, String> {
+) -> Result<HashMap<String, Known>, Need> {
     let scratch =
         std::env::temp_dir().join(format!("rollport-photos-{}-{ticket}", std::process::id()));
 
@@ -514,12 +542,12 @@ async fn photos(
 
             let after = moments(&mut afc).await;
             if after == before {
-                return read_photos(&db).doing("cannot read Photos.sqlite");
+                return Ok(read_photos(&db).doing("cannot read Photos.sqlite")?);
             }
             kept = (after[0] == before[0]).then_some(before[0]);
         }
 
-        Err(why)
+        Err(why.into())
     }
     .await;
 
@@ -568,9 +596,10 @@ const PHOTOS_WAL: &str = "/PhotoData/Photos.sqlite-wal";
 async fn moments(afc: &mut AfcClient) -> [Option<(usize, chrono::NaiveDateTime)>; 2] {
     let mut seen = [None, None];
     for (slot, path) in seen.iter_mut().zip([PHOTOS_DB, PHOTOS_WAL]) {
-        *slot = within("", afc.get_file_info(path))
+        *slot = tokio::time::timeout(PATIENCE, afc.get_file_info(path))
             .await
             .ok()
+            .and_then(Result::ok)
             .map(|info| (info.size, info.modified));
     }
     seen
@@ -966,9 +995,15 @@ pub struct Job {
 }
 
 impl Job {
-    fn new(destination: &Path, layout: &str, files: Vec<Media>, cancel: Arc<AtomicBool>) -> Job {
+    fn new(
+        udid: &str,
+        destination: &Path,
+        layout: &str,
+        files: Vec<Media>,
+        cancel: Arc<AtomicBool>,
+    ) -> Job {
         Job {
-            udid: String::new(),
+            udid: udid.to_string(),
             destination: destination.to_path_buf(),
             layout: layout.to_string(),
             files,
@@ -985,10 +1020,8 @@ impl Job {
     }
 }
 
-/// The sentence another import's lock is told with, which ends a run as busy
-/// rather than failed.
-pub const BUSY: &str = "Another import is writing into this folder. Import again once it is done.";
-
+/// Copy these files into the folder. An Err is a run that never began: the
+/// phone would not open its files, or the folder would not open.
 pub async fn copy_all(
     app: &AppHandle,
     udid: &str,
@@ -1009,7 +1042,9 @@ pub async fn copy_all(
         move || {
             // Before anything is written: another import into this folder, from
             // another window, user or computer, would fetch the same photos.
-            let lock = lock_folder(&destination)?;
+            let Some(lock) = lock_folder(&destination)? else {
+                return Ok(None);
+            };
 
             // The one moment a rollport-library.db is brought into being, if it is not
             // there yet. Until now the folder was somewhere you had chosen,
@@ -1024,18 +1059,18 @@ pub async fn copy_all(
 
             sweep(&destination);
 
-            Ok::<_, String>((library, layout, lock))
+            Ok::<_, String>(Some((library, layout, lock)))
         }
     })
     .await
     .doing("cannot read rollport-library.db")?;
 
     // Held until the copy returns, and let go by the system if the app dies.
-    let (library, layout, _lock) = opened?;
-    let job = Arc::new(Job {
-        udid: udid.to_string(),
-        ..Job::new(destination, &layout, media, cancel.clone())
-    });
+    // None: another import holds the folder, and this one waits for it.
+    let Some((library, layout, _lock)) = opened? else {
+        return Ok(Report::ended(udid, End::Busy));
+    };
+    let job = Arc::new(Job::new(udid, destination, &layout, media, cancel.clone()));
     let mut tally = Tally::new(&job.files);
     let started = Instant::now();
     let mut time_left = TimeLeft::default();
@@ -1088,17 +1123,8 @@ pub async fn copy_all(
                 crate::note(app, &format!("cannot date {}: {reason}", file.name));
             }
 
-            let recorded = match tally.land(file, outcome, job.stopped()) {
-                Ok(true) => library.record(file),
-                Ok(false) => Ok(()),
-                Err(reason) => Err(reason),
-            };
-
-            // A folder that cannot be written to is the end of the run: every
-            // file left would fail the same way.
-            if let Err(reason) = recorded {
+            if tally.land(file, outcome, job.stopped(), |file| library.record(file)) {
                 job.cancel.store(true, Ordering::Relaxed);
-                tally.fatal.get_or_insert(reason);
             }
 
             // The last announcement waits for no clock.
@@ -1122,9 +1148,7 @@ pub async fn copy_all(
         // After Stop, that is idevice's debug assert on a phone that went
         // away mid-close (see `Lost::add`).
         if joined.is_err() {
-            tally
-                .lost
-                .add("", "the copy stopped unexpectedly".into(), job.stopped());
+            tally.crashed(job.stopped());
         }
     }
 
@@ -1150,7 +1174,7 @@ async fn fetch(afc: &mut Option<AfcClient>, file: &Media, job: &Job) -> Result<C
             None => match files_of(&job.udid).await {
                 Ok(open) => afc.insert(open),
                 Err(reason) => {
-                    outcome = Err(Failed::File(reason.into()));
+                    outcome = Err(Failed::File(reason.to_string()));
                     continue;
                 }
             },
@@ -1201,7 +1225,7 @@ impl<'a> Tally<'a> {
             *files_left.entry(file.owner()).or_default() += 1;
         }
         Tally {
-            items: Batch::of(files).items,
+            items: files_left.len(),
             items_done: 0,
             files_left,
             files_done: 0,
@@ -1216,9 +1240,37 @@ impl<'a> Tally<'a> {
         }
     }
 
-    /// One file's outcome, `stopped` when the run was told to stop. Answers
-    /// whether to record the file, or why the run ends.
+    /// One file's outcome, `stopped` when the run was told to stop. What
+    /// landed is recorded in the folder. Answers whether the run ends: a
+    /// folder that cannot be written to fails every file left the same way.
     fn land(
+        &mut self,
+        file: &'a Media,
+        outcome: Result<Copied, Failed>,
+        stopped: bool,
+        record: impl FnOnce(&Media) -> Result<(), String>,
+    ) -> bool {
+        let ends = match self.counted(file, outcome, stopped) {
+            Ok(true) => record(file).err(),
+            Ok(false) => None,
+            Err(reason) => Some(reason),
+        };
+        let Some(reason) = ends else {
+            return false;
+        };
+        self.fatal.get_or_insert(reason);
+        true
+    }
+
+    /// A worker panicked before it said which file.
+    fn crashed(&mut self, stopped: bool) {
+        self.lost
+            .add("", "the copy stopped unexpectedly".into(), stopped);
+    }
+
+    /// Counts one file's outcome. Answers whether to record the file, or
+    /// why the run ends.
+    fn counted(
         &mut self,
         file: &'a Media,
         outcome: Result<Copied, Failed>,
@@ -1328,10 +1380,11 @@ impl Lost {
 /// The file whose lock says an import is writing into the folder.
 const FOLDER_LOCK: &str = ".rollport-lock";
 
-/// Take the folder for this import: Err while another import holds it. The
+/// Take the folder for this import: None while another import holds it. The
 /// lock is the system's, so it never outlives its holder. A folder that
-/// cannot be locked at all — some network shares — is imported into without.
-fn lock_folder(destination: &Path) -> Result<Option<fs::File>, String> {
+/// cannot be locked at all — some network shares — is imported into without
+/// a lock file held.
+fn lock_folder(destination: &Path) -> Result<Option<Option<fs::File>>, String> {
     let file = fs::OpenOptions::new()
         .create(true)
         .truncate(false)
@@ -1340,9 +1393,9 @@ fn lock_folder(destination: &Path) -> Result<Option<fs::File>, String> {
         .doing("cannot write into the folder")?;
 
     match file.try_lock() {
-        Ok(()) => Ok(Some(file)),
-        Err(fs::TryLockError::WouldBlock) => Err(BUSY.into()),
-        Err(fs::TryLockError::Error(_)) => Ok(None),
+        Ok(()) => Ok(Some(Some(file))),
+        Err(fs::TryLockError::WouldBlock) => Ok(None),
+        Err(fs::TryLockError::Error(_)) => Ok(Some(None)),
     }
 }
 
@@ -2041,12 +2094,9 @@ pub async fn describe(device: &UsbmuxdDevice) -> Result<(String, String), Need> 
 
     if let Some(refused) = refused {
         // Trusted, but locked: the same ask as a locked phone that has not
-        // paired yet, not a failure.
-        if matches!(refused, IdeviceError::PasswordProtected) {
-            return Err(Need::Unlock);
-        }
+        // paired yet, not a failure. Only an unknown host goes on to pair.
         if !matches!(refused, IdeviceError::InvalidHostID) {
-            return Err(format!("lockdown refused the session: {refused}").into());
+            return Err(refusal("lockdown refused the session", refused));
         }
 
         let pairing = trust(device).await?;
@@ -2123,8 +2173,7 @@ fn need_of(refused: Option<IdeviceError>) -> Need {
         // Refused: the phone asks again only after a replug.
         Some(IdeviceError::UserDeniedPairing) => Need::Replug,
         // A locked phone cannot show the prompt.
-        Some(IdeviceError::PasswordProtected) => Need::Unlock,
-        Some(e) => format!("the iPhone would not pair: {e}").into(),
+        Some(e) => refusal("the iPhone would not pair", e),
     }
 }
 
@@ -2267,9 +2316,10 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
 
+        // Busy is not broken: None, not an error.
         let first = lock_folder(&dir).unwrap();
-        assert!(first.is_some());
-        assert!(lock_folder(&dir).is_err());
+        assert!(matches!(first, Some(Some(_))));
+        assert!(lock_folder(&dir).unwrap().is_none());
 
         drop(first);
         assert!(lock_folder(&dir).unwrap().is_some());
@@ -2992,7 +3042,7 @@ mod tests {
         let copied = copy(
             &mut afc,
             &file,
-            &Job::new(&dir, layout, Vec::new(), Arc::default()),
+            &Job::new("", &dir, layout, Vec::new(), Arc::default()),
         )
         .await;
         assert!(matches!(copied, Ok(Copied::Fetched)), "{copied:?}");
@@ -3006,7 +3056,7 @@ mod tests {
         let again = copy(
             &mut afc,
             &file,
-            &Job::new(&dir, layout, Vec::new(), Arc::default()),
+            &Job::new("", &dir, layout, Vec::new(), Arc::default()),
         )
         .await;
         assert!(matches!(again, Ok(Copied::Already)));
@@ -3021,7 +3071,7 @@ mod tests {
         let filled = copy(
             &mut afc,
             &file,
-            &Job::new(&dir, layout, Vec::new(), Arc::default()),
+            &Job::new("", &dir, layout, Vec::new(), Arc::default()),
         )
         .await;
         eprintln!("0.1.0 named it {}", before.display());
@@ -3056,7 +3106,7 @@ mod tests {
         let copied = copy(
             &mut afc,
             edit,
-            &Job::new(&dir, layout, Vec::new(), Arc::default()),
+            &Job::new("", &dir, layout, Vec::new(), Arc::default()),
         )
         .await;
         assert!(matches!(copied, Ok(Copied::Fetched)), "{copied:?}");
@@ -3143,33 +3193,46 @@ mod tests {
         ];
         let mut tally = Tally::new(&files);
         assert_eq!(tally.items, 5);
+        let recorded = std::cell::RefCell::new(Vec::new());
+        let record = |file: &Media| {
+            recorded.borrow_mut().push(file.name.clone());
+            Ok(())
+        };
 
-        assert_eq!(tally.land(&files[0], Ok(Copied::Fetched), false), Ok(true));
+        assert!(!tally.land(&files[0], Ok(Copied::Fetched), false, record));
         assert_eq!(
             tally.latest.as_ref().map(|print| print.path.as_str()),
             Some("/DCIM/100APPLE/IMG_0001.HEIC")
         );
         // A clip lands, but its still stands for it on the prints.
-        assert_eq!(
-            tally.land(&files[1], Ok(Copied::Undated("refused".into())), false),
-            Ok(true)
-        );
+        assert!(!tally.land(
+            &files[1],
+            Ok(Copied::Undated("refused".into())),
+            false,
+            record
+        ));
         assert_eq!(
             tally.latest.as_ref().map(|print| print.path.as_str()),
             Some("/DCIM/100APPLE/IMG_0001.HEIC")
         );
         assert_eq!(tally.items_done, 1);
 
-        assert_eq!(tally.land(&files[2], Ok(Copied::Already), false), Ok(true));
+        assert!(!tally.land(&files[2], Ok(Copied::Already), false, record));
         assert_eq!(tally.skipped, 1);
-        assert_eq!(tally.land(&files[3], Err(Failed::Full), false), Ok(false));
+        assert!(!tally.land(&files[3], Err(Failed::Full), false, record));
         assert!(tally.full);
-        assert_eq!(
-            tally.land(&files[4], Err(Failed::File("timed out".into())), false),
-            Ok(false)
-        );
-        assert_eq!(tally.land(&files[5], Err(Failed::Stopped), true), Ok(false));
+        assert!(!tally.land(
+            &files[4],
+            Err(Failed::File("timed out".into())),
+            false,
+            record
+        ));
+        assert!(!tally.land(&files[5], Err(Failed::Stopped), true, record));
         assert_eq!(tally.files_done, 6);
+        assert_eq!(
+            *recorded.borrow(),
+            ["IMG_0001.HEIC", "IMG_0001.MOV", "IMG_0002.HEIC"]
+        );
 
         let report = tally.report("a", 1, true);
         assert_eq!(report.imported, 1);
@@ -3180,11 +3243,22 @@ mod tests {
             vec![("IMG_0004.HEIC".into(), "timed out".into())]
         );
 
+        // A folder that will not take a file, or its record, ends the run.
         let mut broken = Tally::new(&files);
-        assert_eq!(
-            broken.land(&files[0], Err(Failed::Folder("read-only".into())), false),
-            Err("read-only".into())
+        assert!(broken.land(
+            &files[0],
+            Err(Failed::Folder("read-only".into())),
+            false,
+            |_| Ok(())
+        ));
+        assert_eq!(broken.fatal.as_deref(), Some("read-only"));
+        let mut unrecorded = Tally::new(&files);
+        assert!(
+            unrecorded.land(&files[0], Ok(Copied::Fetched), false, |_| Err(
+                "disk I/O error".into()
+            ))
         );
+        assert_eq!(unrecorded.fatal.as_deref(), Some("disk I/O error"));
     }
 
     #[test]

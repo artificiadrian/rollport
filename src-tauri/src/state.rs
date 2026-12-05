@@ -50,15 +50,17 @@ impl From<String> for Need {
     }
 }
 
-/// What a phone's refusal says, where only words are wanted.
-impl From<Need> for String {
-    fn from(need: Need) -> String {
-        match need {
-            Need::Trust => "the iPhone waits for Trust".into(),
-            Need::Unlock => "the iPhone is locked".into(),
-            Need::Replug => "the iPhone refused trust".into(),
+/// What a phone's refusal says, where only words are wanted: a log line, or
+/// a file the copy could not fetch. Asked for by name, never by `?`, so a
+/// Need is not turned into words by accident.
+impl std::fmt::Display for Need {
+    fn fmt(&self, out: &mut std::fmt::Formatter) -> std::fmt::Result {
+        out.write_str(match self {
+            Need::Trust => "the iPhone waits for Trust",
+            Need::Unlock => "the iPhone is locked",
+            Need::Replug => "the iPhone refused trust",
             Need::Failed { reason } => reason,
-        }
+        })
     }
 }
 
@@ -338,12 +340,17 @@ pub fn wanted<'a>(
     keys: &'a HashSet<Key>,
 ) -> impl Iterator<Item = &'a Media> {
     let today = chrono::Local::now().date_naive();
-    // The day it was taken where it was taken: the day the Photos app shows,
-    // and the day the file is named with.
     media
         .iter()
-        .filter(move |file| takes.takes(file) && range.takes(file.taken.date_naive(), today))
+        .filter(move |file| fits(file, takes, range, today))
         .filter(|file| !keys.contains(&key(file)))
+}
+
+/// The folder takes the file, and the range holds the day it was taken
+/// where it was taken: the day the Photos app shows, and the day the file is
+/// named with.
+fn fits(file: &Media, takes: Takes, range: Range, today: chrono::NaiveDate) -> bool {
+    takes.takes(file) && range.takes(file.taken.date_naive(), today)
 }
 
 /// Photos and videos, as `Batch::items` counts them.
@@ -651,15 +658,16 @@ impl Takes {
     }
 
     pub fn kinds(self) -> impl Iterator<Item = Kind> {
-        Kind::ALL
-            .into_iter()
-            .filter(move |kind| self.0 & 1 << *kind as u8 != 0)
+        Kind::ALL.into_iter().filter(move |kind| self.has(*kind))
+    }
+
+    fn has(self, kind: Kind) -> bool {
+        self.0 & 1 << kind as u8 != 0
     }
 
     pub fn takes(&self, file: &Media) -> bool {
-        let has = |kind| self.kinds().any(|taken| taken == kind);
-        has(file.kind)
-            && (file.kind != Kind::LiveVideo || has(Kind::LivePhoto))
+        self.has(file.kind)
+            && (file.kind != Kind::LiveVideo || self.has(Kind::LivePhoto))
             && (!file.hidden || self.hidden())
     }
 
@@ -825,30 +833,29 @@ pub fn check_name(rendered: &str) -> Result<(), &'static str> {
 /// that prints nothing is a token that vanishes without saying so. The answer
 /// is the first reason that applies, in words the window shows as they are.
 pub fn check_layout(layout: &str) -> Result<(), &'static str> {
-    // Asked of what the layout prints, not of what it says: `{{name}}` holds
-    // the four letters and prints none of them.
-    let printed = spelled(layout, "IMG_0001.HEIC", specimen());
+    let tokens: Vec<Token> = tokens(layout).collect();
 
-    if !printed.contains("IMG_0001.HEIC") {
+    // Asked of the pieces, not of what prints: a literal IMG_0001.HEIC
+    // prints the example's name and names every file the same.
+    if !tokens.contains(&Token::Name) {
         return Err("Add {name}. Without it, every file gets the same name.");
     }
 
     // Anything else between braces prints nothing: `{mtime}_{name}` would
     // name every file `_IMG_0001.HEIC`.
-    if tokens(layout).any(|token| token == Token::Unknown) {
+    if tokens.contains(&Token::Unknown) {
         return Err("Only {name} and {taken:…} work between braces.");
     }
 
-    let dates_print = tokens(layout).all(|token| match token {
-        Token::Taken(format) => !formatted(specimen(), format).is_empty(),
-        _ => true,
-    });
-
-    if !dates_print {
+    let silent = tokens.iter().any(
+        |token| matches!(token, Token::Taken(format) if formatted(specimen(), format).is_empty()),
+    );
+    if silent {
         return Err("A {taken:…} in this pattern gives no date. Use codes like %Y, %m and %d.");
     }
 
     // Cut to fit, a camera's name would be cut too.
+    let printed = spelled(layout, "IMG_0001.HEIC", specimen());
     if fit(printed.clone()) != printed {
         return Err("This pattern makes names too long for a disk. Use a shorter one.");
     }
@@ -878,6 +885,22 @@ pub struct Progress {
     /// The file that landed last: what the window deals onto its prints, at
     /// its own pace. Never a file that rides along.
     pub latest: Option<Print>,
+}
+
+impl Report {
+    /// A run that ended before a file moved.
+    pub fn ended(udid: &str, end: End) -> Report {
+        Report {
+            imported: 0,
+            bytes: 0,
+            seconds: 0,
+            end,
+            trouble: None,
+            newest: Vec::new(),
+            udid: udid.to_string(),
+            details: String::new(),
+        }
+    }
 }
 
 /// What could not be copied: every file left on the phone, by its own name,
@@ -1289,17 +1312,20 @@ impl State {
 
     /// A newer Rollport was found. One this copy cannot install is fetched by
     /// hand. An offer already there, or one that failed, stays as it is.
-    pub fn found(&mut self, version: String, installs_itself: bool) {
-        if self.update.is_none() {
-            self.update = Some(Newer {
-                version,
-                stage: if installs_itself {
-                    Stage::Offered
-                } else {
-                    Stage::Manual { reason: None }
-                },
-            });
+    /// Answers whether it is taken: an earlier offer stays as it is.
+    pub fn found(&mut self, version: String, installs_itself: bool) -> bool {
+        if self.update.is_some() {
+            return false;
         }
+        self.update = Some(Newer {
+            version,
+            stage: if installs_itself {
+                Stage::Offered
+            } else {
+                Stage::Manual { reason: None }
+            },
+        });
+        true
     }
 
     /// Download the offered update, or the one to try again. Answers the
@@ -1308,12 +1334,14 @@ impl State {
         if self.copying() {
             return None;
         }
-        let ticket = self.ticket();
-        let newer = self.update.as_mut()?;
-        if !matches!(newer.stage, Stage::Offered | Stage::Retry { .. }) {
+        if !matches!(
+            self.update.as_ref()?.stage,
+            Stage::Offered | Stage::Retry { .. }
+        ) {
             return None;
         }
-        newer.stage = Stage::Downloading {
+        let ticket = self.ticket();
+        self.update.as_mut()?.stage = Stage::Downloading {
             got: 0,
             total: None,
             ticket,
@@ -1741,7 +1769,30 @@ impl State {
     }
 
     /// The roll, while it is being read with this ticket.
-    pub fn reading(&mut self, ticket: u64) -> Option<&mut Roll> {
+    /// The window was told about this file of the phone we are on: a photo
+    /// the walk has announced, or once it has ended, a file it found. The
+    /// window asks for prints of what it was told about, never for whatever
+    /// it names.
+    pub fn shows(&self, udid: &str, path: &str) -> bool {
+        let Some(phone) = self.phone.as_ref().filter(|phone| phone.udid == udid) else {
+            return false;
+        };
+        match &phone.roll {
+            Some(Roll::Reading { announced, .. }) => announced.iter().any(|file| file == path),
+            Some(Roll::Done { media, .. }) => media.iter().any(|file| file.path == path),
+            None => false,
+        }
+    }
+
+    /// The reading with this ticket is still the one waited for.
+    pub fn reads(&self, ticket: u64) -> bool {
+        self.phone
+            .as_ref()
+            .and_then(|phone| phone.roll.as_ref())
+            .is_some_and(|roll| matches!(roll, Roll::Reading { ticket: t, .. } if *t == ticket))
+    }
+
+    fn reading(&mut self, ticket: u64) -> Option<&mut Roll> {
         self.phone
             .as_mut()?
             .roll
@@ -1859,7 +1910,7 @@ impl State {
         self.run = Some(Run::Copying {
             progress: Progress {
                 done: 0,
-                total: Batch::of(&import.media).items,
+                total: items(&import.media),
                 bytes: 0,
                 total_bytes: import.media.iter().map(|file| file.size).sum(),
                 eta: None,
@@ -1979,24 +2030,48 @@ impl State {
     }
 
     pub fn view(&self) -> Flow {
-        let media = match self.roll() {
-            Some(Roll::Done { media, .. }) => Some(media),
-            _ => None,
+        // Read once a view, so every count agrees on what today is.
+        let today = chrono::Local::now().date_naive();
+        let (roll, fresh) = match self.roll() {
+            None => (None, None),
+            Some(Roll::Reading {
+                seen,
+                announced,
+                failed,
+                ..
+            }) => (
+                Some(RollView::Reading {
+                    seen: *seen,
+                    latest: announced.last().cloned(),
+                    failed: failed.clone(),
+                }),
+                None,
+            ),
+            Some(Roll::Done { media, undated }) => {
+                let fresh = self.fresh(media);
+                let view = self.done_view(media, undated.is_some(), &fresh, today);
+                (Some(view), Some(fresh))
+            }
         };
-        let fresh = media.map(|media| self.fresh(media));
+        let takes = self.takes();
 
         Flow {
             source: self.source(),
             folder: self.folder_view(),
-            roll: self
-                .roll()
-                .map(|roll| self.roll_view(roll, fresh.as_deref().unwrap_or_default())),
+            roll,
             run: self.run.clone(),
             range: self.range,
             presets: PRESETS
                 .map(|range| Preset {
                     range,
-                    items: fresh.as_deref().map(|fresh| self.items_in(fresh, range)),
+                    items: fresh.as_deref().map(|fresh| {
+                        items(
+                            fresh
+                                .iter()
+                                .copied()
+                                .filter(|file| fits(file, takes, range, today)),
+                        )
+                    }),
                 })
                 .into(),
             updates: self.updates(),
@@ -2016,17 +2091,6 @@ impl State {
         }
     }
 
-    /// The new photos and videos the folder takes in this range.
-    fn items_in(&self, fresh: &[&Media], range: Range) -> usize {
-        let (takes, today) = (self.takes(), chrono::Local::now().date_naive());
-        items(
-            fresh
-                .iter()
-                .copied()
-                .filter(|file| takes.takes(file) && range.takes(file.taken.date_naive(), today)),
-        )
-    }
-
     fn source(&self) -> Source {
         match &self.devices {
             Devices::Unavailable { reason } => Source::Unavailable {
@@ -2040,32 +2104,21 @@ impl State {
         }
     }
 
-    /// The roll as the window is shown it. `fresh` is what the folder has
-    /// never taken of a roll that is read.
-    fn roll_view(&self, roll: &Roll, fresh: &[&Media]) -> RollView {
-        let (media, undated) = match roll {
-            Roll::Reading {
-                seen,
-                announced,
-                failed,
-                ..
-            } => {
-                return RollView::Reading {
-                    seen: *seen,
-                    latest: announced.last().cloned(),
-                    failed: failed.clone(),
-                };
-            }
-            Roll::Done { media, undated } => (media, undated),
-        };
-        let (takes, range, today) = (self.takes(), self.range, chrono::Local::now().date_naive());
-        let inside = |file: &&Media, takes: Takes| {
-            takes.takes(file) && range.takes(file.taken.date_naive(), today)
-        };
+    /// A roll that is read, as the window is shown it. `fresh` is what the
+    /// folder has never taken of it.
+    fn done_view(
+        &self,
+        media: &[Media],
+        undated: bool,
+        fresh: &[&Media],
+        today: chrono::NaiveDate,
+    ) -> RollView {
+        let (takes, range) = (self.takes(), self.range);
+        let inside = |file: &&Media, takes: Takes| fits(file, takes, range, today);
 
         // Without Photos' record any photo could be a hidden one, so a folder
         // that leaves those on the iPhone shows none.
-        let unsure = undated.is_some() && !takes.hidden();
+        let unsure = undated && !takes.hidden();
         let shown = |mut batch: Batch| {
             if unsure {
                 batch.newest.clear();
@@ -2078,7 +2131,7 @@ impl State {
             new: shown(Batch::of(
                 fresh.iter().copied().filter(|file| inside(file, takes)),
             )),
-            undated: undated.is_some(),
+            undated,
             counts: counts(
                 fresh
                     .iter()
@@ -2118,7 +2171,7 @@ impl State {
         }
     }
 
-    fn updates(&self) -> Updates {
+    pub fn updates(&self) -> Updates {
         Updates {
             check: self.check_updates,
             // Hidden during a copy, which an install would end. Turned off,
@@ -2341,7 +2394,14 @@ mod tests {
         assert_eq!(check_layout("{mtime:%Y}/{mtime:%m}/{name}"), Ok(()));
 
         // A name every file shares.
-        for same in ["{nonsense}", "{{name}}", "", "{mtime:%Y}"] {
+        for same in [
+            "{nonsense}",
+            "{{name}}",
+            "",
+            "{mtime:%Y}",
+            "IMG_0001.HEIC",
+            "{taken:IMG_0001.HEIC}",
+        ] {
             assert_eq!(
                 check_layout(same),
                 Err("Add {name}. Without it, every file gets the same name."),
@@ -3551,6 +3611,13 @@ mod tests {
                 Media::at("/DCIM/100APPLE/IMG_0001.HEIC", "2001-01-01 10:00:00"),
                 Media::at("/DCIM/100APPLE/IMG_0001.MOV", "2001-01-01 10:00:00"),
                 Media::at("/DCIM/100APPLE/IMG_0002.MOV", "2001-01-02 10:00:00"),
+                Media {
+                    name: "IMG_E0003.JPG".into(),
+                    ..Media::at(
+                        "/PhotoData/Mutations/DCIM/100APPLE/IMG_0003/Adjustments/FullSizeRender.jpg",
+                        "2001-01-03 10:00:00",
+                    )
+                },
             ]
         };
         let ready = |end: Option<End>| {
@@ -3679,6 +3746,23 @@ mod tests {
         manual.found("9.9.9".into(), false);
         samples.push(manual);
 
+        // Before its first tick: no rate, nothing landed.
+        let mut starting = ready(None);
+        starting.start_import().expect("the copy should start");
+        samples.push(starting);
+
+        let mut unknown = ready(None);
+        unknown.found("9.9.9".into(), true);
+        let at = unknown.start_download().unwrap();
+        unknown.downloading(at, 1 << 20, None);
+        samples.push(unknown);
+        let mut refused = ready(None);
+        refused.found("9.9.9".into(), true);
+        let at = refused.start_download().unwrap();
+        refused.downloaded(at);
+        refused.install_failed();
+        samples.push(refused);
+
         let mut copying = ready(None);
         copying.start_import().expect("the copy should start");
         copying.progress(Progress {
@@ -3763,6 +3847,36 @@ mod tests {
                 ..
             })
         ));
+    }
+
+    /// What `resend` sends for a download's percent: the last view with
+    /// the new updates is the view.
+    #[test]
+    fn a_download_tick_changes_nothing_but_the_updates() {
+        let mut state = state(vec![phone("a")]);
+        open(&mut state, folder(HashSet::new()));
+        read(&mut state, vec![media("/DCIM/100APPLE/IMG_0001.HEIC", 1)]);
+        state.found("9.9.9".into(), true);
+        let ticket = state.start_download().unwrap();
+        let mut before = serde_json::to_value(state.view()).unwrap();
+        state.downloading(ticket, 10, Some(100));
+        before["updates"] = serde_json::to_value(state.updates()).unwrap();
+        assert_eq!(serde_json::to_value(state.view()).unwrap(), before);
+    }
+
+    /// Only the phone we are on, and only files the window was told of.
+    #[test]
+    fn a_print_is_served_only_of_what_the_window_was_told() {
+        let mut state = state(vec![phone("a")]);
+        open(&mut state, folder(HashSet::new()));
+        let at = ticket(&state);
+        state.roll_seen(at, 1, Some("/DCIM/100APPLE/IMG_0001.HEIC".into()));
+        // Seen only by a folder that takes the Hidden album.
+        assert!(!state.shows("a", "/DCIM/100APPLE/IMG_0001.HEIC"));
+        read(&mut state, vec![media("/DCIM/100APPLE/IMG_0001.HEIC", 1)]);
+        assert!(state.shows("a", "/DCIM/100APPLE/IMG_0001.HEIC"));
+        assert!(!state.shows("a", "/etc/passwd"));
+        assert!(!state.shows("b", "/DCIM/100APPLE/IMG_0001.HEIC"));
     }
 
     /// A Live Photo's two halves keep one stem when cut.

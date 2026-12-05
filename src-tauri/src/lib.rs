@@ -17,7 +17,7 @@ use tauri::{
 use library::{Library, read_folder};
 use phone::{copy_all, walk, watch};
 use state::{
-    End, Flow, Folder, FolderFacts, Import, Need, Next, Range, Reading, Report, Roll, State, Takes,
+    End, Flow, Folder, FolderFacts, Import, Need, Next, Range, Reading, Report, State, Takes,
 };
 
 trait Context<T> {
@@ -105,12 +105,20 @@ impl Remembered {
     }
 }
 
-struct Current(Mutex<State>);
+struct Current(Mutex<Held>);
 
-/// The state, locked. A panic under the lock must not take every later caller
-/// with it: each event replaces what it changes whole, so what a poisoned lock
-/// guards is still a state the window can be shown.
-fn lock(app: &AppHandle) -> MutexGuard<'_, State> {
+/// The state, and the view last sent of it, which equals the state's view
+/// but for what `resend` patches in. Only `with` and `resend` change either,
+/// so the two never part.
+struct Held {
+    state: State,
+    sent: Option<Flow>,
+}
+
+/// Locked. A panic under the lock must not take every later caller with it:
+/// each event replaces what it changes whole, so what a poisoned lock guards
+/// is still a state the window can be shown.
+fn held(app: &AppHandle) -> MutexGuard<'_, Held> {
     app.state::<Current>()
         .inner()
         .0
@@ -118,44 +126,47 @@ fn lock(app: &AppHandle) -> MutexGuard<'_, State> {
         .unwrap_or_else(PoisonError::into_inner)
 }
 
-/// The last view sent. Locked only while the state is.
-struct Sent(Mutex<Option<Flow>>);
-
-fn sent(app: &AppHandle) -> MutexGuard<'_, Option<Flow>> {
-    app.state::<Sent>()
-        .inner()
-        .0
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
+/// Look at the state without changing it.
+pub fn peek<T>(app: &AppHandle, look: impl FnOnce(&State) -> T) -> T {
+    look(&held(app).state)
 }
 
 /// Change the state and show the window. The view goes out under the lock, so
 /// views arrive in the order they were made. emit must not wait for the main
 /// thread: do not enable tauri's `tracing` feature.
 fn with<T>(app: &AppHandle, change: impl FnOnce(&mut State) -> T) -> T {
-    let mut state = lock(app);
-    let answer = change(&mut state);
-    let view = state.view();
-    *sent(app) = Some(view.clone());
+    let mut held = held(app);
+    let answer = change(&mut held.state);
+    let view = held.state.view();
+    held.sent = Some(view.clone());
     let _ = app.emit("flow", view);
     answer
 }
 
-/// How far the copy has got, five times a second. Progress changes nothing
-/// but the run, so the last view goes out again with the new run, rather
-/// than the whole camera roll being counted again.
-pub fn progressed(app: &AppHandle, progress: state::Progress) {
-    let mut state = lock(app);
-    state.progress(progress);
-    let mut sent = sent(app);
-    let view = match sent.as_mut() {
+/// A change to one part of the state, sent as the last view with that part
+/// patched in, rather than the whole camera roll counted again: the copy's
+/// progress five times a second, and a download's percent.
+fn resend(app: &AppHandle, change: impl FnOnce(&mut State), patch: impl FnOnce(&State, &mut Flow)) {
+    let mut held = held(app);
+    let Held { state, sent } = &mut *held;
+    change(state);
+    let view = match sent {
         Some(view) => {
-            view.run = state.run.clone();
+            patch(state, view);
             view.clone()
         }
         None => sent.insert(state.view()).clone(),
     };
     let _ = app.emit("flow", view);
+}
+
+/// How far the copy has got. Progress changes nothing but the run.
+pub fn progressed(app: &AppHandle, progress: state::Progress) {
+    resend(
+        app,
+        |state| state.progress(progress),
+        |state, view| view.run = state.run.clone(),
+    );
 }
 
 /// Run a task; a panic becomes that task's failure.
@@ -190,11 +201,12 @@ fn choose_folder(app: &AppHandle, path: PathBuf) {
 /// them now. Taken inside the change, so two saves land in the order made.
 fn remember(app: &AppHandle) {
     Remembered::change(app, |remembered| {
-        let state = lock(app);
-        if let Some(path) = state.folder.path() {
-            remembered.destination = Some(path.to_path_buf());
-        }
-        remembered.folders = state.folders.clone();
+        peek(app, |state| {
+            if let Some(path) = state.folder.path() {
+                remembered.destination = Some(path.to_path_buf());
+            }
+            remembered.folders = state.folders.clone();
+        })
     });
 }
 
@@ -260,15 +272,12 @@ fn read_roll(app: &AppHandle, reading: Option<Reading>) {
                 return;
             }
             if let Some(reason) = failed {
-                note(
-                    &app,
-                    &format!("cannot read the camera roll: {}", String::from(reason)),
-                );
+                note(&app, &format!("cannot read the camera roll: {reason}"));
             }
 
             tokio::time::sleep(LOOK_AGAIN).await;
 
-            if lock(&app).reading(ticket).is_none() {
+            if !peek(&app, |state| state.reads(ticket)) {
                 return;
             }
         }
@@ -311,31 +320,16 @@ async fn start_import(app: AppHandle) {
     // Before a file moved: the phone would not talk, another import holds the
     // folder, or rollport-library.db would not open. A phone that needs a tap
     // or its passcode says so as it would before an import.
-    let run = match run {
+    let report = match run {
+        Ok(report) => report,
         Err(need @ (Need::Unlock | Need::Trust | Need::Replug)) => {
-            note(&app, &format!("import refused: {}", String::from(need)));
+            note(&app, &format!("import refused: {need}"));
             let next = with(&app, State::refused);
             return follow(&app, next);
         }
-        Err(Need::Failed { reason }) => Err(reason),
-        Ok(report) => Ok(report),
-    };
-    let report = run
-        .unwrap_or_else(|reason| Report {
-            imported: 0,
-            bytes: 0,
-            seconds: 0,
-            end: if reason == phone::BUSY {
-                End::Busy
-            } else {
-                End::Failed { reason }
-            },
-            trouble: None,
-            newest: Vec::new(),
-            udid,
-            details: String::new(),
-        })
-        .described(&about);
+        Err(Need::Failed { reason }) => Report::ended(&udid, End::Failed { reason }),
+    }
+    .described(&about);
 
     // The folder is a library now, or holds more than it did, and it is the
     // one that knows how much room is left. Landed with the report, so the
@@ -382,12 +376,12 @@ fn note(app: &AppHandle, line: &str) {
 /// Stop the copy at the next chunk of each file it is on.
 #[tauri::command]
 async fn cancel_import(app: AppHandle) {
-    lock(&app).stop()
+    peek(&app, State::stop)
 }
 
 #[tauri::command]
 async fn flow(app: AppHandle) -> Flow {
-    lock(&app).view()
+    peek(&app, State::view)
 }
 
 /// Commit the pick: the highlighted row becomes the device we import from.
@@ -425,10 +419,10 @@ async fn choose_destination(app: AppHandle) {
 async fn use_suggested_destination(app: AppHandle) {
     // Copied out first: a guard borrowed in a `let … else` lives to the
     // end of the function, and choose_folder locks again.
-    let suggested = match &lock(&app).folder {
+    let suggested = peek(&app, |state| match &state.folder {
         Folder::Unset { suggested } => suggested.clone(),
         _ => None,
-    };
+    });
     let Some(path) = suggested else {
         return;
     };
@@ -436,22 +430,6 @@ async fn use_suggested_destination(app: AppHandle) {
     // If it cannot be made, opening it says so, as for any missing folder.
     let _ = fs::create_dir_all(&path);
     choose_folder(&app, path)
-}
-
-/// The phone a file is on, if it is the phone we are on and the window was
-/// told about that file: a photo the walk has announced, or once it has ended,
-/// a file it found. The window asks for prints of what it was told about,
-/// never for whatever it names.
-fn phone_of(app: &AppHandle, udid: &str, path: &str) -> Option<String> {
-    let state = lock(app);
-    let phone = state.phone.as_ref().filter(|phone| phone.udid == udid)?;
-
-    let known = match phone.roll.as_ref()? {
-        Roll::Reading { announced, .. } => announced.iter().any(|file| file == path),
-        Roll::Done { media, .. } => media.iter().any(|file| file.path == path),
-    };
-
-    known.then(|| phone.udid.clone())
 }
 
 /// Serve `thumb://localhost/<udid><path on the phone>` as that file's
@@ -471,7 +449,7 @@ fn serve_thumbnail(
         Some((udid, rest)) => (udid, format!("/{rest}")),
         None => ("", picture.clone()),
     };
-    let udid = phone_of(app, udid, &path);
+    let udid = peek(app, |state| state.shows(udid, &path)).then(|| udid.to_string());
 
     spawn(async move {
         let jpeg = match udid {
@@ -528,7 +506,7 @@ fn quit(app: AppHandle) {
     const QUIT: &str = "Quit";
     const KEEP: &str = "Keep importing";
 
-    if !lock(&app).copying() {
+    if !peek(&app, State::copying) {
         return app.exit(0);
     }
 
@@ -546,7 +524,7 @@ fn quit(app: AppHandle) {
         }
 
         if question.show().await == rfd::MessageDialogResult::Custom(QUIT.into()) {
-            lock(&app).stop();
+            peek(&app, State::stop);
             app.exit(0)
         }
     });
@@ -555,7 +533,7 @@ fn quit(app: AppHandle) {
 /// Show the destination in the file manager.
 #[tauri::command]
 async fn reveal_destination(app: AppHandle) {
-    let Some(destination) = lock(&app).folder.path().map(PathBuf::from) else {
+    let Some(destination) = peek(&app, |state| state.folder.path().map(PathBuf::from)) else {
         return;
     };
 
@@ -650,9 +628,11 @@ async fn write_settings(app: &AppHandle, path: Option<PathBuf>) {
             static WRITING: Mutex<()> = Mutex::new(());
             let _one = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
 
-            let settings = match &lock(&app).folder {
-                Folder::Known { path: on, facts } if *on == path => facts.settings.clone(),
-                _ => return Ok(()),
+            let Some(settings) = peek(&app, |state| match &state.folder {
+                Folder::Known { path: on, facts } if *on == path => Some(facts.settings.clone()),
+                _ => None,
+            }) else {
+                return Ok(());
             };
 
             match Library::open(&path)? {
@@ -844,12 +824,17 @@ async fn check_update(app: AppHandle) {
 
     match async { app.updater()?.check().await }.await {
         Ok(Some(update)) => {
-            let version = update.version.clone();
-            *app.state::<Found>()
-                .0
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner) = Some(update);
-            with(&app, |state| state.found(version, updates_itself()))
+            // Kept only when the state takes it, so Install installs the
+            // version the window names. Found is never locked while the
+            // state is waited for.
+            with(&app, |state| {
+                if state.found(update.version.clone(), updates_itself()) {
+                    *app.state::<Found>()
+                        .0
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner) = Some(update);
+                }
+            })
         }
         Ok(None) => {}
         Err(e) => note(&app, &format!("no update: {e}")),
@@ -919,7 +904,11 @@ async fn install_update(app: AppHandle) {
             let step = total.map_or(got >> 20, |total| got * 100 / total.max(1));
             if shown != Some(step) {
                 shown = Some(step);
-                with(&app, |state| state.downloading(ticket, got, total));
+                resend(
+                    &app,
+                    |state| state.downloading(ticket, got, total),
+                    |state, view| view.updates = state.updates(),
+                );
             }
         },
         || {},
@@ -930,7 +919,7 @@ async fn install_update(app: AppHandle) {
     let watched = async {
         loop {
             tokio::time::sleep(Duration::from_millis(250)).await;
-            if !lock(&app).fetching(ticket) {
+            if !peek(&app, |state| state.fetching(ticket)) {
                 return false;
             }
             let quiet = start
@@ -1031,7 +1020,6 @@ pub fn run() {
             env!("CARGO_PKG_VERSION")
         ))
         .manage(Found(Mutex::new(None)))
-        .manage(Sent(Mutex::new(None)))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .register_asynchronous_uri_scheme_protocol("thumb", |context, request, responder| {
             serve_thumbnail(context.app_handle(), request, responder)
@@ -1062,7 +1050,7 @@ pub fn run() {
             let check_updates = !remembered.no_update_check;
 
             // First, before anything can ask for it.
-            handle.manage(Current(Mutex::new(State::new(
+            let state = State::new(
                 handle
                     .path()
                     .picture_dir()
@@ -1071,7 +1059,8 @@ pub fn run() {
                 remembered.destination.clone(),
                 remembered.folders,
                 check_updates,
-            ))));
+            );
+            handle.manage(Current(Mutex::new(Held { state, sent: None })));
 
             #[cfg(target_os = "macos")]
             menu(&handle)?;
