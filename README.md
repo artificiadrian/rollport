@@ -121,7 +121,12 @@ pnpm tauri dev
 
 ## Licence
 
-MIT
+The code and the site are under the MIT licence, so you are welcome to copy,
+change and share them.
+
+The name Rollport and its icon belong to this project. If you publish a changed
+version, please give it a name and an icon of its own, so people can tell it
+apart from this one.
 
 ---
 
