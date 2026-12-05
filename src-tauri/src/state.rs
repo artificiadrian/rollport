@@ -891,6 +891,7 @@ impl Report {
             End::Stopped => "stopped".to_string(),
             End::Full => "the disk was full".to_string(),
             End::Unplugged => "the iPhone was unplugged".to_string(),
+            End::Busy => "another import was writing into the folder".to_string(),
             End::Failed { reason } => format!("failed: {reason}"),
         };
         let failures = self.trouble.as_ref().map_or(&[][..], |trouble| &trouble.0);
@@ -918,6 +919,8 @@ pub enum End {
     Full,
     /// The phone left during the copy.
     Unplugged,
+    /// Another import holds the folder. Nothing went wrong: it waits.
+    Busy,
     Failed {
         reason: String,
     },
@@ -1793,7 +1796,7 @@ impl State {
         // was on failed because it left; Continue fetches them once it is back.
         let unplugged = self.phone.is_none()
             && (matches!(report.end, End::Stopped) || report.trouble.is_some())
-            && !matches!(report.end, End::Full | End::Failed { .. });
+            && !matches!(report.end, End::Full | End::Busy | End::Failed { .. });
         let report = if unplugged {
             Report {
                 end: End::Unplugged,

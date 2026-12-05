@@ -276,7 +276,11 @@ async fn start_import(app: AppHandle) {
             imported: 0,
             bytes: 0,
             seconds: 0,
-            end: End::Failed { reason },
+            end: if reason == phone::BUSY {
+                End::Busy
+            } else {
+                End::Failed { reason }
+            },
             trouble: None,
             newest: Vec::new(),
             udid,

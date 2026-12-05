@@ -876,6 +876,49 @@ const WORKERS: usize = 4;
 const ATTEMPTS: u32 = 3;
 const BACKOFF: Duration = Duration::from_millis(250);
 
+/// What every worker of one run shares.
+pub struct Job {
+    udid: String,
+    destination: PathBuf,
+    layout: String,
+    files: Vec<Media>,
+    /// The next file no worker has taken yet.
+    cursor: AtomicUsize,
+    cancel: Arc<AtomicBool>,
+    /// Bytes read from the phone so far, also of files that then failed.
+    streamed: AtomicU64,
+    /// What the files being copied right now have still to write: the disk
+    /// does not yet show it.
+    held: Mutex<u64>,
+    /// The disk refused a file for its size: FAT32 holds none over 4 GB, so
+    /// a later one that large stays on the phone without being fetched.
+    too_large: AtomicBool,
+}
+
+impl Job {
+    fn new(destination: &Path, layout: &str, files: Vec<Media>, cancel: Arc<AtomicBool>) -> Job {
+        Job {
+            udid: String::new(),
+            destination: destination.to_path_buf(),
+            layout: layout.to_string(),
+            files,
+            cursor: AtomicUsize::new(0),
+            cancel,
+            streamed: AtomicU64::new(0),
+            held: Mutex::new(0),
+            too_large: AtomicBool::new(false),
+        }
+    }
+
+    fn stopped(&self) -> bool {
+        self.cancel.load(Ordering::Relaxed)
+    }
+}
+
+/// The sentence another import's lock is told with, which ends a run as busy
+/// rather than failed.
+pub const BUSY: &str = "Another import is writing into this folder. Import again once it is done.";
+
 pub async fn copy_all(
     app: &AppHandle,
     udid: &str,
@@ -919,41 +962,14 @@ pub async fn copy_all(
 
     // Held until the copy returns, and let go by the system if the app dies.
     let (library, layout, _lock) = opened?;
-    let fetch = Arc::new(media);
-
-    let files = fetch.len();
-    // What the window counts: items as Batch counts them, each done once
-    // its last file is.
-    let items = Batch::of(fetch.iter()).items;
-    let mut files_left: HashMap<String, usize> = HashMap::new();
-    for file in fetch.iter() {
-        *files_left.entry(file.owner()).or_default() += 1;
-    }
-    let mut items_done = 0;
-    let total_bytes = fetch.iter().map(|file| file.size).sum::<u64>();
+    let job = Arc::new(Job {
+        udid: udid.to_string(),
+        ..Job::new(destination, &layout, media, cancel.clone())
+    });
+    let mut tally = Tally::new(&job.files);
     let started = Instant::now();
-
-    let streamed = Arc::new(AtomicU64::new(0));
-    // What the files being copied right now have still to write: the disk
-    // does not yet show it.
-    let held = Arc::new(Mutex::new(0u64));
     let mut time_left = TimeLeft::default();
 
-    let mut files_done = 0;
-    let mut lost = Lost::default();
-    let mut bytes = 0;
-    // What was on disk already, and so never streams.
-    let mut skipped = 0;
-    let mut latest = None;
-    let mut landed = Vec::new();
-
-    // Why the run is over before its end, once the folder has said. The
-    // workers are stopped by the flag, between chunks, and drained: aborting
-    // one mid-read drops an AFC file unclosed, which idevice asserts against.
-    let mut fatal = None;
-    let mut full = false;
-
-    let cursor = Arc::new(AtomicUsize::new(0));
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
     let mut pool = tokio::task::JoinSet::new();
 
@@ -962,74 +978,15 @@ pub async fn copy_all(
         // itself. The rest open their own, and one that cannot open one leaves
         // its share of the queue to the others.
         let mut afc = first.take();
-
-        let (fetch, cursor, tx, cancel, streamed, held) = (
-            fetch.clone(),
-            cursor.clone(),
-            tx.clone(),
-            cancel.clone(),
-            streamed.clone(),
-            held.clone(),
-        );
-        let (udid, destination, layout) =
-            (udid.to_string(), destination.to_path_buf(), layout.clone());
+        let (job, tx) = (job.clone(), tx.clone());
 
         pool.spawn(async move {
-            while !cancel.load(Ordering::Relaxed) {
-                let index = cursor.fetch_add(1, Ordering::Relaxed);
-
-                let Some(file) = fetch.get(index) else { break };
-
-                // Only ever sent when the loop below breaks before its first
-                // attempt, which is the one case: somebody pressed Stop.
-                let mut outcome = Err(Failed::File("stopped".to_string()));
-
-                for attempt in 0..ATTEMPTS {
-                    // Stop is not a failure to retry. Without this the worker
-                    // spends two more AFC handshakes and a second of backoff
-                    // rediscovering that it was told to stop.
-                    if cancel.load(Ordering::Relaxed) {
-                        break;
-                    }
-
-                    let client = match &mut afc {
-                        Some(client) => client,
-                        None => match files_of(&udid).await {
-                            Ok(open) => afc.insert(open),
-                            Err(reason) => {
-                                outcome = Err(Failed::File(reason));
-                                if attempt + 1 < ATTEMPTS {
-                                    tokio::time::sleep(BACKOFF).await;
-                                }
-                                continue;
-                            }
-                        },
-                    };
-
-                    outcome = copy(
-                        client,
-                        file,
-                        &destination,
-                        &layout,
-                        &cancel,
-                        &streamed,
-                        &held,
-                    )
-                    .await;
-
-                    if !worth_again(&outcome) {
-                        break;
-                    }
-
-                    // It may have been the connection rather than the file, and
-                    // a dead one would fail the next two attempts just as fast.
-                    afc = None;
-
-                    if attempt + 1 < ATTEMPTS {
-                        tokio::time::sleep(BACKOFF).await;
-                    }
-                }
-
+            while !job.stopped() {
+                let index = job.cursor.fetch_add(1, Ordering::Relaxed);
+                let Some(file) = job.files.get(index) else {
+                    break;
+                };
+                let outcome = fetch(&mut afc, file, &job).await;
                 if tx.send((index, outcome)).is_err() {
                     break;
                 }
@@ -1055,94 +1012,38 @@ pub async fn copy_all(
         };
 
         if let Some((index, outcome)) = finished {
-            let file = &fetch[index];
+            let file = &job.files[index];
 
-            files_done += 1;
-            if let Some(left) = files_left.get_mut(&file.owner()) {
-                *left -= 1;
-                items_done += usize::from(*left == 0);
+            if let Ok(Copied::Undated(reason)) = &outcome {
+                crate::note(app, &format!("cannot date {}: {reason}", file.name));
             }
-            bytes += file.size;
 
-            let recorded = match outcome {
-                Ok(Copied::Fetched) => {
-                    landed.push(file);
-
-                    // A Live Photo's clip has no thumbnail; its still stands for it.
-                    if !file.is_live_video() && !file.is_edit() {
-                        latest = Some(file.path.clone());
-                    }
-
-                    library.record(file)
-                }
-                // It was already on disk but the folder had never been told.
-                // Recording it is what stops it being offered as new for ever.
-                Ok(Copied::Already) => {
-                    skipped += file.size;
-                    library.record(file)
-                }
-                // A folder that cannot be written to is the end of the run: every
-                // file left would fail the same way, every attempt, with a
-                // timeout between.
-                Err(Failed::Folder(reason)) => Err(reason),
-                // What fits is copied; the rest waits for space. Not a failure, and
-                // not the end: the files in flight finish, and a smaller one later
-                // in the list may still fit. Said once, at the end.
-                Err(Failed::Full) => {
-                    full = true;
-                    Ok(())
-                }
-                // A file we cannot read is one file, not the end of the run. The
-                // rest of the camera roll is still worth copying, and the folder
-                // will offer this one again next time.
-                Err(Failed::File(reason)) => {
-                    lost.add(&file.name, reason, cancel.load(Ordering::Relaxed));
-                    Ok(())
-                }
-                Err(Failed::TooLarge) => {
-                    let reason = "too large for this drive: FAT32 drives hold files up to 4 GB";
-                    lost.add(&file.name, reason.into(), cancel.load(Ordering::Relaxed));
-                    Ok(())
-                }
-                // One file the folder has no name for, as one too large is
-                // one it has no room for: the rest still arrive.
-                Err(Failed::Name) => {
-                    let reason = "its name cannot be used for a file in this folder";
-                    lost.add(&file.name, reason.into(), cancel.load(Ordering::Relaxed));
-                    Ok(())
-                }
+            let recorded = match tally.land(file, outcome, job.stopped()) {
+                Ok(true) => library.record(file),
+                Ok(false) => Ok(()),
+                Err(reason) => Err(reason),
             };
 
+            // A folder that cannot be written to is the end of the run: every
+            // file left would fail the same way.
             if let Err(reason) = recorded {
-                cancel.store(true, Ordering::Relaxed);
-                fatal.get_or_insert(reason);
+                job.cancel.store(true, Ordering::Relaxed);
+                tally.fatal.get_or_insert(reason);
             }
 
             // The last announcement waits for no clock.
-            if files_done < files {
+            if tally.files_done < job.files.len() {
                 continue;
             }
         }
 
-        let arrived = streamed.load(Ordering::Relaxed);
-        let gone = arrived + skipped;
+        let arrived = job.streamed.load(Ordering::Relaxed);
         let eta = time_left.at(
             started.elapsed().as_secs_f64(),
             arrived,
-            total_bytes.saturating_sub(gone),
+            tally.left(arrived),
         );
-
-        with(app, |state| {
-            state.progress(Progress {
-                done: items_done,
-                total: items,
-                // A retried file streams twice; a failed one may never stream.
-                bytes: bytes.max(gone).min(total_bytes),
-                total_bytes,
-                eta,
-                latest: latest.clone(),
-            })
-        });
+        with(app, |state| state.progress(tally.progress(arrived, eta)));
     }
 
     // A worker that panicked never reported its file. It is one that did not
@@ -1151,30 +1052,185 @@ pub async fn copy_all(
         // After Stop, that is idevice's debug assert on a phone that went
         // away mid-close (see `Lost::add`).
         if joined.is_err() {
-            lost.add(
-                "",
-                "the copy stopped unexpectedly".into(),
-                cancel.load(Ordering::Relaxed),
-            );
+            tally
+                .lost
+                .add("", "the copy stopped unexpectedly".into(), job.stopped());
         }
     }
 
-    let end = ending(fatal, full, cancel.load(Ordering::Relaxed));
-    let landed = Batch::of(landed);
+    Ok(tally.report(udid, started.elapsed().as_secs(), job.stopped()))
+}
 
-    Ok(Report {
-        imported: landed.items,
-        bytes: landed.bytes,
-        seconds: started.elapsed().as_secs(),
-        end,
-        newest: landed.newest,
-        udid: udid.to_string(),
-        // One unreadable file is not a reason to abandon the other nine
-        // thousand, so what it was is reported at the end of the run.
-        trouble: lost.trouble(),
-        // Written by whoever started the run, who knows what it ran on.
-        details: String::new(),
-    })
+/// One file, with more goes when it failed by itself. After a failure the
+/// connection is dropped: it may have been the connection rather than the
+/// file, and a dead one would fail the next goes just as fast.
+async fn fetch(afc: &mut Option<AfcClient>, file: &Media, job: &Job) -> Result<Copied, Failed> {
+    let mut outcome = Err(Failed::Stopped);
+
+    for attempt in 0..ATTEMPTS {
+        if attempt > 0 {
+            tokio::time::sleep(BACKOFF).await;
+        }
+        if job.stopped() {
+            return Err(Failed::Stopped);
+        }
+
+        let client = match afc {
+            Some(client) => client,
+            None => match files_of(&job.udid).await {
+                Ok(open) => afc.insert(open),
+                Err(reason) => {
+                    outcome = Err(Failed::File(reason));
+                    continue;
+                }
+            },
+        };
+
+        outcome = copy(client, file, job).await;
+
+        if matches!(outcome, Err(Failed::TooLarge)) {
+            job.too_large.store(true, Ordering::Relaxed);
+        }
+        if !worth_again(&outcome) {
+            return outcome;
+        }
+        *afc = None;
+    }
+
+    outcome
+}
+
+/// What a run has done, counted as each file's outcome lands.
+struct Tally<'a> {
+    /// Photos and videos as `Batch::items` counts them, each done once its
+    /// last file is.
+    items: usize,
+    items_done: usize,
+    files_left: HashMap<String, usize>,
+    files_done: usize,
+    total_bytes: u64,
+    /// What the files done weigh, whatever became of them.
+    bytes: u64,
+    /// What was on disk already, and so never streams.
+    skipped: u64,
+    /// The newest photo that landed, for the window's prints.
+    latest: Option<String>,
+    landed: Vec<&'a Media>,
+    lost: Lost,
+    full: bool,
+    /// Why the run is over before its end, once the folder has said. The
+    /// workers are stopped by the flag, between chunks, and drained: aborting
+    /// one mid-read drops an AFC file unclosed, which idevice asserts against.
+    fatal: Option<String>,
+}
+
+impl<'a> Tally<'a> {
+    fn new(files: &'a [Media]) -> Tally<'a> {
+        let mut files_left: HashMap<String, usize> = HashMap::new();
+        for file in files {
+            *files_left.entry(file.owner()).or_default() += 1;
+        }
+        Tally {
+            items: Batch::of(files).items,
+            items_done: 0,
+            files_left,
+            files_done: 0,
+            total_bytes: files.iter().map(|file| file.size).sum(),
+            bytes: 0,
+            skipped: 0,
+            latest: None,
+            landed: Vec::new(),
+            lost: Lost::default(),
+            full: false,
+            fatal: None,
+        }
+    }
+
+    /// One file's outcome, `stopped` when the run was told to stop. Answers
+    /// whether to record the file, or why the run ends.
+    fn land(
+        &mut self,
+        file: &'a Media,
+        outcome: Result<Copied, Failed>,
+        stopped: bool,
+    ) -> Result<bool, String> {
+        self.files_done += 1;
+        if let Some(left) = self.files_left.get_mut(&file.owner()) {
+            *left -= 1;
+            self.items_done += usize::from(*left == 0);
+        }
+        self.bytes += file.size;
+
+        match outcome {
+            Ok(Copied::Fetched | Copied::Undated(_)) => {
+                self.landed.push(file);
+                // A Live Photo's clip and an edit have no thumbnail; the
+                // photo stands for them.
+                if !file.rides_along() {
+                    self.latest = Some(file.path.clone());
+                }
+                Ok(true)
+            }
+            // It was already on disk but the folder had never been told.
+            // Recording it is what stops it being offered as new for ever.
+            Ok(Copied::Already) => {
+                self.skipped += file.size;
+                Ok(true)
+            }
+            Err(Failed::Folder(reason)) => Err(reason),
+            // What fits is copied; the rest waits for space. Not a failure,
+            // and not the end: the files in flight finish, and a smaller one
+            // later in the list may still fit. Said once, at the end.
+            Err(Failed::Full) => {
+                self.full = true;
+                Ok(false)
+            }
+            // Broken off by Stop: the phone still has all of it.
+            Err(Failed::Stopped) => Ok(false),
+            // One file, not the end of the run. The rest of the camera roll
+            // is still worth copying, and the folder offers this one again.
+            Err(failed) => {
+                self.lost.add(&file.name, failed.reason(), stopped);
+                Ok(false)
+            }
+        }
+    }
+
+    /// What is left to stream, after `arrived` bytes.
+    fn left(&self, arrived: u64) -> u64 {
+        self.total_bytes.saturating_sub(arrived + self.skipped)
+    }
+
+    fn progress(&self, arrived: u64, eta: Option<u64>) -> Progress {
+        Progress {
+            done: self.items_done,
+            total: self.items,
+            // A retried file streams twice; a failed one may never stream.
+            bytes: self.bytes.max(arrived + self.skipped).min(self.total_bytes),
+            total_bytes: self.total_bytes,
+            eta,
+            latest: self.latest.clone(),
+        }
+    }
+
+    fn report(self, udid: &str, seconds: u64, stopped: bool) -> Report {
+        let end = ending(self.fatal, self.full, stopped);
+        let landed = Batch::of(self.landed);
+
+        Report {
+            imported: landed.items,
+            bytes: landed.bytes,
+            seconds,
+            end,
+            newest: landed.newest,
+            udid: udid.to_string(),
+            // One unreadable file is not a reason to abandon the other nine
+            // thousand, so what it was is reported at the end of the run.
+            trouble: self.lost.trouble(),
+            // Written by whoever started the run, who knows what it ran on.
+            details: String::new(),
+        }
+    }
 }
 
 /// The files that did not arrive, by name, with what each said. Which file,
@@ -1215,9 +1271,7 @@ fn lock_folder(destination: &Path) -> Result<Option<fs::File>, String> {
 
     match file.try_lock() {
         Ok(()) => Ok(Some(file)),
-        Err(fs::TryLockError::WouldBlock) => {
-            Err("Another import is writing into this folder. Import again once it is done.".into())
-        }
+        Err(fs::TryLockError::WouldBlock) => Err(BUSY.into()),
         Err(fs::TryLockError::Error(_)) => Ok(None),
     }
 }
@@ -1296,6 +1350,9 @@ fn sweep(destination: &Path) {
 pub enum Copied {
     /// Fetched from the phone.
     Fetched,
+    /// Fetched, but the disk would not take its date, and says why. It is
+    /// kept: the folder knows it by its key, and the photo is whole.
+    Undated(String),
     /// Already on disk under the name this layout gives it, so nothing was
     /// fetched — but the folder had not recorded it, and now can.
     Already,
@@ -1320,6 +1377,23 @@ pub enum Failed {
     /// character Windows refuses, or more of them than a name may have. No
     /// other try will change it, and every other file has a name of its own.
     Name,
+    /// Broken off by Stop. Not a failure, and not worth another go.
+    Stopped,
+}
+
+impl Failed {
+    /// Why, as the report says it.
+    fn reason(self) -> String {
+        match self {
+            Failed::File(reason) | Failed::Folder(reason) => reason,
+            Failed::Full => "the disk is full".into(),
+            Failed::TooLarge => {
+                "too large for this drive: FAT32 drives hold files up to 4 GB".into()
+            }
+            Failed::Name => "its name cannot be used for a file in this folder".into(),
+            Failed::Stopped => "stopped".into(),
+        }
+    }
 }
 
 /// Anything the folder end of a copy says is the end of the run.
@@ -1342,15 +1416,14 @@ impl<T> Local<T> for Result<T, std::io::Error> {
     }
 }
 
-pub async fn copy(
-    afc: &mut AfcClient,
-    file: &Media,
-    destination: &Path,
-    layout: &str,
-    cancel: &AtomicBool,
-    streamed: &AtomicU64,
-    held: &Mutex<u64>,
-) -> Result<Copied, Failed> {
+pub async fn copy(afc: &mut AfcClient, file: &Media, job: &Job) -> Result<Copied, Failed> {
+    let Job {
+        destination,
+        layout,
+        streamed,
+        held,
+        ..
+    } = job;
     let name = &file.name;
     let rendered = render(layout, name, file.taken.naive_local());
 
@@ -1385,12 +1458,16 @@ pub async fn copy(
     // so the time has to match too, and we set that on every copy.
     // The CLI and 0.1.0 named and dated a file by when it was written on the
     // phone, in this computer's zone, so a folder they filled has it under
-    // that name. A Live Photo's clip was named by its still's time, which is
-    // not known here.
+    // that name: a Live Photo's clip too.
     let named_before = destination.join(render(layout, name, here(file.mtime).naive_local()));
 
-    if holds(&target, file) || (!file.is_live_video() && holds(&named_before, file)) {
+    if holds(&target, file) || holds(&named_before, file) {
         return Ok(Copied::Already);
+    }
+
+    // The disk has refused a file this large already: FAT32 stops at 4 GB.
+    if file.size > u64::from(u32::MAX) && job.too_large.load(Ordering::Relaxed) {
+        return Err(Failed::TooLarge);
     }
 
     // Room for this file beside the ones still arriving, held until it is
@@ -1401,8 +1478,8 @@ pub async fn copy(
         match Held::take(held, room(destination), file.size) {
             Ok(room_held) => break room_held,
             Err(arriving) if arriving > 0 => {
-                if cancel.load(Ordering::Relaxed) {
-                    return Err(Failed::File("stopped".into()));
+                if job.stopped() {
+                    return Err(Failed::Stopped);
                 }
                 tokio::time::sleep(BACKOFF).await;
             }
@@ -1451,8 +1528,8 @@ pub async fn copy(
         loop {
             // Between files is too late to stop when the file is a four-gigabyte
             // video. What has arrived of it goes when `Partial` does.
-            if cancel.load(Ordering::Relaxed) {
-                return Err(Failed::File("stopped".into()));
+            if job.stopped() {
+                return Err(Failed::Stopped);
             }
 
             let bytes = within("cannot read the file", handle.read_n(CHUNK))
@@ -1508,37 +1585,38 @@ pub async fn copy(
     // Only a whole file gets the real name.
     let target = claim(target)?;
 
-    if let Err(reason) = fs::rename(&partial, &target).on_disk("cannot rename the file") {
+    // A rename refused for a moment, as Windows does while a scanner has the
+    // file open, is this file's failure, tried again.
+    if let Err(e) = fs::rename(&partial, &target) {
         // The name was reserved for a file that never made it.
         let _ = fs::remove_file(&target);
-        return Err(reason);
+        return Err(Failed::File(format!("cannot rename the file: {e}")));
     }
 
     clean.0 = None;
 
     // The photo is from when it was taken, not from when it was copied. Set on
     // the real name: a scratch file with an old date looks abandoned to the
-    // sweep of another window. A file left with today's date is not one the
-    // next run can recognise as already here, so it does not stay; the next
-    // try fetches it again.
-    if let Err(e) = stamp(&target, file.taken) {
-        let _ = fs::remove_file(&target);
-        return Err(Failed::File(format!(
-            "cannot set the date of the file: {e}"
-        )));
+    // sweep of another window. A disk that will not take a date, as some
+    // shares do not, still keeps the whole photo, which the folder knows by
+    // its key.
+    match stamp(&target, file.taken) {
+        Ok(()) => Ok(Copied::Fetched),
+        Err(e) => Ok(Copied::Undated(e.to_string())),
     }
-
-    Ok(Copied::Fetched)
 }
 
 /// Whether this file on disk is that one from the phone: the same size, and
-/// dated with either of its times to the second.
+/// dated with either of its times to the second. FAT32 keeps a date in steps
+/// of two seconds, rounded down, so the even second below counts too.
 fn holds(path: &Path, file: &Media) -> bool {
     fs::metadata(path).is_ok_and(|on_disk| {
         on_disk.len() == file.size
             && on_disk.modified().is_ok_and(|when| {
                 let second = chrono::DateTime::<chrono::Utc>::from(when).timestamp();
-                second == file.taken.timestamp() || second == file.mtime.and_utc().timestamp()
+                [file.taken.timestamp(), file.mtime.and_utc().timestamp()]
+                    .into_iter()
+                    .any(|wanted| second == wanted || second == wanted - wanted.rem_euclid(2))
             })
     })
 }
@@ -2129,6 +2207,7 @@ mod tests {
                 End::Stopped => "stopped",
                 End::Done => "done",
                 End::Unplugged => "unplugged",
+                End::Busy => "busy",
             };
             assert_eq!(said, end);
         }
@@ -2776,11 +2855,7 @@ mod tests {
         let copied = copy(
             &mut afc,
             &file,
-            &dir,
-            layout,
-            &AtomicBool::new(false),
-            &AtomicU64::new(0),
-            &Mutex::new(0),
+            &Job::new(&dir, layout, Vec::new(), Arc::default()),
         )
         .await;
         assert!(matches!(copied, Ok(Copied::Fetched)), "{copied:?}");
@@ -2794,11 +2869,7 @@ mod tests {
         let again = copy(
             &mut afc,
             &file,
-            &dir,
-            layout,
-            &AtomicBool::new(false),
-            &AtomicU64::new(0),
-            &Mutex::new(0),
+            &Job::new(&dir, layout, Vec::new(), Arc::default()),
         )
         .await;
         assert!(matches!(again, Ok(Copied::Already)));
@@ -2813,11 +2884,7 @@ mod tests {
         let filled = copy(
             &mut afc,
             &file,
-            &dir,
-            layout,
-            &AtomicBool::new(false),
-            &AtomicU64::new(0),
-            &Mutex::new(0),
+            &Job::new(&dir, layout, Vec::new(), Arc::default()),
         )
         .await;
         eprintln!("0.1.0 named it {}", before.display());
@@ -2852,11 +2919,7 @@ mod tests {
         let copied = copy(
             &mut afc,
             edit,
-            &dir,
-            layout,
-            &AtomicBool::new(false),
-            &AtomicU64::new(0),
-            &Mutex::new(0),
+            &Job::new(&dir, layout, Vec::new(), Arc::default()),
         )
         .await;
         assert!(matches!(copied, Ok(Copied::Fetched)), "{copied:?}");
@@ -2902,7 +2965,80 @@ mod tests {
         assert!(dated(file.mtime.and_utc().fixed_offset()));
         assert!(!dated(file.taken + chrono::Duration::seconds(1)));
 
+        // FAT32 keeps 10:00:01 as 10:00:00.
+        let odd = Media {
+            mtime: when("2026-11-02 10:00:01"),
+            ..file.clone()
+        };
+        stamp(&path, file.mtime.and_utc().fixed_offset()).unwrap();
+        assert!(holds(&path, &odd));
+
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    fn tallied(name: &str, kind: Kind) -> Media {
+        Media {
+            kind,
+            ..Media::at(&format!("/DCIM/100APPLE/{name}"), "2026-11-02 10:00:00")
+        }
+    }
+
+    /// Each outcome counts once: what lands is recorded, a full disk and a
+    /// stop are not failures, and a broken folder ends the run.
+    #[test]
+    fn each_outcome_of_a_copy_counts_as_it_should() {
+        let files = [
+            tallied("IMG_0001.HEIC", Kind::LivePhoto),
+            tallied("IMG_0001.MOV", Kind::LiveVideo),
+            tallied("IMG_0002.HEIC", Kind::Photo),
+            tallied("IMG_0003.HEIC", Kind::Photo),
+            tallied("IMG_0004.HEIC", Kind::Photo),
+            tallied("IMG_0005.HEIC", Kind::Photo),
+        ];
+        let mut tally = Tally::new(&files);
+        assert_eq!(tally.items, 5);
+
+        assert_eq!(tally.land(&files[0], Ok(Copied::Fetched), false), Ok(true));
+        assert_eq!(
+            tally.latest.as_deref(),
+            Some("/DCIM/100APPLE/IMG_0001.HEIC")
+        );
+        // A clip lands, but its still stands for it on the prints.
+        assert_eq!(
+            tally.land(&files[1], Ok(Copied::Undated("refused".into())), false),
+            Ok(true)
+        );
+        assert_eq!(
+            tally.latest.as_deref(),
+            Some("/DCIM/100APPLE/IMG_0001.HEIC")
+        );
+        assert_eq!(tally.items_done, 1);
+
+        assert_eq!(tally.land(&files[2], Ok(Copied::Already), false), Ok(true));
+        assert_eq!(tally.skipped, 1);
+        assert_eq!(tally.land(&files[3], Err(Failed::Full), false), Ok(false));
+        assert!(tally.full);
+        assert_eq!(
+            tally.land(&files[4], Err(Failed::File("timed out".into())), false),
+            Ok(false)
+        );
+        assert_eq!(tally.land(&files[5], Err(Failed::Stopped), true), Ok(false));
+        assert_eq!(tally.files_done, 6);
+
+        let report = tally.report("a", 1, true);
+        assert_eq!(report.imported, 1);
+        assert!(matches!(report.end, End::Full));
+        let trouble = report.trouble.expect("the file that timed out");
+        assert_eq!(
+            trouble.0,
+            vec![("IMG_0004.HEIC".into(), "timed out".into())]
+        );
+
+        let mut broken = Tally::new(&files);
+        assert_eq!(
+            broken.land(&files[0], Err(Failed::Folder("read-only".into())), false),
+            Err("read-only".into())
+        );
     }
 
     #[test]

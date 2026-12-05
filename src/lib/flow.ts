@@ -74,6 +74,8 @@ export type Report = {
     | { end: "full" }
     /// The phone left during the copy.
     | { end: "unplugged" }
+    /// Another import holds the folder: nothing went wrong, it waits.
+    | { end: "busy" }
     | { end: "failed"; reason: string }
 )
 
@@ -860,12 +862,7 @@ function report(
                         after: "Connect the iPhone to look for new photos.",
                     }
 
-    // Another import holds the folder (phone.rs, lock_folder): nothing went
-    // wrong, so it is a wait, not a failure.
-    if (
-        run.end === "failed" &&
-        run.reason.startsWith("Another import is writing")
-    ) {
+    if (run.end === "busy") {
         return {
             title: "Another import is running",
             detail: "It is writing into this folder now. Import again once it is done.",

@@ -315,11 +315,7 @@ describe("the report's title, badge and words", () => {
     test("another import in the folder is a wait, not a failure", () => {
         const shown = done(
             flow({
-                run: finished({
-                    end: "failed",
-                    imported: 0,
-                    reason: "Another import is writing into this folder. Import again once it is done.",
-                }),
+                run: finished({ end: "busy", imported: 0 }),
             }),
         )
         assert.equal(shown.title, "Another import is running")

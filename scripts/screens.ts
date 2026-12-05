@@ -763,14 +763,7 @@ const STATES: State[] = [
     state(
         "report-failed-locked",
         "Another import holds the folder",
-        finished(
-            report({
-                end: "failed",
-                imported: 0,
-                reason: "Another import is writing into this folder. Import again once it is done.",
-            }),
-            done(4210, 312),
-        ),
+        finished(report({ end: "busy", imported: 0 }), done(4210, 312)),
     ),
     state(
         "report-failed-long-reason",
