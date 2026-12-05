@@ -1,7 +1,6 @@
 <script lang="ts">
     import type { Snippet } from "svelte"
     import { DropdownMenu } from "bits-ui"
-    import { getVersion } from "@tauri-apps/api/app"
     import CircleHelp from "@lucide/svelte/icons/circle-help"
     import Download from "@lucide/svelte/icons/download"
     import LoaderCircle from "@lucide/svelte/icons/loader-circle"
@@ -11,12 +10,11 @@
     import Settings from "@lucide/svelte/icons/settings"
     import TriangleAlert from "@lucide/svelte/icons/triangle-alert"
     import X from "@lucide/svelte/icons/x"
-    import { size, tell, type Updates } from "../flow"
+    import { offer, tell, type Newer, type Updates } from "../flow"
 
     // The row at the bottom of every screen, with a menu at its end: the
     // help, the update check, and a newer Rollport when one is out.
     let props: {
-        /// `newer` is null while a copy runs: installing would end it.
         updates: Updates
     } & (
         | {
@@ -31,47 +29,25 @@
           }
     ) = $props()
 
-    let version = $state("")
-    getVersion()
-        .then((answer) => (version = answer))
-        .catch(() => {})
+    // Set by Rust in the script it injects, so the menu needs no answer.
+    const version =
+        (window as { __ROLLPORT_VERSION__?: string }).__ROLLPORT_VERSION__ ?? ""
 
     const newer = $derived(props.updates.newer)
-    // What a click on the update does, or why the last try failed.
-    const sub = $derived(
-        newer?.stage === "downloading"
-            ? newer.total
-                ? `${size(newer.got)} of ${size(newer.total)}`
-                : `${size(newer.got)} so far`
-            : newer?.stage === "installing"
-              ? "Installing, then restarting"
-              : newer?.stage === "retry"
-                ? newer.reason
-                : newer?.stage === "download"
-                  ? (newer.reason ?? "On the website")
-                  : "Restarts to update",
-    )
-    const failed = $derived(
-        newer?.stage === "retry" ||
-            (newer?.stage === "download" && !!newer.reason),
-    )
-    const short = $derived(
-        newer?.stage === "download"
-            ? "Download"
-            : newer?.stage === "downloading"
-              ? "Cancel"
-              : newer?.stage === "installing"
-                ? "Updating"
-                : newer?.stage === "retry"
-                  ? "Try again"
-                  : "Update",
-    )
-    const act = () =>
-        newer?.stage === "download"
-            ? tell("show_help", { page: "download" })
-            : newer?.stage === "downloading"
-              ? tell("cancel_update")
-              : tell("install_update")
+    const shown = $derived(newer && offer(newer))
+    const ICONS: Record<Newer["stage"], typeof Download> = {
+        offered: Download,
+        downloading: X,
+        installing: LoaderCircle,
+        retry: RotateCw,
+        manual: ArrowUpRight,
+    }
+    const act = () => {
+        if (shown?.act === "install") tell("install_update")
+        else if (shown?.act === "cancel") tell("cancel_update")
+        else if (shown?.act === "website")
+            tell("show_help", { page: "download" })
+    }
     const item =
         "flex min-h-9 cursor-default items-center gap-2.5 rounded-md px-2 py-2 outline-none select-none data-disabled:text-muted data-highlighted:bg-element"
 </script>
@@ -173,11 +149,12 @@
                         class="shrink-0 text-faint"
                     />
                 </DropdownMenu.Item>
-                {#if newer}
+                {#if newer && shown}
+                    {@const Icon = ICONS[newer.stage]}
                     <DropdownMenu.Separator class="-mx-1 my-1 h-px bg-line" />
                     <DropdownMenu.Item
                         class="flex cursor-default items-center gap-3 rounded-md px-2 py-2 outline-none select-none data-highlighted:bg-element"
-                        disabled={newer.stage === "installing"}
+                        disabled={shown.act === null}
                         onSelect={act}
                     >
                         <span class="min-w-0 grow">
@@ -188,13 +165,13 @@
                                 class={[
                                     "flex w-fit items-center gap-1 text-xs",
                                     // A failure reads as a small alert.
-                                    failed
+                                    shown.failed
                                         ? "mt-0.5 rounded-sm bg-tomato-3 px-1.5 py-0.5 text-tomato-11"
                                         : "text-muted",
                                 ]}
                             >
                                 <!-- The mark every failure in the app carries. -->
-                                {#if failed}
+                                {#if shown.failed}
                                     <TriangleAlert
                                         size={12}
                                         strokeWidth={2.5}
@@ -202,7 +179,7 @@
                                         class="shrink-0"
                                     />
                                 {/if}
-                                {sub}
+                                {shown.sub}
                             </span>
                             {#if newer.stage === "downloading" && newer.total}
                                 <span
@@ -226,22 +203,14 @@
                                     : "bg-ink text-canvas",
                             ]}
                         >
-                            {#if newer.stage === "installing"}
-                                <LoaderCircle
-                                    size={13}
-                                    aria-hidden="true"
-                                    class="animate-spin motion-reduce:animate-none"
-                                />
-                            {:else if newer.stage === "download"}
-                                <ArrowUpRight size={13} aria-hidden="true" />
-                            {:else if newer.stage === "downloading"}
-                                <X size={13} aria-hidden="true" />
-                            {:else if newer.stage === "retry"}
-                                <RotateCw size={13} aria-hidden="true" />
-                            {:else}
-                                <Download size={13} aria-hidden="true" />
-                            {/if}
-                            {short}
+                            <Icon
+                                size={13}
+                                aria-hidden="true"
+                                class={newer.stage === "installing"
+                                    ? "animate-spin motion-reduce:animate-none"
+                                    : undefined}
+                            />
+                            {shown.label}
                         </span>
                     </DropdownMenu.Item>
                 {/if}

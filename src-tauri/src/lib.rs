@@ -17,7 +17,7 @@ use tauri::{
 use library::{Library, read_folder};
 use phone::{copy_all, walk, watch};
 use state::{
-    End, Flow, Folder, FolderFacts, Import, Newer, Next, Range, Reading, Report, Roll, State, Takes,
+    End, Flow, Folder, FolderFacts, Import, Next, Range, Reading, Report, Roll, State, Takes,
 };
 
 trait Context<T> {
@@ -49,10 +49,6 @@ struct Remembered {
 impl Remembered {
     fn file(app: &AppHandle) -> Option<PathBuf> {
         Some(app.path().app_config_dir().ok()?.join("settings.json"))
-    }
-
-    fn load(app: &AppHandle) -> Remembered {
-        Remembered::read(app).unwrap_or_default()
     }
 
     /// Nothing remembered when there is no file yet; an error when there is
@@ -149,25 +145,26 @@ fn said(panic: Box<dyn std::any::Any + Send>) -> String {
 /// Open a folder the person chose: say so at once, remember it, and read it
 /// without the lock.
 fn choose_folder(app: &AppHandle, path: PathBuf) {
-    let (next, folders) = with(app, |state| {
-        let opening = state.choose_destination(path);
-        ((state.reading_needed(), opening), state.folders.clone())
-    });
-
-    // The phone's folder changes even when it is the one already open.
-    Remembered::change(app, |remembered| {
-        if let Some(path) = &next.1 {
-            remembered.destination = Some(path.clone());
-        }
-        remembered.folders = folders;
-    });
-
+    let next = with(app, |state| state.choose_destination(path));
+    remember(app);
     follow(app, next)
+}
+
+/// Remember the folder in use and the folder of each phone, as the state has
+/// them now. Taken inside the change, so two saves land in the order made.
+fn remember(app: &AppHandle) {
+    Remembered::change(app, |remembered| {
+        let state = lock(app);
+        if let Some(path) = state.folder.path() {
+            remembered.destination = Some(path.to_path_buf());
+        }
+        remembered.folders = state.folders.clone();
+    });
 }
 
 /// Start what a change asks for: the camera roll to read, and the folder of a
 /// phone just taken.
-fn follow(app: &AppHandle, (reading, folder): Next) {
+fn follow(app: &AppHandle, Next { reading, folder }: Next) {
     if let Some(path) = folder {
         spawn(read(app.clone(), path));
     }
@@ -178,7 +175,7 @@ fn follow(app: &AppHandle, (reading, folder): Next) {
 /// Read a folder, and land what it says if we are still on it.
 async fn read(app: AppHandle, path: PathBuf) {
     let read = facts(&app, &path).await;
-    with(&app, |state| state.opened(&path, read))
+    with(&app, |state| state.folder_read(&path, read))
 }
 
 /// What a folder holds, read without the lock. A panic is a broken folder,
@@ -257,8 +254,7 @@ async fn start_import(app: AppHandle) {
     };
 
     // The phone imports into this folder from now on.
-    let folders = lock(&app).folders.clone();
-    Remembered::change(&app, |remembered| remembered.folders = folders);
+    remember(&app);
 
     note(
         &app,
@@ -424,7 +420,7 @@ fn serve_thumbnail(
     };
     let udid = phone_of(app, udid, &path);
 
-    tauri::async_runtime::spawn(async move {
+    spawn(async move {
         let jpeg = match udid {
             Some(udid) => phone::thumbnail(&udid, &path).await.ok(),
             None => None,
@@ -458,15 +454,10 @@ fn dropped(app: &AppHandle, event: &tauri::WindowEvent) {
     }
 }
 
-/// The close button, ⌘W and Alt+F4 during an import ask first.
+/// The close button, ⌘W and Alt+F4 quit as Quit does: during an import they
+/// ask first.
 fn closing(window: &tauri::Window, event: &tauri::WindowEvent) {
     if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-        // Copied out first: the guard would otherwise live through quit(),
-        // which locks again.
-        let copying = lock(window.app_handle()).copying();
-        if !copying {
-            return;
-        }
         api.prevent_close();
         quit(window.app_handle().clone())
     }
@@ -483,7 +474,7 @@ fn quit(app: AppHandle) {
         return app.exit(0);
     }
 
-    tauri::async_runtime::spawn(async move {
+    spawn(async move {
         let mut question = rfd::AsyncMessageDialog::new()
             .set_level(rfd::MessageLevel::Warning)
             .set_title("Quit Rollport?")
@@ -606,11 +597,10 @@ async fn write_settings(app: &AppHandle, path: Option<PathBuf>) {
                 _ => return Ok(()),
             };
 
-            if !Library::claimed(&path)? {
-                return Ok(());
+            match Library::open(&path)? {
+                Some(library) => library.write_settings(&settings),
+                None => Ok(()),
             }
-
-            Library::open(&path)?.write_settings(&settings)
         }
     }))
     .await;
@@ -627,13 +617,7 @@ async fn write_settings(app: &AppHandle, path: Option<PathBuf>) {
 /// taken since.
 #[tauri::command]
 async fn rescan(app: AppHandle) {
-    let (reading, folder) = with(&app, |state| state.rescan());
-    read_roll(&app, reading);
-
-    if let Some(path) = folder {
-        let read = facts(&app, &path).await;
-        with(&app, |state| state.reread(&path, read))
-    }
+    follow(&app, with(&app, |state| state.rescan()))
 }
 
 /// The sizes ⌘+ and ⌘− step through. The layout is drawn for 1; smaller has
@@ -786,6 +770,10 @@ fn menu(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+/// The newer Rollport found, which downloads and installs itself. The state
+/// holds only what the window is shown of it.
+struct Found(Mutex<Option<tauri_plugin_updater::Update>>);
+
 /// Ask whether a newer Rollport is out, once, as the app opens. Offline, or
 /// with no release for this system, nothing changes: the app works the same
 /// without it. A dev build is not a release, so it never asks.
@@ -796,22 +784,15 @@ async fn check_update(app: AppHandle) {
         return;
     }
 
-    let checked = async { app.updater()?.check().await }.await;
-
-    match checked {
-        Ok(Some(update)) => with(&app, |state| {
-            // An offer already there, or one that failed, stays as it is.
-            if state.update.is_none() {
-                state.update = Some(if updates_itself() {
-                    Newer::Offered(Box::new(update))
-                } else {
-                    Newer::Download {
-                        version: update.version,
-                        reason: None,
-                    }
-                });
-            }
-        }),
+    match async { app.updater()?.check().await }.await {
+        Ok(Some(update)) => {
+            let version = update.version.clone();
+            *app.state::<Found>()
+                .0
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner) = Some(update);
+            with(&app, |state| state.found(version, updates_itself()))
+        }
         Ok(None) => {}
         Err(e) => note(&app, &format!("no update: {e}")),
     }
@@ -841,7 +822,8 @@ fn updates_itself() -> bool {
 /// Download the offered Rollport, showing how far it is, then install it and
 /// start it. On Windows `install` ends the app itself. A download that fails
 /// or stalls can be tried again; an install that fails would fail again, so
-/// the download page is offered.
+/// the download page is offered. Cancel, or an import, ends the download
+/// through its ticket.
 #[tauri::command]
 async fn install_update(app: AppHandle) {
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -852,10 +834,18 @@ async fn install_update(app: AppHandle) {
     /// stall ends it, so a slow line still gets there.
     const STALL: Duration = Duration::from_secs(60);
 
-    let Some((update, cancelled)) = with(&app, |state| state.take_update()) else {
+    let Some(update) = app
+        .state::<Found>()
+        .0
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
+    else {
         return;
     };
-    let version = update.version.clone();
+    let Some(ticket) = with(&app, |state| state.start_download()) else {
+        return;
+    };
 
     // Milliseconds since `start` when the last bytes came.
     let start = Instant::now();
@@ -871,64 +861,72 @@ async fn install_update(app: AppHandle) {
             let step = total.map_or(got >> 20, |total| got * 100 / total.max(1));
             if shown != Some(step) {
                 shown = Some(step);
-                with(&app, |state| state.downloading(got, total));
+                with(&app, |state| state.downloading(ticket, got, total));
             }
         },
         || {},
     );
-    let stalled = async {
+
+    // Ends the download when nobody waits for it, or nothing has come for
+    // too long: true for a stall.
+    let watched = async {
         loop {
-            tokio::time::sleep(Duration::from_secs(5)).await;
+            tokio::time::sleep(Duration::from_millis(250)).await;
+            if !lock(&app).fetching(ticket) {
+                return false;
+            }
             let quiet = start
                 .elapsed()
                 .saturating_sub(Duration::from_millis(last.load(Ordering::Relaxed)));
             if quiet > STALL {
-                return;
+                return true;
             }
         }
     };
 
-    let bytes = tokio::select! {
+    let failed = tokio::select! {
         done = download => match done {
-            Ok(bytes) => bytes,
+            Ok(bytes) => Ok(bytes),
             Err(e) => {
                 note(&app, &format!("cannot download the update: {e}"));
-                let reason = match e {
+                Err(match e {
                     Error::Reqwest(_) => "No connection",
                     // The server answered, but not with the file.
                     Error::Network(_) => "Download not available",
                     Error::Minisign(_) | Error::SignatureUtf8(_) => "The download did not check out",
                     _ => "Could not download",
-                };
-                with(&app, |state| state.download_failed(reason));
-                return;
+                })
             }
         },
-        () = stalled => {
+        stalled = watched => {
+            if !stalled {
+                return;
+            }
             note(&app, "the update download stalled");
-            with(&app, |state| state.download_failed("Connection lost"));
-            return;
+            Err("Connection lost")
         }
-        // Cancelled: the state has already offered it again.
-        _ = cancelled => return,
     };
 
-    if !with(&app, |state| state.downloaded()) {
+    let bytes = match failed {
+        Ok(bytes) => bytes,
+        Err(reason) => return with(&app, |state| state.download_failed(ticket, reason)),
+    };
+
+    if !with(&app, |state| state.downloaded(ticket)) {
         return;
     }
 
-    let failed = match tauri::async_runtime::spawn_blocking(move || update.install(&bytes)).await {
-        Ok(Ok(())) => app.restart(),
-        Ok(Err(e)) => e.to_string(),
-        Err(e) => e.to_string(),
-    };
-    note(&app, &format!("cannot install the update: {failed}"));
-    with(&app, |state| {
-        state.update = Some(Newer::Download {
-            version,
-            reason: Some("Could not install".into()),
-        })
-    });
+    let installed = guarded(spawn_blocking(move || {
+        update.install(&bytes).map_err(|e| e.to_string())
+    }))
+    .await;
+    match installed {
+        Ok(()) => app.restart(),
+        Err(reason) => {
+            note(&app, &format!("cannot install the update: {reason}"));
+            with(&app, |state| state.install_failed())
+        }
+    }
 }
 
 /// Stop the update's download; it is offered again.
@@ -942,12 +940,8 @@ fn cancel_update(app: AppHandle) {
 #[tauri::command]
 fn set_update_check(app: AppHandle, check: bool) {
     Remembered::change(&app, |remembered| remembered.no_update_check = !check);
-    let unknown = with(&app, |state| {
-        state.check_updates = check;
-        state.update.is_none()
-    });
-    if check && unknown {
-        tauri::async_runtime::spawn(check_update(app));
+    if with(&app, |state| state.set_update_check(check)) {
+        spawn(check_update(app));
     }
 }
 
@@ -975,9 +969,10 @@ pub fn run() {
 
     tauri::Builder::default()
         .append_invoke_initialization_script(format!(
-            "window.__ROLLPORT_NO_TRANSITIONS__ = {no_transitions};"
+            "window.__ROLLPORT_NO_TRANSITIONS__ = {no_transitions}; window.__ROLLPORT_VERSION__ = {:?};",
+            env!("CARGO_PKG_VERSION")
         ))
-        .manage(Current(Mutex::new(State::new())))
+        .manage(Found(Mutex::new(None)))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .register_asynchronous_uri_scheme_protocol("thumb", |context, request, responder| {
             serve_thumbnail(context.app_handle(), request, responder)
@@ -999,10 +994,27 @@ pub fn run() {
                 }
             }));
 
+            // A file that does not parse is left for a person to put right,
+            // and the app starts as if it had none.
+            let remembered = Remembered::read(&handle).unwrap_or_else(|reason| {
+                note(&handle, &reason);
+                Remembered::default()
+            });
+            let check_updates = !remembered.no_update_check;
+
+            // First, before anything can ask for it.
+            handle.manage(Current(Mutex::new(State::new(
+                handle
+                    .path()
+                    .picture_dir()
+                    .ok()
+                    .map(|pictures| pictures.join("iPhone")),
+                remembered.folders,
+                check_updates,
+            ))));
+
             #[cfg(target_os = "macos")]
             menu(&handle)?;
-
-            let remembered = Remembered::load(&handle);
 
             // Hidden until it has its size, so it does not open small and then
             // jump.
@@ -1011,18 +1023,6 @@ pub fn run() {
                 window.show()?;
             }
 
-            // Pictures is asked of the app, which the state is made before.
-            with(&handle, |state| {
-                state.folder = Folder::Unset {
-                    suggested: handle
-                        .path()
-                        .picture_dir()
-                        .ok()
-                        .map(|pictures| pictures.join("iPhone")),
-                };
-                state.folders = remembered.folders;
-            });
-
             // Opening where you left off is the same answer as choosing it.
             // The one write back it costs is the path we just read, put back
             // exactly as it was.
@@ -1030,11 +1030,8 @@ pub fn run() {
                 choose_folder(&handle, folder)
             }
 
-            with(&handle, |state| {
-                state.check_updates = !remembered.no_update_check
-            });
-            if !remembered.no_update_check {
-                tauri::async_runtime::spawn(check_update(handle.clone()));
+            if check_updates {
+                spawn(check_update(handle.clone()));
             }
 
             // The listen stream borrows its connection and is not Send, so it

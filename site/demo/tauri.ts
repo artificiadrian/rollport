@@ -541,6 +541,7 @@ function demo() {
     Object.assign(window, {
         __TAURI_INTERNALS__: internals,
         __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} },
+        __ROLLPORT_VERSION__: "0.3.0",
     })
 
     idle()

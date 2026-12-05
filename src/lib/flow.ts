@@ -175,20 +175,69 @@ export type Flow = {
 }
 
 /// Whether the app looks for a newer Rollport as it opens, and the one it
-/// found: offered for a click, downloading (bytes so far, of how many),
-/// being installed, to try again after a download that failed, or to
-/// download by hand, for a copy that does not update itself or could not
-/// install it.
-export type Updates = {
-    check: boolean
-    newer:
-        | ({ version: string } & (
-              | { stage: "offered" | "installing" }
-              | { stage: "downloading"; got: number; total: number | null }
-              | { stage: "retry"; reason: string }
-              | { stage: "download"; reason: string | null }
-          ))
-        | null
+/// found. Null during a copy, which an install would end.
+export type Updates = { check: boolean; newer: Newer | null }
+
+/// A newer Rollport: offered for a click, downloading (bytes so far, of how
+/// many), being installed, to try again after a download that failed, or to
+/// fetch by hand, for a copy that does not update itself or could not install
+/// it.
+export type Newer = { version: string } & (
+    | { stage: "offered" | "installing" }
+    | { stage: "downloading"; got: number; total: number | null }
+    | { stage: "retry"; reason: string }
+    | { stage: "manual"; reason: string | null }
+)
+
+/// The newer Rollport in the settings menu: its button, the line under its
+/// version, whether that line is a failure, and what a click does.
+export type Offer = {
+    label: string
+    sub: string
+    failed: boolean
+    act: "install" | "cancel" | "website" | null
+}
+
+export function offer(newer: Newer): Offer {
+    switch (newer.stage) {
+        case "offered":
+            return {
+                label: "Update",
+                sub: "Restarts to update",
+                failed: false,
+                act: "install",
+            }
+        case "downloading":
+            return {
+                label: "Cancel",
+                sub: newer.total
+                    ? `${size(newer.got)} of ${size(newer.total)}`
+                    : `${size(newer.got)} so far`,
+                failed: false,
+                act: "cancel",
+            }
+        case "installing":
+            return {
+                label: "Updating",
+                sub: "Installing, then restarting",
+                failed: false,
+                act: null,
+            }
+        case "retry":
+            return {
+                label: "Try again",
+                sub: newer.reason,
+                failed: true,
+                act: "install",
+            }
+        case "manual":
+            return {
+                label: "Download",
+                sub: newer.reason ?? "On the website",
+                failed: newer.reason !== null,
+                act: "website",
+            }
+    }
 }
 
 /// Nothing plugged in and nothing chosen: what the window shows before Rust

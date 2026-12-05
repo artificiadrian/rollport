@@ -51,7 +51,7 @@ pub fn read_folder(path: &Path) -> Result<FolderFacts, String> {
     // Not a library. Its answers are ours to change until the first import,
     // and nothing has been written into it. A folder the CLI imported into
     // starts with the CLI's names, so the files it holds are found.
-    if !Library::claimed(path)? {
+    let Some(library) = Library::open(path)? else {
         return Ok(FolderFacts {
             settings: Settings {
                 layout: cli_layout(path).map_or_else(default_layout, |layout| shown(&layout)),
@@ -59,9 +59,8 @@ pub fn read_folder(path: &Path) -> Result<FolderFacts, String> {
             },
             ..plain
         });
-    }
+    };
 
-    let library = Library::open(path)?;
     let (keys, last) = keys(&library)?;
 
     Ok(FolderFacts {
@@ -204,21 +203,21 @@ fn on_network(_: &Path) -> bool {
 pub struct Library(rusqlite::Connection);
 
 impl Library {
-    /// The folder is a library once rollport-library.db is in it, and not before. A
+    /// Open the folder's library, or None when it is not one: the folder is a
+    /// library once rollport-library.db is in it, and not before. This will
+    /// not bring one into being: choosing a folder in a dialog makes no file
+    /// in it. One that is there is brought up to this schema and version. A
     /// folder that will not say is not called new: that would unfreeze its
     /// naming and write our settings over its own.
-    pub fn claimed(folder: &Path) -> Result<bool, String> {
-        folder
+    pub fn open(folder: &Path) -> Result<Option<Self>, String> {
+        let claimed = folder
             .join("rollport-library.db")
             .try_exists()
-            .doing("cannot read the folder")
-    }
-
-    /// Open an existing library. This will not bring one into being: choosing
-    /// a folder in a dialog makes no file in it. One that is there is brought
-    /// up to this schema and version.
-    pub fn open(folder: &Path) -> Result<Self, String> {
-        Self::connect(folder, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)
+            .doing("cannot read the folder")?;
+        if !claimed {
+            return Ok(None);
+        }
+        Self::connect(folder, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE).map(Some)
     }
 
     /// Open this folder's library, and make it if it is not there yet. Called
@@ -412,7 +411,7 @@ mod tests {
             )
             .unwrap();
 
-        let (keys, _) = keys(&Library::open(&dir).unwrap()).unwrap();
+        let (keys, _) = keys(&Library::open(&dir).unwrap().unwrap()).unwrap();
         assert!(keys.contains(&key(&file)));
 
         let _ = std::fs::remove_dir_all(&dir);
@@ -450,7 +449,7 @@ mod tests {
             .record(&file("/DCIM/100APPLE/IMG_0001.HEIC"))
             .unwrap();
 
-        let (_, last) = keys(&Library::open(&dir).unwrap()).unwrap();
+        let (_, last) = keys(&Library::open(&dir).unwrap().unwrap()).unwrap();
         let now = chrono::Utc::now().timestamp();
         assert!(last.is_some_and(|last| (now - last).abs() < 60));
 
@@ -476,7 +475,7 @@ mod tests {
             .unwrap();
             drop(db);
 
-            let library = Library::open(&dir).unwrap();
+            let library = Library::open(&dir).unwrap().unwrap();
             let stamped: i64 = library
                 .0
                 .pragma_query_value(None, "user_version", |row| row.get(0))
@@ -497,7 +496,7 @@ mod tests {
             .pragma_update(None, "user_version", 4)
             .unwrap();
 
-        let library = Library::open(&dir).unwrap();
+        let library = Library::open(&dir).unwrap().unwrap();
         let stamped: i64 = library
             .0
             .pragma_query_value(None, "user_version", |row| row.get(0))

@@ -350,7 +350,11 @@ pub struct Import {
 pub type Reading = (String, u64);
 
 /// What to start after a change: the camera roll to read, and the folder to read.
-pub type Next = (Option<Reading>, Option<PathBuf>);
+#[derive(Default, PartialEq, Debug)]
+pub struct Next {
+    pub reading: Option<Reading>,
+    pub folder: Option<PathBuf>,
+}
 
 /// A phone as the app remembers it: a hash of its udid, so the file the app
 /// keeps names no phone.
@@ -361,9 +365,6 @@ pub fn phone_key(udid: &str) -> String {
         .map(|byte| format!("{byte:02x}"))
         .collect()
 }
-
-/// One counter for the whole process, so a ticket is never handed out twice.
-static TICKETS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// What a folder names files with until someone says otherwise.
 pub fn default_layout() -> String {
@@ -1120,61 +1121,43 @@ pub struct Flow {
 #[derive(Serialize, Clone)]
 pub struct Updates {
     pub check: bool,
-    pub newer: Option<NewerView>,
+    pub newer: Option<Newer>,
 }
 
-#[derive(Serialize, Clone)]
-pub struct NewerView {
+/// A newer Rollport than this one, and how far it is. The update itself, which
+/// downloads and installs, is kept beside the state: these are only facts.
+#[derive(Serialize, Clone, PartialEq, Debug)]
+pub struct Newer {
     pub version: String,
     #[serde(flatten)]
     pub stage: Stage,
 }
 
-#[derive(Serialize, Clone)]
-#[serde(tag = "stage", rename_all = "camelCase")]
+#[derive(Serialize, Clone, PartialEq, Debug)]
+#[serde(
+    tag = "stage",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum Stage {
-    Offered,
-    /// Bytes so far, and of how many when the server says.
-    Downloading {
-        got: u64,
-        total: Option<u64>,
-    },
-    Installing,
-    Retry {
-        reason: String,
-    },
-    Download {
-        reason: Option<String>,
-    },
-}
-
-/// A newer Rollport than this one.
-pub enum Newer {
     /// Waits for a click, which downloads and installs it.
-    Offered(Box<tauri_plugin_updater::Update>),
-    /// Being downloaded: the update, how far, and the handle that stops
-    /// the download.
+    Offered,
+    /// Bytes so far, and of how many when the server says. Its answers carry
+    /// the ticket, so those of a download that was cancelled are dropped.
     Downloading {
-        update: Box<tauri_plugin_updater::Update>,
         got: u64,
         total: Option<u64>,
-        cancel: tokio::sync::oneshot::Sender<()>,
+        #[serde(skip)]
+        ticket: u64,
     },
-    /// Being installed: the version. The app restarts after it.
-    Installing(String),
-    /// The download failed, say for want of a connection: why, and the update
-    /// to try again.
-    Retry {
-        update: Box<tauri_plugin_updater::Update>,
-        reason: String,
-    },
+    /// The app restarts after it.
+    Installing,
+    /// The download failed, say for want of a connection: why.
+    Retry { reason: String },
     /// To fetch by hand from the download page: a copy that was not
     /// installed, such as the portable .exe, or one that could not install
     /// the update, and why. Trying again would fail the same way.
-    Download {
-        version: String,
-        reason: Option<String>,
-    },
+    Manual { reason: Option<String> },
 }
 
 pub struct State {
@@ -1191,101 +1174,144 @@ pub struct State {
     pub update: Option<Newer>,
     /// Whether the app looks for a newer Rollport as it opens.
     pub check_updates: bool,
+    /// The last ticket handed out. Only changed under the lock, like the rest.
+    tickets: u64,
 }
 
 impl State {
-    /// Nothing plugged in, nothing chosen, nothing counted.
-    pub fn new() -> State {
+    /// Nothing plugged in, nothing chosen, nothing counted: the folder to
+    /// suggest, the folder each phone imports into, and whether to look for
+    /// updates, as the app remembers them.
+    pub fn new(
+        suggested: Option<PathBuf>,
+        folders: HashMap<String, PathBuf>,
+        check_updates: bool,
+    ) -> State {
         State {
             devices: Devices::Listed(Vec::new()),
             phone: None,
             run: None,
-            folder: Folder::Unset { suggested: None },
+            folder: Folder::Unset { suggested },
             range: Range::Everything,
-            folders: HashMap::new(),
+            folders,
             update: None,
-            check_updates: true,
+            check_updates,
+            tickets: 0,
         }
     }
 
-    /// The offered update, or the one to try again, to download now, with
-    /// the signal that fires when the download is cancelled. A copy may run
-    /// meanwhile; only the install has to wait for it.
-    pub fn take_update(
-        &mut self,
-    ) -> Option<(
-        tauri_plugin_updater::Update,
-        tokio::sync::oneshot::Receiver<()>,
-    )> {
-        match self.update.take() {
-            Some(Newer::Offered(update) | Newer::Retry { update, .. }) => {
-                let (cancel, cancelled) = tokio::sync::oneshot::channel();
-                let taken = (*update).clone();
-                self.update = Some(Newer::Downloading {
-                    update,
-                    got: 0,
-                    total: None,
-                    cancel,
-                });
-                Some((taken, cancelled))
-            }
-            other => {
-                self.update = other;
-                None
-            }
+    /// A newer Rollport was found. One this copy cannot install is fetched by
+    /// hand. An offer already there, or one that failed, stays as it is.
+    pub fn found(&mut self, version: String, installs_itself: bool) {
+        if self.update.is_none() {
+            self.update = Some(Newer {
+                version,
+                stage: if installs_itself {
+                    Stage::Offered
+                } else {
+                    Stage::Manual { reason: None }
+                },
+            });
         }
+    }
+
+    /// Download the offered update, or the one to try again. Answers the
+    /// ticket its answers carry. Never during a copy: the install would end it.
+    pub fn start_download(&mut self) -> Option<u64> {
+        if self.copying() {
+            return None;
+        }
+        let ticket = self.ticket();
+        let newer = self.update.as_mut()?;
+        if !matches!(newer.stage, Stage::Offered | Stage::Retry { .. }) {
+            return None;
+        }
+        newer.stage = Stage::Downloading {
+            got: 0,
+            total: None,
+            ticket,
+        };
+        Some(ticket)
+    }
+
+    /// The download with this ticket is still wanted.
+    pub fn fetching(&self, ticket: u64) -> bool {
+        matches!(
+            self.update,
+            Some(Newer { stage: Stage::Downloading { ticket: t, .. }, .. }) if t == ticket
+        )
     }
 
     /// How far the download is.
-    pub fn downloading(&mut self, bytes: u64, of: Option<u64>) {
-        if let Some(Newer::Downloading { got, total, .. }) = &mut self.update {
+    pub fn downloading(&mut self, ticket: u64, bytes: u64, of: Option<u64>) {
+        if let Some(Newer {
+            stage:
+                Stage::Downloading {
+                    got,
+                    total,
+                    ticket: t,
+                },
+            ..
+        }) = &mut self.update
+            && *t == ticket
+        {
             *got = bytes;
             *total = of;
         }
     }
 
-    /// Stop the download: the update is offered again.
+    /// Stop the download: the update is offered again, and the download sees
+    /// that nobody waits for its ticket.
     pub fn cancel_update(&mut self) {
-        match self.update.take() {
-            Some(Newer::Downloading { update, cancel, .. }) => {
-                let _ = cancel.send(());
-                self.update = Some(Newer::Offered(update));
-            }
-            other => self.update = other,
+        if let Some(newer) = &mut self.update
+            && matches!(newer.stage, Stage::Downloading { .. })
+        {
+            newer.stage = Stage::Offered
         }
     }
 
-    /// The download failed: why, and the update to try again.
-    pub fn download_failed(&mut self, reason: &str) {
-        match self.update.take() {
-            Some(Newer::Downloading { update, .. }) => {
-                self.update = Some(Newer::Retry {
-                    update,
-                    reason: reason.into(),
-                })
+    /// The download failed: why, to try again.
+    pub fn download_failed(&mut self, ticket: u64, reason: &str) {
+        if self.fetching(ticket)
+            && let Some(newer) = &mut self.update
+        {
+            newer.stage = Stage::Retry {
+                reason: reason.into(),
             }
-            other => self.update = other,
         }
     }
 
-    /// The download is done: true to install now, which restarts the app. A
-    /// copy started meanwhile gets the update back to offered instead, and a
-    /// cancelled download is not installed.
-    pub fn downloaded(&mut self) -> bool {
-        match self.update.take() {
-            Some(Newer::Downloading { update, .. }) if self.copying() => {
-                self.update = Some(Newer::Offered(update));
-                false
-            }
-            Some(Newer::Downloading { update, .. }) => {
-                self.update = Some(Newer::Installing(update.version.clone()));
-                true
-            }
-            other => {
-                self.update = other;
-                false
+    /// The download is done: true to install now, which restarts the app.
+    pub fn downloaded(&mut self, ticket: u64) -> bool {
+        if !self.fetching(ticket) {
+            return false;
+        }
+        if let Some(newer) = &mut self.update {
+            newer.stage = Stage::Installing;
+        }
+        true
+    }
+
+    /// The install failed. It would fail again, so the download page is offered.
+    pub fn install_failed(&mut self) {
+        if let Some(newer) = &mut self.update {
+            newer.stage = Stage::Manual {
+                reason: Some("Could not install".into()),
             }
         }
+    }
+
+    /// Look for a newer Rollport as the app opens, or not. Answers whether to
+    /// look now: turned on, with none known yet.
+    pub fn set_update_check(&mut self, check: bool) -> bool {
+        self.check_updates = check;
+        check && self.update.is_none()
+    }
+
+    /// A number no answer has carried before.
+    fn ticket(&mut self) -> u64 {
+        self.tickets += 1;
+        self.tickets
     }
 
     /// Offer a picked or dropped folder, not yet taken: Use this folder takes
@@ -1305,11 +1331,15 @@ impl State {
     /// With a phone in use, the folder becomes that phone's. With none — a
     /// report that waited for its phone, put away by this choice — a ready
     /// phone is taken, and the folder is its.
-    pub fn choose_destination(&mut self, path: PathBuf) -> Option<PathBuf> {
+    pub fn choose_destination(&mut self, path: PathBuf) -> Next {
         if !self.act() {
-            return None;
+            return Next::default();
         }
+        let folder = self.choose(path);
+        self.then(folder)
+    }
 
+    fn choose(&mut self, path: PathBuf) -> Option<PathBuf> {
         // Its own folder is set aside: this one was chosen.
         self.take_ready();
 
@@ -1323,23 +1353,6 @@ impl State {
 
         self.folder = Folder::Opening(path.clone());
         Some(path)
-    }
-
-    /// A read of the folder ended. An answer about a folder we have left says
-    /// nothing about the one we are on.
-    pub fn opened(&mut self, path: &Path, read: Result<FolderFacts, String>) {
-        // Only on the folder being opened: a second read of the same folder,
-        // landing late, would put back the settings changed since.
-        if !matches!(&self.folder, Folder::Opening(on) if on == path) {
-            return;
-        }
-
-        let path = path.to_path_buf();
-
-        self.folder = match read {
-            Ok(facts) => Folder::Known { path, facts },
-            Err(reason) => Folder::Broken { path, reason },
-        }
     }
 
     /// How far back to reach, for this run only.
@@ -1394,7 +1407,7 @@ impl State {
     /// What usbmuxd said. A phone that has left takes its camera roll with it,
     /// so plugging it back in reads it again instead of showing the old
     /// answer, or the old failure, for ever.
-    pub fn devices(&mut self, devices: Devices) -> Next {
+    pub fn heard(&mut self, devices: Devices) -> Next {
         self.devices = devices;
 
         if self
@@ -1410,19 +1423,28 @@ impl State {
             self.phone = None;
         }
 
-        let folder = self.take_ready();
-        (self.reading_needed(), folder)
+        self.then(None)
     }
 
     /// Commit the pick. A phone that is not listed, or is already the one we
     /// are on, changes nothing.
     pub fn choose_device(&mut self, udid: String) -> Next {
         if !self.act() || self.listed(&udid).is_none() || self.on(&udid) {
-            return (None, None);
+            return Next::default();
         }
 
         let folder = self.take(udid);
-        (self.reading_needed(), folder)
+        self.then(folder)
+    }
+
+    /// What to start after a change: a ready phone taken when there is none,
+    /// with its folder, else `folder`; and the reading that is due.
+    fn then(&mut self, folder: Option<PathBuf>) -> Next {
+        let folder = self.take_ready().or(folder);
+        Next {
+            reading: self.start_reading(),
+            folder,
+        }
     }
 
     /// From now on we are on this phone, and on its folder. A phone never
@@ -1493,38 +1515,35 @@ impl State {
     /// reading to start and the folder to read.
     pub fn rescan(&mut self) -> Next {
         if !self.act() {
-            return (None, None);
+            return Next::default();
         }
 
         if let Some(phone) = &mut self.phone {
             phone.roll = None
         }
 
-        let folder = self.take_ready().or_else(|| match &self.folder {
+        let known = match &self.folder {
             Folder::Known { path, .. } => Some(path.clone()),
             _ => None,
-        });
-
-        (self.reading_needed(), folder)
+        };
+        self.then(known)
     }
 
     /// The reading to start, if one is due: the phone we are on is ready and
     /// its camera roll is not read or being read.
-    pub fn reading_needed(&mut self) -> Option<Reading> {
+    pub fn start_reading(&mut self) -> Option<Reading> {
         let udid = self.phone.as_ref()?.udid.clone();
 
         if !matches!(self.listed(&udid), Some(Device::Ready { .. })) {
             return None;
         }
 
-        let phone = self.phone.as_mut()?;
-
-        if phone.roll.is_some() {
+        if self.phone.as_ref()?.roll.is_some() {
             return None;
         }
 
-        let ticket = TICKETS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
-        phone.roll = Some(Roll::Reading {
+        let ticket = self.ticket();
+        self.phone.as_mut()?.roll = Some(Roll::Reading {
             ticket,
             seen: 0,
             announced: Vec::new(),
@@ -1646,7 +1665,7 @@ impl State {
     /// The device the window is about: our phone, or else the first listed.
     /// With no phone, a copy winding down and a report waiting for its phone
     /// are about that phone, and show no other.
-    fn shown(&self) -> Option<&Device> {
+    fn chosen(&self) -> Option<&Device> {
         if let Some(phone) = &self.phone {
             return self.listed(&phone.udid);
         }
@@ -1671,7 +1690,15 @@ impl State {
     /// put away: the question has changed.
     fn act(&mut self) -> bool {
         // An update that is installing restarts the app, which would end it.
-        if self.copying() || matches!(self.update, Some(Newer::Installing(_))) {
+        if self.copying()
+            || matches!(
+                &self.update,
+                Some(Newer {
+                    stage: Stage::Installing,
+                    ..
+                })
+            )
+        {
             return false;
         }
 
@@ -1728,6 +1755,9 @@ impl State {
         self.folders
             .insert(phone_key(&import.udid), import.path.clone());
 
+        // No update work while a copy runs: its install would end the copy.
+        self.cancel_update();
+
         self.run = Some(Run::Copying {
             progress: Progress {
                 done: 0,
@@ -1775,41 +1805,32 @@ impl State {
         };
 
         self.run = Some(Run::Finished(report));
-        self.reread(path, read);
-        let folder = self.take_ready();
-        (self.reading_needed(), folder)
+        self.folder_read(path, read);
+        self.then(None)
     }
 
-    /// The folder we are on, read again after a copy or Check again. It keeps
+    /// A read of a folder ended: the one being opened, or the one we are on,
+    /// read again after a copy or Check again. An answer about a folder we have
+    /// left says nothing about the one we are on. Read again, the folder keeps
     /// the settings in memory, which a folder not yet imported into does not
-    /// hold, and takes the rest.
-    pub fn reread(&mut self, path: &Path, read: Result<FolderFacts, String>) {
-        // Check again took a phone, and with it the folder it imports into.
-        if matches!(&self.folder, Folder::Opening(on) if on == path) {
-            return self.opened(path, read);
-        }
-
-        let Folder::Known { path: on, facts } = &mut self.folder else {
-            return;
+    /// hold, and a late read would otherwise put back the ones changed since.
+    pub fn folder_read(&mut self, path: &Path, read: Result<FolderFacts, String>) {
+        let settings = match &self.folder {
+            Folder::Opening(on) if on == path => None,
+            Folder::Known { path: on, facts } if on == path => Some(facts.settings.clone()),
+            _ => return,
         };
+        let path = path.to_path_buf();
 
-        if on != path {
-            return;
-        }
-
-        match read {
-            Ok(read) => {
-                *facts = FolderFacts {
-                    settings: facts.settings.clone(),
-                    ..read
-                }
-            }
-            Err(reason) => {
-                self.folder = Folder::Broken {
-                    path: path.to_path_buf(),
-                    reason,
-                }
-            }
+        self.folder = match read {
+            Ok(facts) => Folder::Known {
+                path,
+                facts: FolderFacts {
+                    settings: settings.unwrap_or(facts.settings.clone()),
+                    ..facts
+                },
+            },
+            Err(reason) => Folder::Broken { path, reason },
         }
     }
 
@@ -1839,7 +1860,7 @@ impl State {
             Devices::Listed(devices) if devices.is_empty() => Source::Missing,
             Devices::Listed(devices) => Source::Listed {
                 devices: devices.clone(),
-                chosen: self.shown().cloned(),
+                chosen: self.chosen().cloned(),
             },
         };
 
@@ -1930,44 +1951,15 @@ impl State {
             presets,
             updates: Updates {
                 check: self.check_updates,
-                // Turned off, an offer hides; an install under way stays.
+                // Hidden during a copy, which an install would end. Turned
+                // off, an offer hides; an install under way stays.
                 newer: self
                     .update
-                    .as_ref()
+                    .clone()
+                    .filter(|_| !self.copying())
                     .filter(|newer| {
                         self.check_updates
-                            || matches!(newer, Newer::Downloading { .. } | Newer::Installing(_))
-                    })
-                    .map(|newer| match newer {
-                        Newer::Offered(update) => NewerView {
-                            version: update.version.clone(),
-                            stage: Stage::Offered,
-                        },
-                        Newer::Downloading {
-                            update, got, total, ..
-                        } => NewerView {
-                            version: update.version.clone(),
-                            stage: Stage::Downloading {
-                                got: *got,
-                                total: *total,
-                            },
-                        },
-                        Newer::Installing(version) => NewerView {
-                            version: version.clone(),
-                            stage: Stage::Installing,
-                        },
-                        Newer::Retry { update, reason } => NewerView {
-                            version: update.version.clone(),
-                            stage: Stage::Retry {
-                                reason: reason.clone(),
-                            },
-                        },
-                        Newer::Download { version, reason } => NewerView {
-                            version: version.clone(),
-                            stage: Stage::Download {
-                                reason: reason.clone(),
-                            },
-                        },
+                            || matches!(newer.stage, Stage::Downloading { .. } | Stage::Installing)
                     }),
             },
         }
@@ -2363,7 +2355,7 @@ mod tests {
         state.set_takes(Takes::read_0_1_0("photos"));
 
         state.rescan();
-        state.reread(Path::new("/tmp/x"), Ok(folder(HashSet::new())));
+        state.folder_read(Path::new("/tmp/x"), Ok(folder(HashSet::new())));
         assert!(matches!(
             state.view().folder,
             FolderView::Known { takes, .. } if takes == Takes::read_0_1_0("photos")
@@ -2387,8 +2379,8 @@ mod tests {
 
     /// These devices listed, as the watcher lands them.
     fn state(devices: Vec<Device>) -> State {
-        let mut state = State::new();
-        state.devices(Devices::Listed(devices));
+        let mut state = State::new(None, HashMap::new(), true);
+        state.heard(Devices::Listed(devices));
         state
     }
 
@@ -2487,10 +2479,10 @@ mod tests {
     #[test]
     fn unplugging_the_chosen_phone_falls_back_to_what_is_left() {
         let mut state = state(vec![phone("a"), phone("b")]);
-        assert!(state.choose_device("b".into()).0.is_some());
+        assert!(state.choose_device("b".into()).reading.is_some());
         assert_eq!(on(&state), Some("b"));
 
-        assert!(state.devices(listed(vec![phone("a")])).0.is_some());
+        assert!(state.heard(listed(vec![phone("a")])).reading.is_some());
         assert_eq!(on(&state), Some("a"));
     }
 
@@ -2554,7 +2546,7 @@ mod tests {
         read(&mut state, Vec::new());
         state.run = Some(Run::Finished(finished()));
 
-        assert!(state.rescan().0.is_some());
+        assert!(state.rescan().reading.is_some());
         assert!(state.run.is_none());
     }
 
@@ -2564,9 +2556,9 @@ mod tests {
         start(&mut state);
 
         assert!(state.start_import().is_none());
-        assert_eq!(state.choose_device("b".into()).0, None);
-        assert_eq!(state.rescan(), (None, None));
-        assert_eq!(state.choose_destination("/tmp/y".into()), None);
+        assert_eq!(state.choose_device("b".into()).reading, None);
+        assert_eq!(state.rescan(), Next::default());
+        assert_eq!(state.choose_destination("/tmp/y".into()).folder, None);
         state.set_range(Range::Last { days: 7 });
         assert_eq!(state.set_takes(Takes::read_0_1_0("photos")), None);
         assert_eq!(state.set_layout("{name}".into()), Ok(None));
@@ -2595,9 +2587,9 @@ mod tests {
         assert!(state.roll_read(ticket, Err("device socket io failed".into())));
 
         // Replugging must look again rather than show the old failure for ever.
-        state.devices(listed(vec![]));
+        state.heard(listed(vec![]));
         assert!(state.phone.is_none());
-        assert!(state.devices(listed(vec![phone("a")])).0.is_some());
+        assert!(state.heard(listed(vec![phone("a")])).reading.is_some());
     }
 
     #[test]
@@ -2605,18 +2597,18 @@ mod tests {
         let mut state = state(vec![]);
         assert!(state.start_import().is_none());
 
-        state.devices(listed(vec![waiting("a", Need::Unlock)]));
+        state.heard(listed(vec![waiting("a", Need::Unlock)]));
         assert!(state.start_import().is_none());
 
         let file = media("/DCIM/100APPLE/IMG_0001.HEIC", 1);
-        state.devices(listed(vec![phone("a")]));
+        state.heard(listed(vec![phone("a")]));
         read(&mut state, vec![file.clone()]);
         assert!(state.start_import().is_none());
 
         open(&mut state, folder(HashSet::from([key(&file)])));
         assert!(state.start_import().is_none());
 
-        state.reread(Path::new("/tmp/x"), Ok(folder(HashSet::new())));
+        state.folder_read(Path::new("/tmp/x"), Ok(folder(HashSet::new())));
         let import = state.start_import().expect("the copy should start");
         assert_eq!((import.udid.as_str(), import.media.len()), ("a", 1));
         assert!(state.copying());
@@ -2635,7 +2627,7 @@ mod tests {
             let mut state = state(vec![phone("a"), phone("b")]);
             let cancel = start(&mut state);
 
-            state.devices(gone);
+            state.heard(gone);
             assert!(stopped(&cancel));
             assert!(state.phone.is_none());
         }
@@ -2647,7 +2639,7 @@ mod tests {
             let mut state = state(vec![phone("a")]);
             start(&mut state);
             if unplug {
-                state.devices(listed(vec![]));
+                state.heard(listed(vec![]));
             }
             state.copied(report, Path::new("/tmp/x"), Ok(folder(HashSet::new())));
             match &state.run {
@@ -2693,7 +2685,7 @@ mod tests {
     /// A copy of phone a whose cable came out, as it lands.
     fn pulled(state: &mut State, end: End) {
         start(state);
-        state.devices(listed(vec![]));
+        state.heard(listed(vec![]));
         state.copied(
             Report { end, ..finished() },
             Path::new("/tmp/x"),
@@ -2712,7 +2704,7 @@ mod tests {
         let mut state = state(vec![phone("a")]);
         pulled(&mut state, End::Stopped);
 
-        state.devices(listed(vec![phone("b")]));
+        state.heard(listed(vec![phone("b")]));
         assert_eq!(on(&state), None);
         assert!(reported(&state));
         assert!(matches!(
@@ -2731,7 +2723,7 @@ mod tests {
         let mut state = state(vec![phone("a")]);
         pulled(&mut state, End::Done);
 
-        state.devices(listed(vec![phone("b")]));
+        state.heard(listed(vec![phone("b")]));
         assert_eq!(on(&state), Some("b"));
         assert!(!reported(&state));
     }
@@ -2743,7 +2735,7 @@ mod tests {
         let mut state = state(vec![phone("a")]);
         pulled(&mut state, End::Stopped);
 
-        state.devices(listed(vec![phone("b"), waiting("a", Need::Unlock)]));
+        state.heard(listed(vec![phone("b"), waiting("a", Need::Unlock)]));
         assert_eq!(on(&state), None);
         assert!(matches!(
             state.view().source,
@@ -2756,7 +2748,7 @@ mod tests {
         let mut state = state(vec![phone("a")]);
         pulled(&mut state, End::Stopped);
 
-        state.devices(listed(vec![phone("b"), phone("a")]));
+        state.heard(listed(vec![phone("b"), phone("a")]));
         assert_eq!(on(&state), Some("a"));
         assert!(reported(&state));
     }
@@ -2767,9 +2759,9 @@ mod tests {
         let mut state = state(vec![phone("a")]);
         pulled(&mut state, End::Stopped);
 
-        state.devices(listed(vec![waiting("a", Need::Unlock)]));
+        state.heard(listed(vec![waiting("a", Need::Unlock)]));
         assert!(reported(&state));
-        state.devices(listed(vec![phone("a")]));
+        state.heard(listed(vec![phone("a")]));
         read(&mut state, vec![media("/DCIM/100APPLE/IMG_0001.HEIC", 1)]);
 
         assert!(matches!(
@@ -2787,7 +2779,7 @@ mod tests {
         let mut state = state(vec![phone("a")]);
         pulled(&mut state, End::Done);
 
-        state.devices(listed(vec![phone("a")]));
+        state.heard(listed(vec![phone("a")]));
         assert!(reported(&state));
         read(&mut state, vec![media("/DCIM/100APPLE/IMG_0001.HEIC", 1)]);
         assert!(!reported(&state));
@@ -2814,12 +2806,18 @@ mod tests {
         open(&mut state, folder(HashSet::new()));
         state.folders.insert(phone_key("b"), "/tmp/b".into());
 
-        assert_eq!(state.choose_device("b".into()).1, Some("/tmp/b".into()));
+        assert_eq!(
+            state.choose_device("b".into()).folder,
+            Some("/tmp/b".into())
+        );
         assert!(matches!(&state.folder, Folder::Opening(path) if path == Path::new("/tmp/b")));
 
         // Back to a: its folder again.
-        state.opened(Path::new("/tmp/b"), Ok(folder(HashSet::new())));
-        assert_eq!(state.choose_device("a".into()).1, Some("/tmp/x".into()));
+        state.folder_read(Path::new("/tmp/b"), Ok(folder(HashSet::new())));
+        assert_eq!(
+            state.choose_device("a".into()).folder,
+            Some("/tmp/x".into())
+        );
     }
 
     /// One click for a new iPhone that goes on with the same library; a
@@ -2829,7 +2827,7 @@ mod tests {
         let mut state = state(vec![phone("a"), phone("b")]);
         open(&mut state, folder(HashSet::new()));
 
-        assert_eq!(state.choose_device("b".into()).1, None);
+        assert_eq!(state.choose_device("b".into()).folder, None);
         assert!(matches!(
             &state.folder,
             Folder::Unset { suggested: Some(path) } if path == Path::new("/tmp/x")
@@ -2843,7 +2841,7 @@ mod tests {
         open(&mut state, folder(HashSet::new()));
         state.folders.clear();
 
-        assert_eq!(state.choose_device("b".into()).1, None);
+        assert_eq!(state.choose_device("b".into()).folder, None);
         assert!(matches!(state.folder, Folder::Known { .. }));
     }
 
@@ -2858,22 +2856,22 @@ mod tests {
 
         // b arrives, and is chosen: refused.
         assert_eq!(
-            state.devices(listed(vec![phone("a"), phone("b")])),
-            (None, None)
+            state.heard(listed(vec![phone("a"), phone("b")])),
+            Next::default()
         );
-        assert_eq!(state.choose_device("b".into()), (None, None));
+        assert_eq!(state.choose_device("b".into()), Next::default());
         assert_eq!(on(&state), Some("a"));
 
         // a's cable comes out, and goes back in, before the copy has wound down.
-        state.devices(listed(vec![phone("b")]));
+        state.heard(listed(vec![phone("b")]));
         assert_eq!(
-            state.devices(listed(vec![phone("b"), phone("a")])),
-            (None, None)
+            state.heard(listed(vec![phone("b"), phone("a")])),
+            Next::default()
         );
         assert_eq!(on(&state), None);
         assert!(matches!(state.folder, Folder::Known { .. }));
 
-        let (reading, folder) = state.copied(
+        let Next { reading, folder } = state.copied(
             Report {
                 end: End::Stopped,
                 ..finished()
@@ -2899,9 +2897,9 @@ mod tests {
         let mut state = state(vec![phone("a"), phone("b")]);
         state.folders.insert(phone_key("b"), "/tmp/b".into());
         start(&mut state);
-        state.devices(listed(vec![phone("b")]));
+        state.heard(listed(vec![phone("b")]));
 
-        let (reading, folder) = state.copied(
+        let next = state.copied(
             Report {
                 end: End::Stopped,
                 ..finished()
@@ -2909,10 +2907,10 @@ mod tests {
             Path::new("/tmp/x"),
             Ok(folder(HashSet::new())),
         );
-        assert_eq!((reading, folder), (None, None));
+        assert_eq!(next, Next::default());
         assert!(reported(&state));
 
-        let (reading, folder) = state.choose_device("b".into());
+        let Next { reading, folder } = state.choose_device("b".into());
         assert_eq!(reading.map(|(udid, _)| udid), Some("b".into()));
         assert_eq!(folder, Some("/tmp/b".into()));
         assert!(state.run.is_none());
@@ -2926,7 +2924,7 @@ mod tests {
         open(&mut state, folder(HashSet::new()));
         state.set_takes(Takes::read_0_1_0("photos"));
 
-        state.opened(Path::new("/tmp/x"), Ok(folder(HashSet::new())));
+        state.folder_read(Path::new("/tmp/x"), Ok(folder(HashSet::new())));
         assert_eq!(
             state.folder.facts().map(|facts| facts.settings.takes),
             Some(Takes::read_0_1_0("photos"))
@@ -2948,8 +2946,8 @@ mod tests {
         };
         state.copied(lost, Path::new("/tmp/x"), Ok(folder(HashSet::new())));
 
-        state.devices(listed(vec![]));
-        state.devices(listed(vec![phone("a")]));
+        state.heard(listed(vec![]));
+        state.heard(listed(vec![phone("a")]));
         read(&mut state, vec![media("/DCIM/100APPLE/IMG_0001.HEIC", 1)]);
 
         assert!(matches!(
@@ -2969,8 +2967,130 @@ mod tests {
         open(&mut state, folder(HashSet::new()));
         read(&mut state, vec![media("/DCIM/100APPLE/IMG_0001.HEIC", 1)]);
 
-        state.update = Some(Newer::Installing("0.3.1".into()));
+        state.found("0.3.1".into(), true);
+        let ticket = state.start_download().unwrap();
+        assert!(state.downloaded(ticket));
         assert!(state.start_import().is_none());
+    }
+
+    fn stage(state: &State) -> Option<Stage> {
+        state.view().updates.newer.map(|newer| newer.stage)
+    }
+
+    /// A cancelled download is offered again, and what it says afterwards,
+    /// even that it finished, is about a download nobody waits for.
+    #[test]
+    fn a_cancelled_download_cannot_land() {
+        let mut state = state(Vec::new());
+        state.found("0.3.1".into(), true);
+        let first = state.start_download().unwrap();
+        state.downloading(first, 10, Some(100));
+        assert_eq!(
+            stage(&state),
+            Some(Stage::Downloading {
+                got: 10,
+                total: Some(100),
+                ticket: first
+            })
+        );
+
+        state.cancel_update();
+        assert_eq!(stage(&state), Some(Stage::Offered));
+        assert!(!state.fetching(first));
+
+        let second = state.start_download().unwrap();
+        state.downloading(first, 99, Some(100));
+        state.download_failed(first, "No connection");
+        assert!(!state.downloaded(first));
+        assert_eq!(
+            stage(&state),
+            Some(Stage::Downloading {
+                got: 0,
+                total: None,
+                ticket: second
+            })
+        );
+        assert!(state.downloaded(second));
+        assert_eq!(stage(&state), Some(Stage::Installing));
+    }
+
+    /// A failed download can be tried again; a failed install is fetched by
+    /// hand, as is an update this copy cannot install at all.
+    #[test]
+    fn a_failed_download_is_tried_again_and_a_failed_install_is_fetched_by_hand() {
+        let mut state = state(Vec::new());
+        state.found("0.3.1".into(), true);
+        let ticket = state.start_download().unwrap();
+        state.download_failed(ticket, "No connection");
+        assert_eq!(
+            stage(&state),
+            Some(Stage::Retry {
+                reason: "No connection".into()
+            })
+        );
+
+        let ticket = state.start_download().unwrap();
+        assert!(state.downloaded(ticket));
+        state.install_failed();
+        assert_eq!(
+            stage(&state),
+            Some(Stage::Manual {
+                reason: Some("Could not install".into())
+            })
+        );
+        assert_eq!(state.start_download(), None);
+
+        let mut portable = super::State::new(None, HashMap::new(), true);
+        portable.found("0.3.1".into(), false);
+        assert_eq!(stage(&portable), Some(Stage::Manual { reason: None }));
+        assert_eq!(portable.start_download(), None);
+    }
+
+    /// A second check finds the same update: the one already there stays.
+    #[test]
+    fn an_update_found_again_keeps_its_stage() {
+        let mut state = state(Vec::new());
+        state.found("0.3.1".into(), true);
+        let ticket = state.start_download().unwrap();
+        state.found("0.3.1".into(), true);
+        assert!(state.fetching(ticket));
+    }
+
+    /// An import cancels a download and hides the offer while it runs: the
+    /// install would end the copy. The offer is back once it is done.
+    #[test]
+    fn no_update_work_runs_beside_a_copy() {
+        let mut state = state(vec![phone("a")]);
+        state.found("0.3.1".into(), true);
+        let ticket = state.start_download().unwrap();
+        start(&mut state);
+
+        assert!(!state.fetching(ticket));
+        assert_eq!(stage(&state), None);
+        assert_eq!(state.start_download(), None);
+
+        state.copied(finished(), Path::new("/tmp/x"), Ok(folder(HashSet::new())));
+        assert_eq!(stage(&state), Some(Stage::Offered));
+    }
+
+    /// Turned off, an offer hides; a download under way stays in sight.
+    #[test]
+    fn turning_the_check_off_hides_an_offer() {
+        let mut state = state(Vec::new());
+        assert!(!state.set_update_check(false));
+        state.found("0.3.1".into(), true);
+        assert_eq!(stage(&state), None);
+        assert!(!state.set_update_check(true));
+        let ticket = state.start_download().unwrap();
+        state.set_update_check(false);
+        assert_eq!(
+            stage(&state),
+            Some(Stage::Downloading {
+                got: 0,
+                total: None,
+                ticket
+            })
+        );
     }
 
     /// Read, then locked: the button would start a copy that cannot read.
@@ -2980,7 +3100,7 @@ mod tests {
         open(&mut state, folder(HashSet::new()));
         read(&mut state, vec![media("/DCIM/100APPLE/IMG_0001.HEIC", 1)]);
 
-        state.devices(listed(vec![waiting("a", Need::Unlock)]));
+        state.heard(listed(vec![waiting("a", Need::Unlock)]));
         assert!(state.start_import().is_none());
     }
 
@@ -2990,18 +3110,16 @@ mod tests {
     fn choosing_a_folder_while_a_report_waits_takes_the_phone_there() {
         let mut state = state(vec![phone("a")]);
         pulled(&mut state, End::Stopped);
-        state.devices(listed(vec![phone("b")]));
+        state.heard(listed(vec![phone("b")]));
         assert_eq!(on(&state), None);
 
-        assert_eq!(
-            state.choose_destination("/tmp/y".into()),
-            Some("/tmp/y".into())
-        );
+        let next = state.choose_destination("/tmp/y".into());
+        assert_eq!(next.folder, Some("/tmp/y".into()));
+        assert!(next.reading.is_some());
         assert_eq!(on(&state), Some("b"));
         assert!(!reported(&state));
         assert_eq!(folder_of(&state, "b"), Some("/tmp/y".into()));
         assert!(matches!(&state.folder, Folder::Opening(path) if path == Path::new("/tmp/y")));
-        assert!(state.reading_needed().is_some());
     }
 
     /// The drive went with the cable: no report to wait behind, so the phone
@@ -3010,7 +3128,7 @@ mod tests {
     fn a_report_beside_a_broken_folder_waits_for_nothing() {
         let mut state = state(vec![phone("a")]);
         start(&mut state);
-        state.devices(listed(vec![]));
+        state.heard(listed(vec![]));
         state.copied(
             Report {
                 end: End::Stopped,
@@ -3020,7 +3138,7 @@ mod tests {
             Err("cannot find the folder".into()),
         );
 
-        state.devices(listed(vec![phone("b")]));
+        state.heard(listed(vec![phone("b")]));
         assert_eq!(on(&state), Some("b"));
     }
 
@@ -3032,20 +3150,23 @@ mod tests {
         assert_eq!(on(&state), Some("b"));
         let cancel = start(&mut state);
 
-        assert_eq!(state.devices(listed(vec![phone("a"), phone("b")])).0, None);
+        assert_eq!(
+            state.heard(listed(vec![phone("a"), phone("b")])).reading,
+            None
+        );
         assert_eq!(on(&state), Some("b"));
 
-        state.devices(listed(vec![phone("a")]));
+        state.heard(listed(vec![phone("a")]));
         assert!(stopped(&cancel));
     }
 
     #[test]
     fn a_chosen_phone_is_read_once_it_is_trusted() {
         let mut state = state(vec![waiting("a", Need::Trust)]);
-        assert_eq!(state.choose_device("a".into()).0, None);
+        assert_eq!(state.choose_device("a".into()).reading, None);
         assert!(state.view().roll.is_none());
 
-        let reading = state.devices(listed(vec![phone("a")])).0;
+        let reading = state.heard(listed(vec![phone("a")])).reading;
         assert_eq!(reading, Some(("a".into(), ticket(&state))));
     }
 
@@ -3084,7 +3205,7 @@ mod tests {
         let mut state = state(vec![phone("a")]);
         start(&mut state);
         state.phone.as_mut().unwrap().roll = None;
-        state.reading_needed();
+        state.start_reading();
         read(&mut state, Vec::new());
         assert!(state.copying());
     }
@@ -3093,14 +3214,14 @@ mod tests {
     /// broke is read again: the person may have fixed it.
     #[test]
     fn the_same_folder_again_does_nothing_unless_it_is_broken() {
-        let mut state = State::new();
+        let mut state = State::new(None, HashMap::new(), true);
         open(&mut state, folder(HashSet::new()));
-        assert_eq!(state.choose_destination("/tmp/x".into()), None);
+        assert_eq!(state.choose_destination("/tmp/x".into()).folder, None);
         assert!(matches!(state.folder, Folder::Known { .. }));
 
-        state.reread(Path::new("/tmp/x"), Err("cannot read the folder".into()));
+        state.folder_read(Path::new("/tmp/x"), Err("cannot read the folder".into()));
         assert_eq!(
-            state.choose_destination("/tmp/x".into()),
+            state.choose_destination("/tmp/x".into()).folder,
             Some("/tmp/x".into())
         );
         assert!(matches!(state.folder, Folder::Opening(_)));
@@ -3108,11 +3229,11 @@ mod tests {
 
     #[test]
     fn an_open_that_lands_after_another_choice_is_dropped() {
-        let mut state = State::new();
+        let mut state = State::new(None, HashMap::new(), true);
         state.choose_destination("/tmp/x".into());
         state.choose_destination("/tmp/y".into());
 
-        state.opened(Path::new("/tmp/x"), Ok(folder(HashSet::new())));
+        state.folder_read(Path::new("/tmp/x"), Ok(folder(HashSet::new())));
         assert!(matches!(&state.folder, Folder::Opening(path) if path == Path::new("/tmp/y")));
     }
 
@@ -3120,7 +3241,7 @@ mod tests {
     /// would name what comes next another way.
     #[test]
     fn a_layout_is_refused_once_the_folder_has_keys() {
-        let mut state = State::new();
+        let mut state = State::new(None, HashMap::new(), true);
         open(&mut state, folder(HashSet::new()));
         assert_eq!(
             state.set_layout("{mtime:%Y}/{name}".into()),
@@ -3132,7 +3253,7 @@ mod tests {
             FolderView::Known { layout, .. } if layout == "{taken:%Y}/{name}"
         ));
 
-        let mut state = State::new();
+        let mut state = State::new(None, HashMap::new(), true);
         open(
             &mut state,
             folder(HashSet::from([key(&media("/DCIM/a", 1))])),
@@ -3236,11 +3357,11 @@ mod tests {
         let mut state = state(vec![phone("a"), phone("b")]);
         start(&mut state);
 
-        assert_eq!(state.devices(listed(vec![phone("b")])).0, None);
+        assert_eq!(state.heard(listed(vec![phone("b")])).reading, None);
         assert_eq!(on(&state), None);
 
         let ended = state.copied(finished(), Path::new("/tmp/x"), Ok(folder(HashSet::new())));
-        assert!(ended.0.is_some());
+        assert!(ended.reading.is_some());
         assert_eq!(on(&state), Some("b"));
     }
 
@@ -3280,7 +3401,7 @@ mod tests {
     /// /tmp/x is chosen, and read with these facts.
     fn open(state: &mut State, facts: FolderFacts) {
         state.choose_destination("/tmp/x".into());
-        state.opened(Path::new("/tmp/x"), Ok(facts));
+        state.folder_read(Path::new("/tmp/x"), Ok(facts));
     }
 
     /// A new folder that was told to take the Hidden album too.

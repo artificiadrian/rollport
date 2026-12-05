@@ -7,6 +7,7 @@ import {
     EVERYTHING,
     QUIET,
     named,
+    offer,
     prints,
     screen,
     when,
@@ -668,5 +669,55 @@ describe("a folder's path, from whole to shortest", () => {
             "D:\\…\\iPhone",
             "…\\iPhone",
         ])
+    })
+})
+
+describe("the newer Rollport in the settings menu", () => {
+    const at = (newer: Parameters<typeof offer>[0]) => offer(newer)
+
+    test("an offer installs, and a download can be cancelled", () => {
+        assert.equal(at({ version: "0.3.1", stage: "offered" }).act, "install")
+        const downloading = at({
+            version: "0.3.1",
+            stage: "downloading",
+            got: 5_000_000,
+            total: 10_000_000,
+        })
+        assert.equal(downloading.act, "cancel")
+        assert.equal(downloading.sub, "5.0\u00A0MB of 10\u00A0MB")
+        assert.equal(
+            at({ version: "0.3.1", stage: "downloading", got: 0, total: null })
+                .sub,
+            "0\u00A0B so far",
+        )
+    })
+
+    test("an install under way takes no click", () => {
+        assert.equal(at({ version: "0.3.1", stage: "installing" }).act, null)
+    })
+
+    test("a failure is said as one, and only a failure", () => {
+        const retry = at({
+            version: "0.3.1",
+            stage: "retry",
+            reason: "No connection",
+        })
+        assert.deepEqual(
+            [retry.failed, retry.sub, retry.act],
+            [true, "No connection", "install"],
+        )
+        const portable = at({ version: "0.3.1", stage: "manual", reason: null })
+        assert.deepEqual(
+            [portable.failed, portable.sub, portable.act],
+            [false, "On the website", "website"],
+        )
+        assert.equal(
+            at({
+                version: "0.3.1",
+                stage: "manual",
+                reason: "Could not install",
+            }).failed,
+            true,
+        )
     })
 })

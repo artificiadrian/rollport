@@ -459,7 +459,7 @@ const STATES: State[] = [
         {
             updates: {
                 check: true,
-                newer: { version: "0.3.0", stage: "download", reason: null },
+                newer: { version: "0.3.0", stage: "manual", reason: null },
             },
         },
         { act: settings },
@@ -487,7 +487,7 @@ const STATES: State[] = [
                 check: true,
                 newer: {
                     version: "0.3.0",
-                    stage: "download",
+                    stage: "manual",
                     reason: "Could not install",
                 },
             },
@@ -963,6 +963,7 @@ function fake({ flow, refuse }: { flow: Flow; refuse: string | null }) {
             callbacks.get(id)?.({ event, id, payload }),
         )
 
+    w.__ROLLPORT_VERSION__ = "0.3.0"
     w.__TAURI_INTERNALS__ = {
         metadata: {
             currentWindow: { label: "main" },
@@ -1005,7 +1006,6 @@ function fake({ flow, refuse }: { flow: Flow; refuse: string | null }) {
                 return args.handler
             }
             if (command === "flow") return flow
-            if (command === "plugin:app|version") return "0.1.0"
             if (command === "set_layout" && refuse) throw refuse
             return null
         },

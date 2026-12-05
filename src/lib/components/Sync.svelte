@@ -858,12 +858,7 @@
 
 <!-- pl-7 matches the help button and its gap on the right, so a centred
      sentence centres on the window. -->
-<Footer
-    variant="status"
-    updates={view.screen === "importing"
-        ? { ...flow.updates, newer: null }
-        : flow.updates}
->
+<Footer variant="status" updates={flow.updates}>
     {#if view.screen === "importing"}
         <span class="grow pl-7 text-center"> Stop keeps what is copied. </span>
     {:else if view.screen === "done"}

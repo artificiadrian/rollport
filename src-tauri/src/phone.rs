@@ -1801,7 +1801,7 @@ fn heard(app: &AppHandle, devices: Devices) {
     if let Devices::Unavailable { reason } = &devices {
         crate::note(app, &format!("cannot see iPhones: {reason}"));
     }
-    follow(app, with(app, |state| state.devices(devices)))
+    follow(app, with(app, |state| state.heard(devices)))
 }
 
 /// Ask one phone for its status, and again while a person can still answer it
