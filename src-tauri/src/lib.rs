@@ -1016,6 +1016,7 @@ pub fn run() {
                     .picture_dir()
                     .ok()
                     .map(|pictures| pictures.join("iPhone")),
+                remembered.destination.clone(),
                 remembered.folders,
                 check_updates,
             ))));
@@ -1030,11 +1031,9 @@ pub fn run() {
                 window.show()?;
             }
 
-            // Opening where you left off is the same answer as choosing it.
-            // The one write back it costs is the path we just read, put back
-            // exactly as it was.
+            // Where you left off, opened as the state was made.
             if let Some(folder) = remembered.destination {
-                choose_folder(&handle, folder)
+                spawn(read(handle.clone(), folder));
             }
 
             if check_updates {

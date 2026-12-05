@@ -3,22 +3,9 @@ use std::{collections::HashSet, path::Path};
 use crate::{
     Context,
     state::{
-        FolderFacts, Media, Range, Settings, Takes, check_layout, default_layout, shown, stored,
+        FolderFacts, Key, Media, Settings, Takes, check_layout, default_layout, shown, stored,
     },
 };
-
-/// Identity is where it lived on the phone, its size, and the whole second it
-/// last changed — so moving or renaming the local copy afterwards does not
-/// import it again. Whole seconds, because the CLI writes the fraction too.
-pub type Key = (String, u64, i64);
-
-pub fn key(file: &Media) -> Key {
-    (
-        file.path.clone(),
-        file.size,
-        file.mtime.and_utc().timestamp(),
-    )
-}
 
 /// What an import leaves free on the disk. At 0 bytes macOS and the apps
 /// beside us start to fail, and one iPhone video can be over 1 GB.
@@ -129,23 +116,6 @@ fn keys(library: &Library) -> Result<(HashSet<Key>, Option<i64>), String> {
         .map(|when| when.and_utc().timestamp());
 
     Ok((keys, last))
-}
-
-/// The files of this camera roll the folder takes, in the range, and has
-/// not taken yet: with no keys, all it takes.
-pub fn wanted<'a>(
-    media: &'a [Media],
-    takes: Takes,
-    range: Range,
-    keys: &'a HashSet<Key>,
-) -> impl Iterator<Item = &'a Media> {
-    media
-        .iter()
-        .filter(move |file| takes.takes(file))
-        // The day it was taken where it was taken: the day the Photos app
-        // shows, and the day the file is named with.
-        .filter(move |file| range.takes(file.taken.date_naive()))
-        .filter(|file| !keys.contains(&key(file)))
 }
 
 /// Whether the folder sits on a network drive. SQLite's WAL mode does not work
@@ -358,6 +328,7 @@ impl Library {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::state::{Range, key, wanted};
 
     fn folder(name: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("rollport-{name}-{}", std::process::id()));

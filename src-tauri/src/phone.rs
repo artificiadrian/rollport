@@ -33,7 +33,7 @@ use crate::{
     said,
     state::{
         Batch, Device, Devices, End, Kind, MUTATIONS, Media, Need, Progress, Report, Settings,
-        Trouble, check_name, here, portable, render,
+        Trouble, check_name, extension, here, portable, render, stem,
     },
     with,
 };
@@ -836,18 +836,6 @@ pub fn mark_live_videos(media: &mut [Media]) {
             file.kind = Kind::LivePhoto;
         }
     }
-}
-
-pub fn extension(path: &str) -> Option<String> {
-    path.rsplit_once('.')
-        .map(|(_, extension)| extension.to_lowercase())
-}
-
-/// The whole path without its extension, so pairing is per folder.
-pub fn stem(path: &str) -> String {
-    path.rsplit_once('.')
-        .map(|(stem, _)| stem.to_lowercase())
-        .unwrap_or_else(|| path.to_lowercase())
 }
 
 pub const CHUNK: usize = 1 << 20;

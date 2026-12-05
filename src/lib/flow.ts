@@ -100,7 +100,7 @@ export type Run =
 export type Folder =
     /// `suggested` is ~/Pictures/iPhone, where the system has Pictures.
     | { folder: "unset"; suggested: string | null }
-    | { folder: "opening" }
+    | { folder: "opening"; path: string }
     | { folder: "broken"; path: string; reason: string }
     | {
           folder: "known"
@@ -496,17 +496,15 @@ export function tell(command: string, args?: Record<string, unknown>) {
 }
 
 /// A folder as the window names it, from whole to shortest, for a place too
-/// narrow for all of it. The home folder is ~ and a drive is its name, kept
-/// first, so the shorter forms leave out the middle; the folder's own name
-/// always stays.
+/// narrow for all of it. Rust sends the home folder as ~; a drive is its
+/// name. Both are kept first, so the shorter forms leave out the middle; the
+/// folder's own name always stays.
 export function places(path: string): string[] {
     const sep = path.includes("\\") ? "\\" : "/"
-    const short = path
-        .replace(/^\/(Users|home)\/[^/]+(?=\/|$)/, "~")
-        .replace(
-            /^\/(Volumes|mnt|media\/[^/]+|run\/media\/[^/]+)\/(?=[^/])/,
-            "",
-        )
+    const short = path.replace(
+        /^\/(Volumes|mnt|media\/[^/]+|run\/media\/[^/]+)\/(?=[^/])/,
+        "",
+    )
     const parts = short.split(sep)
     const root = parts[0]
     const name = parts.at(-1) ?? short
@@ -757,12 +755,17 @@ function folderStep(
     folder: Exclude<Folder, { folder: "known" }>,
 ): Extract<Screen, { screen: "setup" }> {
     const broken = folder.folder === "broken"
+    const opening = folder.folder === "opening"
 
     return {
         screen: "setup",
         said: {
             art: broken ? "trouble" : "folder",
-            title: broken ? "Cannot use this folder" : "Choose where photos go",
+            title: broken
+                ? "Cannot use this folder"
+                : opening
+                  ? `Opening ${folder.path.split(/[\\/]/).at(-1) || folder.path}`
+                  : "Choose where photos go",
             detail: broken
                 ? `Choose another folder, or check that ${places(folder.path)[0]} is there and you can write to it.`
                 : "Each import adds the new photos and videos here.",

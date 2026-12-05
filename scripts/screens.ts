@@ -47,7 +47,7 @@ const waiting = (need: Extract<Device, { state: "waiting" }>["need"]) =>
 
 const known: Folder = {
     folder: "known",
-    path: "/Users/anna/Pictures/iPhone",
+    path: "~/Pictures/iPhone",
     frozen: true,
     lastImport: null,
     free: 500e9,
@@ -230,7 +230,7 @@ const STATES: State[] = [
         { agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" },
     ),
     state("setup-folder-suggested", "Phone ready, ~/Pictures/iPhone offered", {
-        folder: { folder: "unset", suggested: "/Users/anna/Pictures/iPhone" },
+        folder: { folder: "unset", suggested: "~/Pictures/iPhone" },
         roll: null,
     }),
     state(
@@ -239,7 +239,7 @@ const STATES: State[] = [
         {
             folder: {
                 folder: "unset",
-                suggested: "/Users/anna/Pictures/iPhone",
+                suggested: "~/Pictures/iPhone",
             },
             roll: null,
         },
@@ -250,7 +250,7 @@ const STATES: State[] = [
         roll: null,
     }),
     state("setup-folder-opening", "The chosen folder is being read", {
-        folder: { folder: "opening" },
+        folder: { folder: "opening", path: "~/Pictures/iPhone" },
         roll: null,
     }),
     state("setup-folder-broken", "The chosen folder cannot be used", {

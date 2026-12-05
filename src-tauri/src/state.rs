@@ -6,11 +6,6 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use crate::{
-    library::{Key, wanted},
-    phone::{extension, stem},
-};
-
 /// One attached device, as far as we can see it.
 #[derive(Serialize, Clone, PartialEq)]
 #[serde(
@@ -119,25 +114,24 @@ const PRINTS: usize = 3;
 
 impl Batch {
     pub fn of<'a>(media: impl IntoIterator<Item = &'a Media>) -> Batch {
-        let media: Vec<&Media> = media.into_iter().collect();
-
-        let mut items: HashMap<String, Vec<&Media>> = HashMap::new();
-        for &file in &media {
-            items.entry(file.owner()).or_default().push(file);
-        }
-
         // Each item is what it holds: its photo or video, else its clip,
-        // else its edit.
-        let mut leads: Vec<&Media> = items
-            .values()
-            .map(|item| {
-                let lead =
-                    |wanted: fn(&Media) -> bool| item.iter().copied().find(|file| wanted(file));
-                lead(|file| !file.rides_along())
-                    .or_else(|| lead(|file| !file.is_edit()))
-                    .unwrap_or(item[0])
-            })
-            .collect();
+        // else its edit. The first of the best kind leads.
+        let rank = |file: &Media| u8::from(file.rides_along()) + u8::from(file.is_edit());
+        let mut items: HashMap<String, &Media> = HashMap::new();
+        let (mut files, mut bytes) = (0, 0);
+        for file in media {
+            files += 1;
+            bytes += file.size;
+            items
+                .entry(file.owner())
+                .and_modify(|lead| {
+                    if rank(file) < rank(lead) {
+                        *lead = file
+                    }
+                })
+                .or_insert(file);
+        }
+        let mut leads: Vec<&Media> = items.into_values().collect();
 
         let mut kinds: Counts = Kind::ALL.into_iter().map(|kind| (kind, 0)).collect();
         let mut edits = 0;
@@ -151,9 +145,9 @@ impl Batch {
 
         leads.sort_by_key(|file| std::cmp::Reverse(file.taken));
         Batch {
-            files: media.len(),
-            items: items.len(),
-            bytes: media.iter().map(|file| file.size).sum(),
+            files,
+            items: leads.len(),
+            bytes,
             kinds,
             edits,
             newest: leads
@@ -259,13 +253,6 @@ impl Serialize for Kind {
     }
 }
 
-impl<'de> Deserialize<'de> for Kind {
-    fn deserialize<D: serde::Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
-        let name = String::deserialize(from)?;
-        Kind::named(&name).ok_or_else(|| serde::de::Error::custom(format!("no kind {name}")))
-    }
-}
-
 #[cfg(test)]
 impl Media {
     /// A file at `path` of the kind its name says, written and taken at `at`
@@ -314,6 +301,57 @@ impl Media {
     pub fn is_edit(&self) -> bool {
         self.path.starts_with(MUTATIONS)
     }
+}
+
+pub fn extension(path: &str) -> Option<String> {
+    path.rsplit_once('.')
+        .map(|(_, extension)| extension.to_lowercase())
+}
+
+/// The whole path without its extension, so pairing is per folder.
+pub fn stem(path: &str) -> String {
+    path.rsplit_once('.')
+        .map(|(stem, _)| stem.to_lowercase())
+        .unwrap_or_else(|| path.to_lowercase())
+}
+
+/// Identity is where it lived on the phone, its size, and the whole second it
+/// last changed — so moving or renaming the local copy afterwards does not
+/// import it again. Whole seconds, because the CLI writes the fraction too.
+pub type Key = (String, u64, i64);
+
+pub fn key(file: &Media) -> Key {
+    (
+        file.path.clone(),
+        file.size,
+        file.mtime.and_utc().timestamp(),
+    )
+}
+
+/// The files of this camera roll the folder takes, in the range, and has
+/// not taken yet: with no keys, all it takes.
+pub fn wanted<'a>(
+    media: &'a [Media],
+    takes: Takes,
+    range: Range,
+    keys: &'a HashSet<Key>,
+) -> impl Iterator<Item = &'a Media> {
+    let today = chrono::Local::now().date_naive();
+    // The day it was taken where it was taken: the day the Photos app shows,
+    // and the day the file is named with.
+    media
+        .iter()
+        .filter(move |file| takes.takes(file) && range.takes(file.taken.date_naive(), today))
+        .filter(|file| !keys.contains(&key(file)))
+}
+
+/// Photos and videos, as `Batch::items` counts them.
+fn items<'a>(media: impl IntoIterator<Item = &'a Media>) -> usize {
+    media
+        .into_iter()
+        .map(Media::owner)
+        .collect::<HashSet<_>>()
+        .len()
 }
 
 /// The phone we are on, and its camera roll. Choosing another phone, or this
@@ -428,30 +466,60 @@ fn formatted(taken: chrono::NaiveDateTime, format: &str) -> String {
     }
 }
 
-/// A file's name in the folder: the layout with its name and the time it was
-/// taken filled in.
-pub fn render(layout: &str, name: &str, taken: chrono::NaiveDateTime) -> String {
-    let mut out = String::new();
+/// One piece of a layout: text as it stands, or what is between braces.
+#[derive(PartialEq, Debug)]
+enum Token<'a> {
+    Text(&'a str),
+    Name,
+    /// `{taken:…}`, or `{mtime:…}` as 0.1.0 wrote it: the date format.
+    Taken(&'a str),
+    /// Anything else between braces, which prints nothing.
+    Unknown,
+}
+
+/// A layout in pieces. A brace never closed is text.
+fn tokens(layout: &str) -> impl Iterator<Item = Token<'_>> {
     let mut rest = layout;
-
-    while let Some(open) = rest.find('{') {
-        out.push_str(&rest[..open]);
-
-        let Some(close) = rest[open..].find('}') else {
-            break;
-        };
-
-        match rest[open + 1..open + close].split_once(':') {
-            Some(("taken" | "mtime", format)) => out.push_str(&formatted(taken, format)),
-            None if &rest[open + 1..open + close] == "name" => out.push_str(name),
-            _ => {}
+    std::iter::from_fn(move || {
+        if rest.is_empty() {
+            return None;
         }
+        let open = rest.find('{').unwrap_or(rest.len());
+        let close = rest.find('}').filter(|_| open == 0);
+        let (token, after) = match close {
+            Some(close) => {
+                let token = match rest[1..close].split_once(':') {
+                    Some(("taken" | "mtime", format)) => Token::Taken(format),
+                    None if &rest[1..close] == "name" => Token::Name,
+                    _ => Token::Unknown,
+                };
+                (token, close + 1)
+            }
+            // A brace that never closes, and the text before it.
+            None if open == 0 => (Token::Text(rest), rest.len()),
+            None => (Token::Text(&rest[..open]), open),
+        };
+        rest = &rest[after..];
+        Some(token)
+    })
+}
 
-        rest = &rest[open + close + 1..];
-    }
+/// A file's name in the folder: the layout with its name and the time it was
+/// taken filled in, cut to fit the disk.
+pub fn render(layout: &str, name: &str, taken: chrono::NaiveDateTime) -> String {
+    fit(spelled(layout, name, taken))
+}
 
-    out.push_str(rest);
-    fit(out)
+/// The same, before any cut.
+fn spelled(layout: &str, name: &str, taken: chrono::NaiveDateTime) -> String {
+    tokens(layout)
+        .map(|token| match token {
+            Token::Text(text) => text.to_string(),
+            Token::Name => name.to_string(),
+            Token::Taken(format) => formatted(taken, format),
+            Token::Unknown => String::new(),
+        })
+        .collect()
 }
 
 /// A file name, the last part of a path, at most this many bytes. Disks take
@@ -477,7 +545,9 @@ fn fit(mut rendered: String) -> String {
         .filter(|&dot| dot > 0 && last.len() - dot <= 16);
     let (stem, extension) = last.split_at(dot.unwrap_or(last.len()));
 
-    let mut end = NAME_BYTES - extension.len();
+    // One length for every extension, so a Live Photo's .HEIC and .MOV keep
+    // one stem. An extension is at most 16 bytes.
+    let mut end = NAME_BYTES - 16;
     while !stem.is_char_boundary(end) {
         end -= 1;
     }
@@ -508,7 +578,8 @@ pub enum Range {
 }
 
 impl Range {
-    pub fn takes(&self, day: chrono::NaiveDate) -> bool {
+    /// Whether the range holds this day, counted from `today`.
+    pub fn takes(&self, day: chrono::NaiveDate, today: chrono::NaiveDate) -> bool {
         match self {
             Range::Everything => true,
             // Seven days ending today is today and the six before it. Counting
@@ -519,8 +590,7 @@ impl Range {
             Range::Last { days } => {
                 let back = chrono::Duration::days(days.saturating_sub(1).into());
 
-                chrono::Local::now()
-                    .date_naive()
+                today
                     .checked_sub_signed(back)
                     .is_none_or(|first| day >= first)
             }
@@ -755,7 +825,7 @@ pub fn check_name(rendered: &str) -> Result<(), &'static str> {
 pub fn check_layout(layout: &str) -> Result<(), &'static str> {
     // Asked of what the layout prints, not of what it says: `{{name}}` holds
     // the four letters and prints none of them.
-    let printed = example(layout);
+    let printed = spelled(layout, "IMG_0001.HEIC", specimen());
 
     if !printed.contains("IMG_0001.HEIC") {
         return Err("Add {name}. Without it, every file gets the same name.");
@@ -763,29 +833,22 @@ pub fn check_layout(layout: &str) -> Result<(), &'static str> {
 
     // Anything else between braces prints nothing: `{mtime}_{name}` would
     // name every file `_IMG_0001.HEIC`.
-    let mut rest = layout;
-    while let Some(open) = rest.find('{') {
-        let Some(close) = rest[open..].find('}') else {
-            break;
-        };
-        let token = &rest[open + 1..open + close];
-        if token != "name" && !token.starts_with("taken:") && !token.starts_with("mtime:") {
-            return Err("Only {name} and {taken:…} work between braces.");
-        }
-        rest = &rest[open + close + 1..];
+    if tokens(layout).any(|token| token == Token::Unknown) {
+        return Err("Only {name} and {taken:…} work between braces.");
     }
 
-    let respelled = shown(layout);
-    let dates_print = respelled.match_indices("{taken:").all(|(at, opener)| {
-        let format = at + opener.len();
-
-        respelled[format..].find('}').is_some_and(|close| {
-            !formatted(specimen(), &respelled[format..format + close]).is_empty()
-        })
+    let dates_print = tokens(layout).all(|token| match token {
+        Token::Taken(format) => !formatted(specimen(), format).is_empty(),
+        _ => true,
     });
 
     if !dates_print {
         return Err("A {taken:…} in this pattern gives no date. Use codes like %Y, %m and %d.");
+    }
+
+    // Cut to fit, a camera's name would be cut too.
+    if fit(printed.clone()) != printed {
+        return Err("This pattern makes names too long for a disk. Use a shorter one.");
     }
 
     check_name(&printed)
@@ -796,11 +859,6 @@ fn specimen() -> chrono::NaiveDateTime {
     chrono::NaiveDate::from_ymd_opt(2026, 9, 2)
         .and_then(|day| day.and_hms_opt(15, 4, 11))
         .unwrap_or_default()
-}
-
-/// The same layout, shown against a file that does not exist.
-pub fn example(layout: &str) -> String {
-    render(layout, "IMG_0001.HEIC", specimen())
 }
 
 /// Enough to answer "how long is this going to take".
@@ -1016,7 +1074,9 @@ pub enum FolderView {
     Unset {
         suggested: Option<String>,
     },
-    Opening,
+    Opening {
+        path: String,
+    },
     Broken {
         path: String,
         reason: String,
@@ -1192,14 +1252,19 @@ pub struct State {
     pub check_updates: bool,
     /// The last ticket handed out. Only changed under the lock, like the rest.
     tickets: u64,
+    /// The folder in use was chosen by hand while no phone was in use: the
+    /// next phone taken imports there, not into the folder it had.
+    picked: bool,
 }
 
 impl State {
-    /// Nothing plugged in, nothing chosen, nothing counted: the folder to
-    /// suggest, the folder each phone imports into, and whether to look for
-    /// updates, as the app remembers them.
+    /// Nothing plugged in, nothing counted: the folder to suggest, the one in
+    /// use when the app last closed, which is opened, the folder each phone
+    /// imports into, and whether to look for updates, as the app remembers
+    /// them.
     pub fn new(
         suggested: Option<PathBuf>,
+        destination: Option<PathBuf>,
         folders: HashMap<String, PathBuf>,
         check_updates: bool,
     ) -> State {
@@ -1207,12 +1272,16 @@ impl State {
             devices: Devices::Listed(Vec::new()),
             phone: None,
             run: None,
-            folder: Folder::Unset { suggested },
+            folder: match destination {
+                Some(path) => Folder::Opening(path),
+                None => Folder::Unset { suggested },
+            },
             range: Range::Everything,
             folders,
             update: None,
             check_updates,
             tickets: 0,
+            picked: false,
         }
     }
 
@@ -1359,8 +1428,11 @@ impl State {
         // Its own folder is set aside: this one was chosen.
         self.take_ready();
 
-        if let Some(phone) = &self.phone {
-            self.folders.insert(phone_key(&phone.udid), path.clone());
+        match &self.phone {
+            Some(phone) => {
+                self.folders.insert(phone_key(&phone.udid), path.clone());
+            }
+            None => self.picked = true,
         }
 
         if matches!(&self.folder, Folder::Known { path: on, .. } if *on == path) {
@@ -1468,7 +1540,14 @@ impl State {
     /// yet: then the folder in use is everybody's.
     /// Answers the folder to read.
     fn take(&mut self, udid: String) -> Option<PathBuf> {
-        let known = self.folders.get(&phone_key(&udid)).cloned();
+        let key = phone_key(&udid);
+        // A folder chosen by hand a moment ago is this phone's from now on.
+        if std::mem::take(&mut self.picked)
+            && let Some(path) = self.folder.path()
+        {
+            self.folders.insert(key.clone(), path.to_path_buf());
+        }
+        let known = self.folders.get(&key).cloned();
         self.phone = Some(Phone { udid, roll: None });
 
         match known {
@@ -1505,17 +1584,18 @@ impl State {
             Some(Run::Finished(report)) => Some(report.udid.as_str()),
             _ => None,
         };
-        let ready = devices
+        let mut ready = devices
             .iter()
             .filter(|device| matches!(device, Device::Ready { .. }));
-        let udid = ready
-            .clone()
-            .find(|device| Some(device.udid()) == reported)
+        let udid = match ready.clone().find(|device| Some(device.udid()) == reported) {
+            Some(device) => device,
             // A report that left some waits for its phone: another phone
             // would put it away unseen, so that one waits to be chosen.
-            .or_else(|| self.awaited().is_none().then(|| ready.clone().next())?)?
-            .udid()
-            .to_string();
+            None if self.awaited().is_some() => return None,
+            None => ready.next()?,
+        }
+        .udid()
+        .to_string();
 
         // A report of another phone is over: its count and its Continue
         // would be about this one.
@@ -1737,7 +1817,7 @@ impl State {
             self.phone
                 .as_ref()
                 .and_then(|phone| self.listed(&phone.udid)),
-            self.phone.as_ref().and_then(|phone| phone.roll.as_ref()),
+            self.roll(),
             &self.folder,
         )
         else {
@@ -1808,8 +1888,11 @@ impl State {
         // Only a phone that left clears `phone` during a copy. The files it
         // was on failed because it left; Continue fetches them once it is back.
         let unplugged = self.phone.is_none()
-            && (matches!(report.end, End::Stopped) || report.trouble.is_some())
-            && !matches!(report.end, End::Full | End::Busy | End::Failed { .. });
+            && match report.end {
+                End::Stopped => true,
+                End::Done => report.trouble.is_some(),
+                _ => false,
+            };
         let report = if unplugged {
             Report {
                 end: End::Unplugged,
@@ -1819,6 +1902,14 @@ impl State {
         } else {
             report
         };
+
+        // A file that could not be copied may be gone from the phone, or
+        // changed: the roll is read again, so Continue offers what is there.
+        if report.trouble.is_some()
+            && let Some(phone) = &mut self.phone
+        {
+            phone.roll = None
+        }
 
         self.run = Some(Run::Finished(report));
         self.folder_read(path, read);
@@ -1868,8 +1959,62 @@ impl State {
             .map_or(Takes::EVERYTHING, |facts| facts.settings.takes)
     }
 
+    /// The roll of the phone we are on.
+    fn roll(&self) -> Option<&Roll> {
+        self.phone.as_ref()?.roll.as_ref()
+    }
+
     pub fn view(&self) -> Flow {
-        let source = match &self.devices {
+        let media = match self.roll() {
+            Some(Roll::Done { media, .. }) => Some(media),
+            _ => None,
+        };
+        let fresh = media.map(|media| self.fresh(media));
+
+        Flow {
+            source: self.source(),
+            folder: self.folder_view(),
+            roll: self
+                .roll()
+                .map(|roll| self.roll_view(roll, fresh.as_deref().unwrap_or_default())),
+            run: self.run.clone(),
+            range: self.range,
+            presets: PRESETS
+                .map(|range| Preset {
+                    range,
+                    items: fresh.as_deref().map(|fresh| self.items_in(fresh, range)),
+                })
+                .into(),
+            updates: self.updates(),
+        }
+    }
+
+    /// The files of the roll the folder has never taken, whatever it takes:
+    /// the folder's keys asked once a file, not once for every count.
+    fn fresh<'a>(&self, media: &'a [Media]) -> Vec<&'a Media> {
+        match self.folder.facts() {
+            Some(facts) if !facts.keys.is_empty() => media
+                .iter()
+                .filter(|file| !facts.keys.contains(&key(file)))
+                .collect(),
+            // Without a folder, everything the phone has is new.
+            _ => media.iter().collect(),
+        }
+    }
+
+    /// The new photos and videos the folder takes in this range.
+    fn items_in(&self, fresh: &[&Media], range: Range) -> usize {
+        let (takes, today) = (self.takes(), chrono::Local::now().date_naive());
+        items(
+            fresh
+                .iter()
+                .copied()
+                .filter(|file| takes.takes(file) && range.takes(file.taken.date_naive(), today)),
+        )
+    }
+
+    fn source(&self) -> Source {
+        match &self.devices {
             Devices::Unavailable { reason } => Source::Unavailable {
                 reason: reason.clone(),
             },
@@ -1878,106 +2023,100 @@ impl State {
                 devices: devices.clone(),
                 chosen: self.chosen().cloned(),
             },
-        };
+        }
+    }
 
-        // Without a folder, everything the phone has is new.
-        let none = HashSet::new();
-        let takes = self.takes();
-        let keys = self.folder.facts().map_or(&none, |facts| &facts.keys);
-
-        let roll = self
-            .phone
-            .as_ref()
-            .and_then(|phone| phone.roll.as_ref())
-            .map(|roll| match roll {
-                Roll::Reading {
-                    seen,
-                    announced,
-                    failed,
-                    ..
-                } => RollView::Reading {
+    /// The roll as the window is shown it. `fresh` is what the folder has
+    /// never taken of a roll that is read.
+    fn roll_view(&self, roll: &Roll, fresh: &[&Media]) -> RollView {
+        let (media, undated) = match roll {
+            Roll::Reading {
+                seen,
+                announced,
+                failed,
+                ..
+            } => {
+                return RollView::Reading {
                     seen: *seen,
                     latest: announced.last().cloned(),
                     failed: failed.clone(),
-                },
-                Roll::Done { media, undated } => {
-                    // Without Photos' record any photo could be a hidden one,
-                    // so a folder that leaves those on the iPhone shows none.
-                    let unsure = undated.is_some() && !takes.hidden();
-                    let shown = |mut batch: Batch| {
-                        if unsure {
-                            batch.newest.clear();
-                        }
-                        batch
-                    };
-                    RollView::Done {
-                        all: shown(Batch::of(wanted(media, takes, self.range, &HashSet::new()))),
-                        new: shown(Batch::of(wanted(media, takes, self.range, keys))),
-                        undated: undated.is_some(),
-                        counts: counts(wanted(
-                            media,
-                            Takes::EVERYTHING.with_hidden(takes.hidden()),
-                            self.range,
-                            keys,
-                        )),
-                        hidden: Batch::of(
-                            wanted(media, takes.with_hidden(true), self.range, keys)
-                                .filter(|file| file.hidden),
-                        )
-                        .items,
-                    }
-                }
-            });
-
-        let media = match self.phone.as_ref().and_then(|phone| phone.roll.as_ref()) {
-            Some(Roll::Done { media, .. }) => Some(media),
-            _ => None,
+                };
+            }
+            Roll::Done { media, undated } => (media, undated),
         };
-        let presets = PRESETS
-            .map(|range| Preset {
-                range,
-                items: media.map(|media| Batch::of(wanted(media, takes, range, keys)).items),
-            })
-            .into();
+        let (takes, range, today) = (self.takes(), self.range, chrono::Local::now().date_naive());
+        let inside = |file: &&Media, takes: Takes| {
+            takes.takes(file) && range.takes(file.taken.date_naive(), today)
+        };
 
-        Flow {
-            source,
-            folder: match &self.folder {
-                Folder::Unset { suggested } => FolderView::Unset {
-                    suggested: suggested.as_deref().map(shorten),
-                },
-                Folder::Opening(_) => FolderView::Opening,
-                Folder::Broken { path, reason } => FolderView::Broken {
-                    path: shorten(path),
-                    reason: reason.clone(),
-                },
-                Folder::Known { path, facts } => FolderView::Known {
-                    path: shorten(path),
-                    frozen: !facts.keys.is_empty(),
-                    last_import: facts.last,
-                    free: facts.free,
-                    network: facts.network,
-                    layout: facts.settings.layout.clone(),
-                    takes: facts.settings.takes,
-                },
+        // Without Photos' record any photo could be a hidden one, so a folder
+        // that leaves those on the iPhone shows none.
+        let unsure = undated.is_some() && !takes.hidden();
+        let shown = |mut batch: Batch| {
+            if unsure {
+                batch.newest.clear();
+            }
+            batch
+        };
+
+        RollView::Done {
+            all: shown(Batch::of(media.iter().filter(|file| inside(file, takes)))),
+            new: shown(Batch::of(
+                fresh.iter().copied().filter(|file| inside(file, takes)),
+            )),
+            undated: undated.is_some(),
+            counts: counts(
+                fresh
+                    .iter()
+                    .copied()
+                    .filter(|file| inside(file, Takes::EVERYTHING.with_hidden(takes.hidden()))),
+            ),
+            hidden: items(
+                fresh
+                    .iter()
+                    .copied()
+                    .filter(|file| file.hidden && inside(file, takes.with_hidden(true))),
+            ),
+        }
+    }
+
+    fn folder_view(&self) -> FolderView {
+        match &self.folder {
+            Folder::Unset { suggested } => FolderView::Unset {
+                suggested: suggested.as_deref().map(shorten),
             },
-            roll,
-            run: self.run.clone(),
-            range: self.range,
-            presets,
-            updates: Updates {
-                check: self.check_updates,
-                // Hidden during a copy, which an install would end. Turned
-                // off, an offer hides; an install under way stays.
-                newer: self
-                    .update
-                    .clone()
-                    .filter(|_| !self.copying())
-                    .filter(|newer| {
-                        self.check_updates
-                            || matches!(newer.stage, Stage::Downloading { .. } | Stage::Installing)
-                    }),
+            Folder::Opening(path) => FolderView::Opening {
+                path: shorten(path),
             },
+            Folder::Broken { path, reason } => FolderView::Broken {
+                path: shorten(path),
+                reason: reason.clone(),
+            },
+            Folder::Known { path, facts } => FolderView::Known {
+                path: shorten(path),
+                frozen: !facts.keys.is_empty(),
+                last_import: facts.last,
+                free: facts.free,
+                network: facts.network,
+                layout: facts.settings.layout.clone(),
+                takes: facts.settings.takes,
+            },
+        }
+    }
+
+    fn updates(&self) -> Updates {
+        Updates {
+            check: self.check_updates,
+            // Hidden during a copy, which an install would end. Turned off,
+            // an offer hides; an install under way stays.
+            newer: self
+                .update
+                .clone()
+                .filter(|_| !self.copying())
+                .filter(|newer| {
+                    self.check_updates
+                        || matches!(newer.stage, Stage::Downloading { .. } | Stage::Installing)
+                }),
         }
     }
 }
@@ -1985,7 +2124,6 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::library::key;
 
     #[test]
     fn details_name_every_file_left_and_why_the_dates_are_the_files() {
@@ -2117,9 +2255,9 @@ mod tests {
         loop {
             let today = chrono::Local::now().date_naive();
             let answers = [
-                range.takes(today),
-                range.takes(today - chrono::Duration::days(6)),
-                range.takes(today - chrono::Duration::days(7)),
+                range.takes(today, today),
+                range.takes(today - chrono::Duration::days(6), today),
+                range.takes(today - chrono::Duration::days(7), today),
             ];
 
             if chrono::Local::now().date_naive() == today {
@@ -2325,7 +2463,9 @@ mod tests {
     /// It is worked out under the lock: a panic there takes the app with it.
     #[test]
     fn the_longest_range_reaches_back_without_overflowing() {
-        assert!(Range::Last { days: u32::MAX }.takes(chrono::NaiveDate::MIN));
+        assert!(
+            Range::Last { days: u32::MAX }.takes(chrono::NaiveDate::MIN, chrono::NaiveDate::MAX)
+        );
     }
 
     #[test]
@@ -2336,10 +2476,10 @@ mod tests {
             to: day(11),
         };
 
-        assert!(range.takes(day(4)));
-        assert!(range.takes(day(11)));
-        assert!(!range.takes(day(3)));
-        assert!(!range.takes(day(12)));
+        assert!(range.takes(day(4), day(1)));
+        assert!(range.takes(day(11), day(1)));
+        assert!(!range.takes(day(3), day(1)));
+        assert!(!range.takes(day(12), day(1)));
     }
 
     /// A run that ended changed what is new. What was new before it would
@@ -2395,7 +2535,7 @@ mod tests {
 
     /// These devices listed, as the watcher lands them.
     fn state(devices: Vec<Device>) -> State {
-        let mut state = State::new(None, HashMap::new(), true);
+        let mut state = State::new(None, None, HashMap::new(), true);
         state.heard(Devices::Listed(devices));
         state
     }
@@ -3056,7 +3196,7 @@ mod tests {
         );
         assert_eq!(state.start_download(), None);
 
-        let mut portable = super::State::new(None, HashMap::new(), true);
+        let mut portable = super::State::new(None, None, HashMap::new(), true);
         portable.found("0.3.1".into(), false);
         assert_eq!(stage(&portable), Some(Stage::Manual { reason: None }));
         assert_eq!(portable.start_download(), None);
@@ -3230,7 +3370,7 @@ mod tests {
     /// broke is read again: the person may have fixed it.
     #[test]
     fn the_same_folder_again_does_nothing_unless_it_is_broken() {
-        let mut state = State::new(None, HashMap::new(), true);
+        let mut state = State::new(None, None, HashMap::new(), true);
         open(&mut state, folder(HashSet::new()));
         assert_eq!(state.choose_destination("/tmp/x".into()).folder, None);
         assert!(matches!(state.folder, Folder::Known { .. }));
@@ -3245,7 +3385,7 @@ mod tests {
 
     #[test]
     fn an_open_that_lands_after_another_choice_is_dropped() {
-        let mut state = State::new(None, HashMap::new(), true);
+        let mut state = State::new(None, None, HashMap::new(), true);
         state.choose_destination("/tmp/x".into());
         state.choose_destination("/tmp/y".into());
 
@@ -3257,7 +3397,7 @@ mod tests {
     /// would name what comes next another way.
     #[test]
     fn a_layout_is_refused_once_the_folder_has_keys() {
-        let mut state = State::new(None, HashMap::new(), true);
+        let mut state = State::new(None, None, HashMap::new(), true);
         open(&mut state, folder(HashSet::new()));
         assert_eq!(
             state.set_layout("{mtime:%Y}/{name}".into()),
@@ -3269,7 +3409,7 @@ mod tests {
             FolderView::Known { layout, .. } if layout == "{taken:%Y}/{name}"
         ));
 
-        let mut state = State::new(None, HashMap::new(), true);
+        let mut state = State::new(None, None, HashMap::new(), true);
         open(
             &mut state,
             folder(HashSet::from([key(&media("/DCIM/a", 1))])),
@@ -3364,6 +3504,99 @@ mod tests {
                 assert!(last.ends_with(".jpg"), "{last}");
             }
         }
+    }
+
+    /// A Live Photo's two halves keep one stem when cut.
+    #[test]
+    fn a_cut_keeps_a_live_photo_together() {
+        let stem = |name: String| {
+            let rendered = render("{name}", &name, specimen());
+            rendered.rsplit_once('.').unwrap().0.to_string()
+        };
+        let long = "a".repeat(300);
+        assert_eq!(stem(format!("{long}.HEIC")), stem(format!("{long}.MOV")));
+    }
+
+    /// A pattern too long for any name is refused for that, not for {name}.
+    #[test]
+    fn a_pattern_too_long_says_so() {
+        assert_eq!(
+            check_layout(&format!("{}_{{name}}", "x".repeat(235))),
+            Err("This pattern makes names too long for a disk. Use a shorter one.")
+        );
+    }
+
+    /// A brace that never closes is text, said once.
+    #[test]
+    fn a_brace_that_never_closes_is_text() {
+        assert_eq!(render("ab{cd", "IMG_0001.HEIC", specimen()), "ab{cd");
+        assert_eq!(
+            render("{name}_{x", "IMG_0001.HEIC", specimen()),
+            "IMG_0001.HEIC_{x"
+        );
+    }
+
+    /// A file that would not copy may have been deleted on the iPhone since
+    /// the count: the roll is read again, so Continue offers what is there.
+    #[test]
+    fn a_run_that_lost_files_reads_the_roll_again() {
+        let mut state = state(vec![phone("a")]);
+        start(&mut state);
+        let lost = Report {
+            trouble: Some(Trouble(vec![(
+                "IMG_0001.HEIC".into(),
+                "cannot open the file on the iPhone".into(),
+            )])),
+            ..finished()
+        };
+        let next = state.copied(lost, Path::new("/tmp/x"), Ok(folder(HashSet::new())));
+        assert!(next.reading.is_some());
+
+        read(&mut state, Vec::new());
+        assert!(state.start_import().is_none());
+    }
+
+    /// A folder chosen with no phone in use is the next phone's, not the
+    /// folder that phone had before.
+    #[test]
+    fn a_folder_chosen_before_the_phone_comes_is_its_folder() {
+        let mut state = state(Vec::new());
+        state.folders.insert(phone_key("a"), "/tmp/old".into());
+        open(&mut state, folder(HashSet::new()));
+        state.choose_destination("/tmp/chosen".into());
+        state.folder_read(Path::new("/tmp/chosen"), Ok(folder(HashSet::new())));
+
+        assert_eq!(state.heard(listed(vec![phone("a")])).folder, None);
+        assert_eq!(state.folder.path(), Some(Path::new("/tmp/chosen")));
+        assert_eq!(folder_of(&state, "a"), Some("/tmp/chosen".into()));
+    }
+
+    /// The folder the app opened with is not a choice: the phone's own wins.
+    #[test]
+    fn the_folder_opened_at_start_gives_way_to_the_phones() {
+        let mut folders = HashMap::new();
+        folders.insert(phone_key("a"), PathBuf::from("/tmp/old"));
+        let mut state = State::new(None, Some("/tmp/last".into()), folders, true);
+        state.folder_read(Path::new("/tmp/last"), Ok(folder(HashSet::new())));
+
+        assert_eq!(
+            state.heard(listed(vec![phone("a")])).folder,
+            Some("/tmp/old".into())
+        );
+    }
+
+    /// Before a folder is in use a pick only fills the setup screen; after,
+    /// it is taken at once.
+    #[test]
+    fn a_pick_is_offered_until_a_folder_is_in_use() {
+        let mut state = state(Vec::new());
+        assert!(state.offer_destination("/tmp/x".into()));
+        assert!(matches!(
+            &state.folder,
+            Folder::Unset { suggested: Some(path) } if path == Path::new("/tmp/x")
+        ));
+        open(&mut state, folder(HashSet::new()));
+        assert!(!state.offer_destination("/tmp/y".into()));
     }
 
     /// A phone that became ready while another was copied waits for the end

@@ -649,13 +649,16 @@ describe("a folder's path, from whole to shortest", () => {
         )
     })
 
-    test("the home folder is ~", () => {
-        assert.deepEqual(places("/Users/anna/Pictures/iPhone"), [
+    test("the home folder is ~, as Rust sends it, and no other is", () => {
+        assert.deepEqual(places("~/Pictures/iPhone"), [
             "~/Pictures/iPhone",
             "~/…/iPhone",
             "…/iPhone",
         ])
-        assert.deepEqual(places("/home/anna"), ["~"])
+        assert.equal(
+            places("/Users/Shared/Photos/iPhone")[0],
+            "/Users/Shared/Photos/iPhone",
+        )
     })
 
     test("a Linux drive is its name", () => {
@@ -723,6 +726,19 @@ describe("the newer Rollport in the settings menu", () => {
                 reason: "Could not install",
             }).failed,
             true,
+        )
+    })
+})
+
+describe("a folder being opened", () => {
+    test("names the folder it opens", () => {
+        const shown = screen(
+            flow({ folder: { folder: "opening", path: "~/Pictures/iPhone" } }),
+        )
+        assert.equal(shown.screen, "setup")
+        assert.equal(
+            shown.screen === "setup" && shown.said.title,
+            "Opening iPhone",
         )
     })
 })
