@@ -134,6 +134,26 @@
     }
 }
 
+/* The heading of the section a link lands on turns heavy and underlined for
+   a moment, so the eye finds it among the others. */
+@utility landing {
+    &:target h2 {
+        text-decoration-line: underline;
+        text-decoration-color: transparent;
+        text-decoration-thickness: 2px;
+        text-underline-offset: 5px;
+        animation: landed 2.4s ease-in;
+    }
+}
+
+@keyframes landed {
+    0%,
+    50% {
+        font-weight: 800;
+        text-decoration-color: currentColor;
+    }
+}
+
 @layer base {
     html {
         -webkit-text-size-adjust: 100%;
