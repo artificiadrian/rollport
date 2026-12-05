@@ -2538,6 +2538,28 @@ mod tests {
         assert!(!worth_again(&Err(Failed::Name)));
     }
 
+    /// A long original's name, cut by the layout, is one the disk takes, and
+    /// so is the `_1` a second file of that name gets.
+    #[test]
+    fn a_long_name_cut_to_fit_lands_on_the_disk() {
+        let dir = std::env::temp_dir().join(format!("rollport-fitname-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+
+        let name = format!("{}.jpg", "é".repeat(300));
+        let target = dir.join(render(
+            "{taken:%Y-%m-%d}_{name}",
+            &name,
+            when("2026-09-02 15:04:11"),
+        ));
+        let first = claim(target.clone());
+        let second = claim(target);
+        let _ = fs::remove_dir_all(&dir);
+
+        assert!(first.is_ok(), "{first:?}");
+        assert!(second.is_ok_and(|path| path.to_string_lossy().ends_with("_1.jpg")));
+    }
+
     #[test]
     fn an_edit_is_named_as_apple_names_an_edited_copy() {
         assert_eq!(

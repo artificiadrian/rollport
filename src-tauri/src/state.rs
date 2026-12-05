@@ -437,7 +437,40 @@ pub fn render(layout: &str, name: &str, taken: chrono::NaiveDateTime) -> String 
     }
 
     out.push_str(rest);
-    out
+    fit(out)
+}
+
+/// A file name, the last part of a path, at most this many bytes. Disks take
+/// 255, counted in bytes or UTF-16 units, which UTF-8 bytes never undercount;
+/// the rest is room for the `_2` that `claim` adds to a name already taken.
+const NAME_BYTES: usize = 240;
+
+/// The name's last part cut to fit the disk, keeping its extension and the
+/// start, where the layout puts the date. The same name always gives the same
+/// cut, so a second run finds the file the first one wrote. An original from
+/// elsewhere can carry a name far longer than a camera's.
+fn fit(mut rendered: String) -> String {
+    let start = rendered.rfind('/').map_or(0, |slash| slash + 1);
+    if rendered.len() - start <= NAME_BYTES {
+        return rendered;
+    }
+
+    let last = rendered.split_off(start);
+    // An extension is a short tail, such as .HEIC; a long one is part of
+    // the name, and is cut with it.
+    let dot = last
+        .rfind('.')
+        .filter(|&dot| dot > 0 && last.len() - dot <= 16);
+    let (stem, extension) = last.split_at(dot.unwrap_or(last.len()));
+
+    let mut end = NAME_BYTES - extension.len();
+    while !stem.is_char_boundary(end) {
+        end -= 1;
+    }
+    // Windows refuses a name that ends in a space or a dot.
+    rendered.push_str(stem[..end].trim_end_matches([' ', '.']));
+    rendered.push_str(extension);
+    rendered
 }
 
 /// How far back this run reaches. `Last` keeps counting from today, so "the
@@ -3163,6 +3196,36 @@ mod tests {
             assert!(!name.contains('/'), "{odd:?} became {name:?}");
             let rendered = render("{taken:%Y}/{taken:%m}/{name}", &name, specimen());
             assert!(check_name(&rendered).is_ok(), "{rendered:?}");
+        }
+    }
+
+    /// A name longer than a disk takes is cut, keeping the date in front and
+    /// the extension, and is cut the same way every time.
+    #[test]
+    fn a_name_too_long_for_a_disk_is_cut_to_fit() {
+        let layout = "{taken:%Y}/{taken:%m}/{taken:%Y-%m-%d}_{name}";
+        assert_eq!(
+            render(layout, "IMG_0001.HEIC", specimen()),
+            "2026/09/2026-09-02_IMG_0001.HEIC"
+        );
+
+        for long in [
+            format!("{}.jpg", "a".repeat(400)),
+            format!("{}.jpg", "日本".repeat(200)),
+            "x".repeat(400),
+            format!("{}. . .jpg", "b".repeat(300)),
+            format!("{}.{}", "c".repeat(300), "d".repeat(40)),
+        ] {
+            let rendered = render(layout, &long, specimen());
+            let last = rendered.rsplit('/').next().unwrap();
+
+            assert!(last.len() <= NAME_BYTES, "{} bytes", last.len());
+            assert!(last.starts_with("2026-09-02_"), "{last}");
+            assert!(check_name(&rendered).is_ok(), "{rendered}");
+            assert_eq!(rendered, render(layout, &long, specimen()));
+            if long.ends_with(".jpg") {
+                assert!(last.ends_with(".jpg"), "{last}");
+            }
         }
     }
 
