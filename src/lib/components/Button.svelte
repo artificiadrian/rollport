@@ -3,7 +3,7 @@
 
     // The screen's actions. The main one is solid ink, raised above the
     // others, which are frosted over the photo's tint (glass, in design.css).
-    // +page.svelte gives the focus to .btn-main when the screen changes.
+    // App.svelte gives the focus to .btn-main when the screen changes.
     let {
         variant,
         size = "small",

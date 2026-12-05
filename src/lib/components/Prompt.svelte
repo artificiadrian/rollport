@@ -81,16 +81,11 @@
     <Reason reason={said.reason} />
 {/if}
 
-{#if said.art === "trouble"}
+{#if said.links?.length}
     <div class="flex gap-3">
-        {#if said.store}
-            <HelpLink page="apple-devices">Get Apple Devices</HelpLink>
-        {/if}
-        <HelpLink page={said.answer ?? "troubleshooting"}>
-            {said.answer === "linux-usbmuxd"
-                ? "How to fix usbmuxd"
-                : "Troubleshooting"}
-        </HelpLink>
+        {#each said.links as link (link.page)}
+            <HelpLink page={link.page}>{link.label}</HelpLink>
+        {/each}
     </div>
 {/if}
 

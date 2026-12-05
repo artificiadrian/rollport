@@ -540,7 +540,7 @@ describe("which screen wins", () => {
             }),
         )
         assert.ok(shown.screen === "ready")
-        assert.equal(shown.warning?.tone, "short")
+        assert.equal(shown.warning?.tone, "space")
     })
 
     test("undated files are said before a network drive", () => {
@@ -749,5 +749,44 @@ describe("a folder being opened", () => {
             shown.screen === "setup" && shown.said.title,
             "Opening iPhone",
         )
+    })
+})
+
+describe("an update that installs", () => {
+    const installing: Flow["updates"] = {
+        check: true,
+        newer: { version: "9.9.9", stage: "installing" },
+    }
+
+    test("holds Import on the ready screen", () => {
+        const shown = screen(flow({ roll: read(3), updates: installing }))
+        assert.equal(shown.screen === "ready" && shown.blocked, true)
+    })
+
+    test("holds Continue on a report", () => {
+        const shown = screen(
+            flow({
+                run: finished({ end: "stopped" }),
+                roll: read(3),
+                updates: installing,
+            }),
+        )
+        assert.equal(shown.screen === "done" && shown.next, "later")
+    })
+})
+
+describe("the report's button word", () => {
+    test("Import after a run that copied nothing, Continue after one that did", () => {
+        const word = (imported: number) => {
+            const shown = screen(
+                flow({
+                    run: finished({ end: "stopped", imported }),
+                    roll: read(3),
+                }),
+            )
+            return shown.screen === "done" && shown.button
+        }
+        assert.equal(word(0), "Import")
+        assert.equal(word(5), "Continue")
     })
 })

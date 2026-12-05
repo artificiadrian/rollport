@@ -32,6 +32,7 @@
         count,
         linux,
         mac,
+        type Badge,
         places,
         size,
         summary,
@@ -94,6 +95,12 @@
         listed: "iPhone",
     }
 
+    /// The folder pill's text, from whole to shortest. Made from the path
+    /// alone, a string, so a flow event with the same folder does not fit
+    /// the pill again.
+    const path = $derived(folder.path)
+    const names = $derived(places(path))
+
     const devices = $derived(
         flow.source.source === "listed" ? flow.source.devices : [],
     )
@@ -122,18 +129,27 @@
     }
 
     /// Start the import. Options close, so they do not come back by
-    /// themselves when the run is over. The prints start as the ready
-    /// screen's.
-    // An update that is installing restarts the app, which would end a copy.
-    const installing = $derived(flow.updates.newer?.stage === "installing")
-
+    /// themselves when the run is over. The prints start as the ones drawn.
     function start() {
-        if (installing) return
         close()
-        dealt = photos.still.map(({ key }) => key)
+        dealt = [...pictures]
         oldest = 2
         tell("start_import")
     }
+
+    /// The screen's main button can be pressed: Import, Continue, or Check
+    /// again on a report.
+    const main = $derived(
+        view.screen === "ready"
+            ? view.blocked
+                ? null
+                : start
+            : view.screen === "done" && view.next === "continue"
+              ? start
+              : view.screen === "done" && view.next === "rescan"
+                ? () => tell("rescan")
+                : null,
+    )
 
     function shortcut(event: KeyboardEvent) {
         // An open menu takes Esc first and marks it handled; it closes alone.
@@ -147,17 +163,9 @@
         if (!(mac ? event.metaKey : event.ctrlKey)) return
 
         // The screen's main button, when it shows one.
-        if (event.key === "Enter") {
-            if (
-                view.screen === "ready" ||
-                (view.screen === "done" && view.next === "continue")
-            ) {
-                event.preventDefault()
-                start()
-            } else if (view.screen === "done" && view.next === "rescan") {
-                event.preventDefault()
-                tell("rescan")
-            }
+        if (event.key === "Enter" && main) {
+            event.preventDefault()
+            main()
         }
 
         // The one thing you want the keyboard for while a copy runs.
@@ -306,9 +314,12 @@
     /// the phone for the same thumbnail twice, and prints land in order.
     let dealing = false
 
-    // The latest photo is read inside the callback, so the timer is not restarted
-    // each time it changes; it is null while nothing is moving.
+    /// Something is landing or being found. A boolean, so the timer below
+    /// is not restarted each time the latest photo changes.
+    const moving = $derived(photos.latest !== null)
+
     $effect(() => {
+        if (!moving) return
         const timer = setInterval(() => {
             const print = photos.latest
             const picture = print?.key
@@ -380,11 +391,15 @@
     let block = $state(0)
     let placed = $state(false)
 
+    /// The screen's name: the centring is measured again when it changes,
+    /// and when the stage or the screen change size.
+    const current = $derived(view.screen)
+
     function center(screen: HTMLElement) {
         const frame = requestAnimationFrame(() => (placed = true))
 
         $effect(() => {
-            void view
+            void current
             void stage
             void block
             const room = (screen.parentElement?.clientHeight ?? 0) - 28
@@ -394,12 +409,6 @@
 
         return () => cancelAnimationFrame(frame)
     }
-
-    /// The last run copied nothing, so its button starts it again rather than
-    /// going on.
-    const again = $derived(
-        flow.run?.run === "finished" && flow.run.imported === 0,
-    )
 
     // Nothing about the route can change while files are moving along it.
     const busy = $derived(view.screen === "importing")
@@ -414,12 +423,55 @@
     const pill =
         "glass flex h-8 max-w-48 items-center gap-2 rounded-full px-3 font-medium"
 
+    /// The phone pill while it waits for a phone that will fill it in.
+    const dashed = "border-dashed! border-edge! bg-transparent! text-muted"
+
     /// The shortcuts, as a screen reader is told them, and as the tooltips
     /// show them.
     const enter = mac ? "Meta+Enter" : "Control+Enter"
     const period = mac ? "Meta+." : "Control+."
     const shownEnter = mac ? "⌘⏎" : "Ctrl+Enter"
     const shownPeriod = mac ? "⌘." : "Ctrl+."
+
+    /// Each badge's mark and colour. A full disk is not a failure: its own
+    /// shape, not only another colour.
+    const BADGES: Record<
+        Badge,
+        {
+            icon: typeof Check
+            tone: string
+            size: number
+            stroke: number
+            fill?: string
+        }
+    > = {
+        done: { icon: Check, tone: "bg-ink text-canvas", size: 18, stroke: 3 },
+        stopped: {
+            icon: Pause,
+            tone: "bg-ink text-canvas",
+            size: 14,
+            stroke: 0,
+            fill: "currentColor",
+        },
+        unplugged: {
+            icon: Unplug,
+            tone: "bg-ink text-canvas",
+            size: 17,
+            stroke: 2.5,
+        },
+        full: {
+            icon: HardDrive,
+            tone: "bg-orange-9 text-white",
+            size: 17,
+            stroke: 2.5,
+        },
+        trouble: {
+            icon: TriangleAlert,
+            tone: "bg-tomato-9 text-white",
+            size: 17,
+            stroke: 2.5,
+        },
+    }
 
     const hero =
         "mt-3 text-6xl font-bold tracking-tight tabular-nums dark:[text-shadow:0_2px_18px_rgb(0_0_0/0.35)]"
@@ -464,7 +516,7 @@
         class="relative flex items-center justify-center gap-2 px-6 pt-3 {busy
             ? 'text-muted'
             : ''}"
-        inert={busy}
+        inert={busy || options}
     >
         <!-- Dashed while it waits: it will fill in by itself. With a phone to
              choose other than the one shown, the pill is a menu of them. -->
@@ -481,9 +533,7 @@
                 }))}
                 onchoose={(udid) => tell("choose_device", { udid })}
                 label="iPhone to import from"
-                class="btn-glass {pill} {chosen
-                    ? ''
-                    : 'border-dashed! border-edge! bg-transparent! text-muted'}"
+                class="btn-glass {pill} {chosen ? '' : dashed}"
             >
                 {@render phone(chosen?.name ?? UNSEEN.listed)}
                 <ChevronDown
@@ -493,11 +543,7 @@
                 />
             </Menu>
         {:else}
-            <span
-                class="{pill} {chosen
-                    ? ''
-                    : 'border-dashed! border-edge! bg-transparent! text-muted'}"
-            >
+            <span class="{pill} {chosen ? '' : dashed}">
                 {@render phone(chosen?.name ?? UNSEEN[flow.source.source])}
             </span>
         {/if}
@@ -515,8 +561,7 @@
                 class="shrink-0 text-muted"
                 aria-hidden="true"
             />
-            <span class="truncate" {@attach fitText(places(folder.path))}
-            ></span>
+            <span class="truncate" {@attach fitText(names)}></span>
         </button>
     </div>
 
@@ -529,6 +574,7 @@
     <div
         data-stage
         tabindex="-1"
+        inert={options}
         bind:clientHeight={stage}
         class="relative flex grow flex-col items-center px-8 text-center outline-none"
     >
@@ -645,42 +691,15 @@
 
                                 <!-- What happened, pinned to the front print's corner. -->
                                 {#if card.index === 0 && (view.screen === "current" || view.screen === "done")}
+                                    {@const badge = BADGES[view.badge]}
                                     <span
-                                        class="absolute -right-4 -bottom-4 grid size-10 place-items-center rounded-full border-3 border-canvas
-                                    {view.screen !== 'done'
-                                            ? 'bg-ink text-canvas'
-                                            : view.badge === 'trouble'
-                                              ? 'bg-tomato-9 text-white'
-                                              : view.badge === 'full'
-                                                ? 'bg-orange-9 text-white'
-                                                : 'bg-ink text-canvas'}"
+                                        class="absolute -right-4 -bottom-4 grid size-10 place-items-center rounded-full border-3 border-canvas {badge.tone}"
                                     >
-                                        {#if view.screen === "current" || view.badge === "done"}
-                                            <Check size={18} strokeWidth={3} />
-                                        {:else if view.badge === "stopped"}
-                                            <Pause
-                                                size={14}
-                                                strokeWidth={0}
-                                                fill="currentColor"
-                                            />
-                                        {:else if view.badge === "unplugged"}
-                                            <Unplug
-                                                size={17}
-                                                strokeWidth={2.5}
-                                            />
-                                        {:else if view.badge === "full"}
-                                            <!-- A full disk, not a failure: its own shape, not only
-                                             another colour. -->
-                                            <HardDrive
-                                                size={17}
-                                                strokeWidth={2.5}
-                                            />
-                                        {:else}
-                                            <TriangleAlert
-                                                size={17}
-                                                strokeWidth={2.5}
-                                            />
-                                        {/if}
+                                        <badge.icon
+                                            size={badge.size}
+                                            strokeWidth={badge.stroke}
+                                            fill={badge.fill}
+                                        />
                                     </span>
                                 {/if}
                             </div>
@@ -704,7 +723,7 @@
                             variant="main"
                             size="large"
                             onclick={start}
-                            disabled={installing}
+                            disabled={view.blocked}
                             title={`Import (${shownEnter})`}
                             aria-keyshortcuts={enter}
                             class="mt-6 disabled:opacity-50"
@@ -729,6 +748,7 @@
 
                         <div
                             role="progressbar"
+                            aria-label="Import"
                             aria-valuemin={0}
                             aria-valuemax={100}
                             aria-valuenow={view.percent}
@@ -770,23 +790,18 @@
                                     Troubleshooting
                                 </HelpLink>
                             {/if}
-                            <button
-                                type="button"
-                                onclick={copyDetails}
-                                class="mt-2 rounded px-1 text-xs text-muted underline decoration-faint underline-offset-2 transition-colors hover:text-ink hover:decoration-current"
-                            >
+                            <HelpLink onclick={copyDetails}>
                                 {copied ? "Copied" : "Copy details"}
-                            </button>
+                            </HelpLink>
                         </div>
                         <div class="mt-6 flex items-center gap-2">
                             {#if view.next === "continue" || view.next === "later"}
                                 <Button
                                     variant="main"
                                     onclick={start}
-                                    disabled={view.next === "later" ||
-                                        installing}
+                                    disabled={view.next === "later"}
                                     class="disabled:opacity-50"
-                                    title={`${again ? "Import again" : "Import what is left"} (${shownEnter})`}
+                                    title={`${view.button === "Import" ? "Import again" : "Import what is left"} (${shownEnter})`}
                                     aria-keyshortcuts={enter}
                                 >
                                     <ArrowDownToLine
@@ -794,7 +809,7 @@
                                         strokeWidth={2}
                                         aria-hidden="true"
                                     />
-                                    {again ? "Import" : "Continue"}
+                                    {view.button}
                                 </Button>
                             {:else if view.next === "rescan"}
                                 <Button
@@ -833,11 +848,11 @@
                     <!-- The icon sits in the text, so balanced lines centre with it. -->
                     <p
                         class="my-4 text-sm text-balance {view.warning.tone ===
-                        'short'
+                        'space'
                             ? 'font-medium text-orange-11'
                             : 'text-muted'}"
                     >
-                        {#if view.warning.tone === "short"}
+                        {#if view.warning.tone === "space"}
                             <HardDrive
                                 size={16}
                                 class="mr-1 inline align-[-3px]"

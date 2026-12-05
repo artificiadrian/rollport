@@ -6,21 +6,22 @@
     // A menu of answers, drawn by the app: the system's menu is plain white
     // on Windows, whatever the theme. The trigger is the caller's to draw;
     // the list looks the same everywhere.
-    let {
-        value,
-        items,
-        onchoose,
-        label,
-        title,
-        class: look,
-        children,
-        multiple,
-        ontick,
-    }: {
-        /// One answer, or with `multiple` every answer that is ticked: the
-        /// list then stays open, and a click ticks or unticks.
-        value?: string
-        multiple?: string[]
+    /// One answer, or every answer that is ticked: the list then stays
+    /// open, and a click ticks or unticks.
+    type Mode =
+        | {
+              value: string
+              /// Called with the item chosen. The menu shows `value` until
+              /// the caller's answer changes it.
+              onchoose: (value: string) => void
+          }
+        | {
+              ticked: string[]
+              /// Called with every answer ticked.
+              ontick: (values: string[]) => void
+          }
+
+    let props: Mode & {
         /// `detail` is a second, quieter line; `mono` sets it as code.
         items: {
             value: string
@@ -35,11 +36,6 @@
             indent?: boolean
             disabled?: boolean
         }[]
-        /// Called with the item chosen. The menu shows `value` until the
-        /// caller's answer changes it.
-        onchoose?: (value: string) => void
-        /// Called with every answer ticked, when `multiple` is given.
-        ontick?: (values: string[]) => void
         /// What a screen reader calls the trigger.
         label: string
         title?: string
@@ -49,15 +45,18 @@
         children: Snippet
     } = $props()
 
+    const { items, label, title, class: look, children } = $derived(props)
+    const ticked = $derived("ticked" in props ? props.ticked : null)
+
     const id = $props.id()
 </script>
 
 <!-- Controlled: a choice Rust refuses must not stay ticked. -->
-{#if multiple}
+{#if "ticked" in props}
     <Select.Root
         type="multiple"
         {items}
-        bind:value={() => multiple, (next) => ontick?.(next)}
+        bind:value={() => props.ticked, (next) => props.ontick(next)}
     >
         {@render list()}
     </Select.Root>
@@ -66,8 +65,8 @@
         type="single"
         {items}
         bind:value={
-            () => value ?? "",
-            (next) => next && next !== value && onchoose?.(next)
+            () => props.value,
+            (next) => next && next !== props.value && props.onchoose(next)
         }
     >
         {@render list()}
@@ -122,7 +121,7 @@
                             <!-- As tall as the label's line, so it centres on it.
                              Several answers are boxes; one answer, a dot. -->
                             <span class="flex h-5 shrink-0 items-center">
-                                {#if multiple}
+                                {#if ticked}
                                     <span
                                         class={[
                                             "flex size-4 items-center justify-center rounded-sm border",

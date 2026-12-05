@@ -13,6 +13,11 @@
         updates,
     }: { view: Extract<Screen, { screen: "setup" }>; updates: Updates } =
         $props()
+
+    /// The suggested folder's names, made from the path alone, a string, so
+    /// a flow event with the same folder does not fit the line again.
+    const suggested = $derived(view.offer?.suggested ?? null)
+    const names = $derived(suggested === null ? [] : places(suggested))
 </script>
 
 <!-- Centred under the same 28 px as Sync's screens; a screen too tall for
@@ -42,7 +47,7 @@
                     />
                     <span
                         class="grow truncate text-sm font-medium"
-                        {@attach fitText(places(view.offer.suggested))}
+                        {@attach fitText(names)}
                     ></span>
                     <span
                         class="flex h-8 shrink-0 items-center rounded-md px-2 text-xs font-medium text-muted transition-colors group-hover:bg-element group-hover:text-ink group-active:bg-fill"

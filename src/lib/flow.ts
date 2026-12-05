@@ -265,13 +265,22 @@ export type Said = {
     reason: string
     /// Something the app keeps doing by itself, said in a small pill.
     status: string | null
-    /// A link to Apple Devices in the Microsoft Store, beside Troubleshooting.
-    store?: true
-    /// The Troubleshooting answer to open, instead of the page's top.
-    answer?: "linux-usbmuxd"
+    /// Help pages that fit what went wrong, under it.
+    links?: Link[]
     /// A Check again button: the app will not try again by itself.
     again?: true
 }
+
+/// A help page, and the words of its link.
+export type Link = {
+    page: "troubleshooting" | "apple-devices" | "linux-usbmuxd"
+    label: string
+}
+
+/// The Troubleshooting page, for anything that went wrong.
+const TROUBLESHOOTING: Link[] = [
+    { page: "troubleshooting", label: "Troubleshooting" },
+]
 
 /// What the window shows. `setup` is drawn by Setup, before there is a
 /// folder; every other screen by Sync.
@@ -286,7 +295,7 @@ export type Screen =
     /// The phone will not talk to us yet, or its camera roll will not open.
     | { screen: "prompt"; said: Said }
     | { screen: "counting"; found: number }
-    | { screen: "current"; detail: string }
+    | { screen: "current"; detail: string; badge: "done" }
     | {
           screen: "ready"
           /// Numbers, not words: the window counts from one to the next when
@@ -294,12 +303,15 @@ export type Screen =
           items: number
           bytes: number
           details: string
-          /// Worth saying before Import, but not worth refusing over. Short:
-          /// the run will stop when the disk is too full; a note is advice.
-          /// Said under the button. `again` adds Check again: the app
-          /// will not try again by itself.
+          /// Import waits: an update is installing, and the restart would
+          /// end the copy.
+          blocked: boolean
+          /// Worth saying before Import, but not worth refusing over, under
+          /// the button. `space`: the run will stop when the disk is too
+          /// full; a note is advice. `again` adds Check again: the app will
+          /// not try again by itself.
           warning: {
-              tone: "short" | "note"
+              tone: "space" | "note"
               text: string
               again?: true
           } | null
@@ -318,16 +330,28 @@ export type Screen =
           /// What the machine said, when the run failed or a file would not
           /// copy.
           reason: string
-          badge: "done" | "stopped" | "full" | "unplugged" | "trouble"
+          badge: Badge
           /// The one button: go on with what is left, or look again once
           /// nothing is left. "later" is Continue, shown but not yet usable:
-          /// what is left is being counted, or the phone must be connected,
-          /// trusted or unlocked first. "reading" is no button while the
-          /// camera roll is read: the line under them turns a spinner.
+          /// what is left is being counted, the phone must be connected,
+          /// trusted or unlocked first, or an update is installing.
+          /// "reading" is no button while the camera roll is read: the line
+          /// under them turns a spinner.
           next: "continue" | "later" | "rescan" | "reading" | null
+          /// What Continue is called: Import after a run that copied
+          /// nothing, which it starts again.
+          button: "Import" | "Continue"
           /// What to do now, under the buttons.
           after: string
       }
+
+/// The mark on the front print of a report: how the run ended.
+export type Badge = "done" | "stopped" | "full" | "unplugged" | "trouble"
+
+/// The words with their first letter in capitals.
+export function capital(words: string) {
+    return words.charAt(0).toUpperCase() + words.slice(1)
+}
 
 /// What a folder takes in, as the window says it, short enough for one line:
 /// "All media", "No screenshots", "Videos only", or "3 of 6 kinds". A Live
@@ -347,7 +371,7 @@ export function named(takes: Takes) {
               : on.length === 1 && first
                 ? `${first.noun} only`
                 : `${on.length} of ${kinds.length} kinds`
-    return `${words.charAt(0).toUpperCase()}${words.slice(1)}`
+    return capital(words)
 }
 
 /// The footer's summary of the Options: "Any date, all media". The media types
@@ -543,9 +567,15 @@ const WAITING: Record<Waiting, Omit<Said, "reason">> = {
               ? "The iPhone is plugged in, but usbmuxd does not answer. Restart usbmuxd, or install it if it is missing."
               : "Open Apple Devices, then plug the iPhone in again. If you do not have it, get it from the Microsoft Store.",
         status: "Checking again every few seconds",
-        ...(!mac && !linux && { store: true }),
         // Commands are typed from the help, where they can be copied.
-        ...(linux && { answer: "linux-usbmuxd" as const }),
+        links: linux
+            ? [{ page: "linux-usbmuxd", label: "How to fix usbmuxd" }]
+            : mac
+              ? TROUBLESHOOTING
+              : [
+                    { page: "apple-devices", label: "Get Apple Devices" },
+                    ...TROUBLESHOOTING,
+                ],
     },
     missing: {
         art: "phone",
@@ -575,6 +605,7 @@ const WAITING: Record<Waiting, Omit<Said, "reason">> = {
     },
     failed: {
         art: "trouble",
+        links: TROUBLESHOOTING,
         title: "Cannot connect to the iPhone",
         detail: mac
             ? "Unplug the iPhone, unlock it, and plug it in again. Rollport keeps trying."
@@ -608,7 +639,6 @@ export function needs(source: Source): Said | null {
     }
 }
 
-/// What the window shows, worked out from the facts. The first match wins.
 /// The photos a screen shows on its prints, front first, each keyed by its
 /// phone and its path there (two phones each have an IMG_0001), with what it
 /// is. On ready, the newest of what is new; on a report, the newest its run
@@ -650,6 +680,7 @@ export function prints(flow: Flow, shown: Screen) {
     return { still, latest: latest && udid ? on(udid)(latest) : null }
 }
 
+/// What the window shows, worked out from the facts. The first match wins.
 export function screen(flow: Flow): Screen {
     const { folder, roll, run } = flow
     const need = needs(flow.source)
@@ -682,7 +713,7 @@ export function screen(flow: Flow): Screen {
     // What the last run did outranks what the cable is doing now: pulling the
     // cable is the first thing anybody does once a copy finishes.
     if (run?.run === "finished")
-        return report(run, flow.source, roll, folder.free)
+        return report(run, flow.source, roll, folder.free, installing(flow))
 
     if (need) return { screen: "prompt", said: need }
 
@@ -705,6 +736,7 @@ export function screen(flow: Flow): Screen {
             screen: "prompt",
             said: {
                 art: "trouble",
+                links: TROUBLESHOOTING,
                 title: "Cannot read the camera roll",
                 detail: "Unlock the iPhone. Rollport keeps trying.",
                 reason: roll.failed.need === "failed" ? roll.failed.reason : "",
@@ -723,6 +755,7 @@ export function screen(flow: Flow): Screen {
             screen: "prompt",
             said: {
                 art: "trouble",
+                links: TROUBLESHOOTING,
                 title: "Cannot tell which photos are hidden",
                 detail: "Rollport could not read Photos on the iPhone. Check again, or choose Hidden album in Options to import everything.",
                 reason: "",
@@ -736,6 +769,7 @@ export function screen(flow: Flow): Screen {
 
         return {
             screen: "current",
+            badge: "done",
             detail: `${here(roll.all.items)}${last === null ? "" : ` Last import ${since(last)}.`}`,
         }
     }
@@ -744,13 +778,14 @@ export function screen(flow: Flow): Screen {
     // and what it weighs. A full disk is said first: it will stop the run.
     return {
         screen: "ready",
+        blocked: installing(flow),
         items: roll.new.items,
         bytes: roll.new.bytes,
         details: breakdown(roll.new),
         warning:
             roll.new.bytes > folder.free
                 ? {
-                      tone: "short",
+                      tone: "space",
                       text: `Free up ${size(roll.new.bytes - folder.free)}, or choose fewer dates or media types in Options.`,
                   }
                 : roll.undated
@@ -779,6 +814,7 @@ function folderStep(
         screen: "setup",
         said: {
             art: broken ? "trouble" : "folder",
+            links: broken ? TROUBLESHOOTING : [],
             title: broken
                 ? "Cannot use this folder"
                 : opening
@@ -811,71 +847,33 @@ const GO_ON: Record<Need["need"], string> = {
 
 /// What the last run did: a short title, then what happened and what it
 /// cost, then what is left or what went wrong; and the one thing to do next.
+/// An update is installing: the restart that ends it would end a copy too.
+function installing(flow: Flow) {
+    return flow.updates.newer?.stage === "installing"
+}
+
 function report(
     run: Report,
     source: Source,
     roll: Roll | null,
     free: number,
+    blocked: boolean,
 ): Extract<Screen, { screen: "done" }> {
     const { imported, trouble, bytes, seconds } = run
     const left = roll?.roll === "done" ? roll.new.items : null
     const chosen = source.source === "listed" ? source.chosen : null
-    const ready = chosen?.state === "ready"
     // A locked phone answers, but not with its files.
-    const unreadable = roll?.roll === "reading" && roll.failed !== null
-    const unlock = roll?.roll === "reading" && roll.failed?.need === "unlock"
-    // After a run that copied nothing, the Import button says it all.
-    const goOn = imported > 0 ? "Continue imports what is left." : ""
+    const failed = roll?.roll === "reading" ? roll.failed : null
     // A run that did not do all of it goes on once its phone can be read.
     const unfinished = run.end !== "done" || trouble !== null
     const cost = imported > 0 ? `${size(bytes)} in ${elapsed(seconds)}. ` : ""
 
-    const next: Pick<
-        Extract<Screen, { screen: "done" }>,
-        "next" | "after"
-    > = ready && left === null
-        ? {
-              // A run that did not do all of it most likely leaves some.
-              next: unfinished ? "later" : unreadable ? null : "reading",
-              after: unlock
-                  ? unfinished
-                      ? "Unlock the iPhone to continue."
-                      : "Unlock the iPhone to look for new photos."
-                  : unreadable
-                    ? "Cannot read the camera roll. Rollport keeps trying."
-                    : unfinished
-                      ? goOn
-                      : "Looking through the camera roll…",
-          }
-        : ready && left
-          ? {
-                next: "continue",
-                after: goOn,
-            }
-          : ready
-            ? {
-                  next: "rescan",
-                  after: "You can unplug the iPhone.",
-              }
-            : chosen?.state === "waiting" && unfinished
-              ? {
-                    next: "later",
-                    after: GO_ON[chosen.need.need],
-                }
-              : unfinished
-                ? {
-                      next: "later",
-                      after: "Connect the iPhone again to continue.",
-                  }
-                : chosen
-                  ? {
-                        next: null,
-                        after: "You can unplug the iPhone.",
-                    }
-                  : {
-                        next: null,
-                        after: "Connect the iPhone to look for new photos.",
-                    }
+    const after = following(chosen, left, failed, unfinished, imported > 0)
+    const next = {
+        ...after,
+        next: blocked && after.next === "continue" ? "later" : after.next,
+        button: imported > 0 ? "Continue" : "Import",
+    } as const
 
     if (run.end === "busy") {
         return {
@@ -923,7 +921,7 @@ function report(
     // left, because that is what Continue will do.
     const rest =
         left === null
-            ? ready && !unreadable
+            ? chosen?.state === "ready" && !failed
                 ? "Counting what is left…"
                 : ""
             : left
@@ -960,11 +958,9 @@ function report(
     // between one bad photo and a phone that locked halfway.
     if (trouble) {
         const { failed, name, reason } = trouble
-        const upper = (said: string) =>
-            said.charAt(0).toUpperCase() + said.slice(1)
         const which =
             failed === 1
-                ? `${name ? upper(name) : "A photo or video"} could not be copied and is still on the iPhone.`
+                ? `${name ? capital(name) : "A photo or video"} could not be copied and is still on the iPhone.`
                 : `${count(failed)} photos or videos could not be copied and are still on the iPhone.${name ? ` The first was ${name}.` : ""}`
 
         return {
@@ -994,6 +990,59 @@ function report(
         badge: "done",
         screen: "done",
         ...next,
+    }
+}
+
+/// The report's button, and the line under it.
+function following(
+    chosen: Device | null,
+    left: number | null,
+    failed: Need | null,
+    unfinished: boolean,
+    copied: boolean,
+): Pick<Extract<Screen, { screen: "done" }>, "next" | "after"> {
+    // After a run that copied nothing, the Import button says it all.
+    const goOn = copied ? "Continue imports what is left." : ""
+
+    if (chosen?.state === "ready") {
+        // A run that did not do all of it most likely leaves some.
+        if (left === null) {
+            if (failed?.need === "unlock")
+                return {
+                    next: unfinished ? "later" : null,
+                    after: unfinished
+                        ? "Unlock the iPhone to continue."
+                        : "Unlock the iPhone to look for new photos.",
+                }
+            if (failed)
+                return {
+                    next: unfinished ? "later" : null,
+                    after: "Cannot read the camera roll. Rollport keeps trying.",
+                }
+            if (unfinished) return { next: "later", after: goOn }
+            return {
+                next: "reading",
+                after: "Looking through the camera roll…",
+            }
+        }
+        if (left > 0) return { next: "continue", after: goOn }
+        return { next: "rescan", after: "You can unplug the iPhone." }
+    }
+
+    if (unfinished)
+        return {
+            next: "later",
+            after:
+                chosen?.state === "waiting"
+                    ? GO_ON[chosen.need.need]
+                    : "Connect the iPhone again to continue.",
+        }
+
+    return {
+        next: null,
+        after: chosen
+            ? "You can unplug the iPhone."
+            : "Connect the iPhone to look for new photos.",
     }
 }
 

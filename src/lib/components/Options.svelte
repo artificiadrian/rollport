@@ -11,6 +11,7 @@
         KINDS,
         LAYOUTS,
         count,
+        capital,
         keyOf,
         named,
         tell,
@@ -114,9 +115,7 @@
         LAYOUTS.find((option) => option.layout === folder.layout),
     )
 
-    const own = $derived(
-        asked || !LAYOUTS.some((option) => option.layout === folder.layout),
-    )
+    const own = $derived(asked || !preset)
 
     async function pickLayout(value: string) {
         trouble = ""
@@ -184,10 +183,7 @@
             value: kind,
             // A Live Photo's videos are part of it: ticked under it, and only
             // while it is.
-            label:
-                kind === "liveVideos"
-                    ? "With their videos"
-                    : `${noun.charAt(0).toUpperCase()}${noun.slice(1)}`,
+            label: kind === "liveVideos" ? "With their videos" : capital(noun),
             icon: ICONS[kind],
             aside: roll ? `${count(roll.counts[kind])} new` : undefined,
             indent: kind === "liveVideos",
@@ -282,7 +278,7 @@
     </div>
 
     <Menu
-        multiple={folder.takes}
+        ticked={folder.takes}
         ontick={tickKinds}
         items={kinds}
         label="Media types, saved with this folder"

@@ -18,7 +18,13 @@
         type Flow,
     } from "./lib/flow"
 
-    let flow = $state<Flow>(QUIET)
+    // Only ever replaced, never changed in place: the window keeps no truth
+    // of its own.
+    let flow = $state.raw<Flow>(QUIET)
+
+    /// A flow has come from Rust. Until then QUIET is made up, and the first
+    /// real screen lands without a transition from it.
+    let arrived = false
 
     /// Where WebKitGTK aborts on a view transition; Rust says so before the
     /// page runs (lib.rs).
@@ -36,6 +42,12 @@
     /// change: the prints slide to their new place and the rest cross-fades.
     /// Progress within a screen lands as it is, many times a second.
     function land(next: Flow) {
+        if (!arrived) {
+            arrived = true
+            flow = next
+            return
+        }
+
         // A transition on its way lands the newest flow, not the one that
         // started it: a later one must not be undone by an earlier.
         if (pending) {
@@ -59,20 +71,31 @@
         // own glide (Sync.svelte) would move it a second time underneath.
         const root = document.documentElement
         root.classList.add("switching")
-        document
-            .startViewTransition(async () => {
-                flow = pending ?? next
-                pending = null
-                await tick()
-            })
-            .finished.finally(() => root.classList.remove("switching"))
+        const transition = document.startViewTransition(async () => {
+            flow = pending ?? next
+            pending = null
+            await tick()
+        })
+        latest = transition
+        // A later transition skips this one, and keeps the class until it
+        // ends itself.
+        transition.finished.finally(() => {
+            if (latest === transition) root.classList.remove("switching")
+        })
     }
+
+    /// The last view transition started.
+    let latest: ViewTransition | null = null
 
     /// The newest flow while a view transition waits to draw it.
     let pending: Flow | null = null
 
     /// What had keyboard focus before the screen last changed.
     let focused: Element | null = null
+
+    /// The screen's name, and the one before this flow.
+    const named = $derived(view.screen)
+    let before: string | null = null
 
     $effect.pre(() => {
         void view
@@ -85,8 +108,15 @@
     // when it has none. Focus that is elsewhere is left where it is.
     $effect(() => {
         void view
+        const changed = named !== before
+        before = named
         if (!focused) return
-        if (focused.isConnected && !focused.hasAttribute("data-stage")) return
+        // A click on the stage's empty space focuses the stage; that is not
+        // lost focus unless the screen around it changed.
+        const lost =
+            !focused.isConnected ||
+            (changed && focused.hasAttribute("data-stage"))
+        if (!lost) return
 
         const stage = document.querySelector<HTMLElement>("[data-stage]")
         // A greyed button cannot take the focus, and it would stay nowhere.
@@ -137,8 +167,9 @@
                 )
             case "current":
                 return sentences("Up to date", view.detail)
+            // Once, so silence after a prompt does not read as nothing.
             case "counting":
-                return ""
+                return "Reading the camera roll."
         }
     })
 
@@ -215,7 +246,7 @@
             .then((first) => {
                 // Rust worked that answer out before it published anything that
                 // landed while it was on its way here. The newer one wins.
-                if (!heard) flow = first
+                if (!heard) land(first)
             })
             .catch((e) => console.error("flow", e))
 

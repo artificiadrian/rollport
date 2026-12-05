@@ -79,7 +79,7 @@ body {
     }
 }
 
-/* Screen changes (see land() in +page.svelte): quick, and the prints ease
+/* Screen changes (see land() in App.svelte): quick, and the prints ease
    into place rather than spring. */
 ::view-transition-group(*),
 ::view-transition-old(*),

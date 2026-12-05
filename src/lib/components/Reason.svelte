@@ -1,4 +1,6 @@
 <script lang="ts">
+    import { capital } from "../flow"
+
     // Why something went wrong, in the words the OS used.
     let { reason }: { reason: string } = $props()
 </script>
@@ -10,5 +12,5 @@
     title={reason}
 >
     <!-- A capital in code: ::first-letter does not reach into the clamp's box. -->
-    {reason.charAt(0).toUpperCase() + reason.slice(1)}
+    {capital(reason)}
 </p>
