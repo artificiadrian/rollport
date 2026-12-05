@@ -5,9 +5,11 @@
     import LoaderCircle from "@lucide/svelte/icons/loader-circle"
     import Lock from "@lucide/svelte/icons/lock"
     import TriangleAlert from "@lucide/svelte/icons/triangle-alert"
+    import RotateCw from "@lucide/svelte/icons/rotate-cw"
+    import Button from "./Button.svelte"
     import HelpLink from "./HelpLink.svelte"
     import Reason from "./Reason.svelte"
-    import type { Said } from "../flow"
+    import { tell, type Said } from "../flow"
 
     let {
         said,
@@ -93,6 +95,13 @@
 {/if}
 
 {@render children?.()}
+
+{#if said.again}
+    <Button variant="main" onclick={() => tell("rescan")} class="mt-6">
+        <RotateCw size={14} aria-hidden="true" />
+        Check again
+    </Button>
+{/if}
 
 {#if said.status}
     <span

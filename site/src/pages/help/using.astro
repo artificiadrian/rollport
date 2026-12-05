@@ -107,17 +107,21 @@ const shortcuts = [
             The date in a name is the date the Photos app shows for the photo,
             in the time zone where it was taken. The file's modified date, and
             its created date on a Mac or Windows, are set to it too. If Rollport
-            cannot read the dates from Photos, it says so before the import and
-            uses the date each file was saved on the iPhone. If two files would
-            get the same name, the second gets <code>_1</code> before its
-            extension, the next <code>_2</code>, and so on.
+            cannot read Photos on the iPhone, it says so before the import, with
+            a button to try again. If you import anyway, each file is dated by
+            when it was saved on the iPhone, and photos in Recently Deleted come
+            along. A folder that leaves the Hidden album on the iPhone cannot
+            import until Photos can be read. If two files would get the same
+            name, the second gets <code>_1</code> before its extension, the next{" "}
+            <code>_2</code>, and so on.
         </p>
         <p>
             A photo or video you edited in Photos comes twice: the original, and
             the edit with an E in its name, such as <code>IMG_E2739.JPG</code>.
             Photos in <b>Recently Deleted</b>, and the frames of a burst you did
-            not keep, are not imported. A photo you took a few seconds ago may
-            not be finished on the iPhone yet. It comes with the next import.
+            not keep, are not imported while Photos can be read. A photo you
+            took a few seconds ago may not be finished on the iPhone yet. It
+            comes with the next import.
         </p>
         <p>
             To write a pattern of your own, choose <b>A pattern of your own</b>{" "}

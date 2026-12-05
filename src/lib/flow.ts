@@ -269,6 +269,8 @@ export type Said = {
     store?: true
     /// The Troubleshooting answer to open, instead of the page's top.
     answer?: "linux-usbmuxd"
+    /// A Check again button: the app will not try again by itself.
+    again?: true
 }
 
 /// What the window shows. `setup` is drawn by Setup, before there is a
@@ -294,7 +296,13 @@ export type Screen =
           details: string
           /// Worth saying before Import, but not worth refusing over. Short:
           /// the run will stop when the disk is too full; a note is advice.
-          warning: { tone: "short" | "note"; text: string } | null
+          /// Said under the button. `again` adds Check again: the app
+          /// will not try again by itself.
+          warning: {
+              tone: "short" | "note"
+              text: string
+              again?: true
+          } | null
       }
     | {
           screen: "importing"
@@ -556,7 +564,7 @@ const WAITING: Record<Waiting, Omit<Said, "reason">> = {
     unlock: {
         art: "lock",
         title: "Unlock the iPhone",
-        detail: "Unlock it with your passcode. It then asks whether to trust this computer.",
+        detail: "Unlock it with your passcode. If it asks whether to trust this computer, tap Trust.",
         status: "Waiting for the iPhone",
     },
     replug: {
@@ -716,9 +724,10 @@ export function screen(flow: Flow): Screen {
             said: {
                 art: "trouble",
                 title: "Cannot tell which photos are hidden",
-                detail: "Rollport could not read Photos on the iPhone, and leaves the Hidden album there. Plug the iPhone in again, or choose Hidden album under Media types in Options to import everything.",
+                detail: "Rollport could not read Photos on the iPhone. Check again, or choose Hidden album in Options to import everything.",
                 reason: "",
                 status: null,
+                again: true,
             },
         }
 
@@ -747,7 +756,8 @@ export function screen(flow: Flow): Screen {
                 : roll.undated
                   ? {
                         tone: "note",
-                        text: "Rollport could not read the dates from Photos. Files will be dated by when they were saved on the iPhone.",
+                        text: "Could not read Photos: files are dated as saved, and Recently Deleted comes along.",
+                        again: true,
                     }
                   : folder.network
                     ? {

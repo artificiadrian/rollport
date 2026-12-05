@@ -52,7 +52,7 @@
 
     const id = $props.id()
 
-    const from = $derived(range.range === "between" ? range.from : daysAgo(7))
+    const from = $derived(range.range === "between" ? range.from : daysAgo(6))
     const to = $derived(range.range === "between" ? range.to : daysAgo(0))
 
     function pickDate(value: string) {

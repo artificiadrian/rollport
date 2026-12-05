@@ -844,6 +844,15 @@
                                 aria-hidden="true"
                             />
                         {/if}{view.warning.text}
+                        {#if view.warning.again}
+                            <button
+                                type="button"
+                                onclick={() => tell("rescan")}
+                                class="rounded px-1 underline decoration-faint underline-offset-2 transition-colors hover:text-ink hover:decoration-current"
+                            >
+                                Check again
+                            </button>
+                        {/if}
                     </p>
                 {/if}
             </div>

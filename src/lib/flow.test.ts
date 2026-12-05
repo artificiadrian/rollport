@@ -555,7 +555,7 @@ describe("which screen wins", () => {
             }),
         )
         assert.ok(shown.screen === "ready")
-        assert.match(shown.warning?.text ?? "", /dates from Photos/)
+        assert.match(shown.warning?.text ?? "", /Could not read Photos/)
     })
 
     test("without Photos, a folder that leaves hidden photos does not import", () => {
