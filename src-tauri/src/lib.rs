@@ -17,7 +17,7 @@ use tauri::{
 use library::{Library, read_folder};
 use phone::{copy_all, walk, watch};
 use state::{
-    End, Flow, Folder, FolderFacts, Import, Need, Next, Range, Reading, Report, State, Takes,
+    End, Flow, Folder, FolderFacts, Import, Need, Next, Range, Reading, Report, Run, State, Takes,
 };
 
 trait Context<T> {
@@ -127,7 +127,7 @@ fn held(app: &AppHandle) -> MutexGuard<'_, Held> {
 }
 
 /// Look at the state without changing it.
-pub fn peek<T>(app: &AppHandle, look: impl FnOnce(&State) -> T) -> T {
+pub(crate) fn peek<T>(app: &AppHandle, look: impl FnOnce(&State) -> T) -> T {
     look(&held(app).state)
 }
 
@@ -161,12 +161,8 @@ fn resend(app: &AppHandle, change: impl FnOnce(&mut State), patch: impl FnOnce(&
 }
 
 /// How far the copy has got. Progress changes nothing but the run.
-pub fn progressed(app: &AppHandle, progress: state::Progress) {
-    resend(
-        app,
-        |state| state.progress(progress),
-        |state, view| view.run = state.run.clone(),
-    );
+pub(crate) fn progressed(app: &AppHandle, progress: state::Progress) {
+    resend(app, |state| state.progress(progress), State::patch_run);
 }
 
 /// Run a task; a panic becomes that task's failure.
@@ -328,15 +324,16 @@ async fn start_import(app: AppHandle) {
             return follow(&app, next);
         }
         Err(Need::Failed { reason }) => Report::ended(&udid, End::Failed { reason }),
-    }
-    .described(&about);
+    };
 
     // The folder is a library now, or holds more than it did, and it is the
     // one that knows how much room is left. Landed with the report, so the
     // report never shows beside the old count.
     let read = facts(&app, &path).await;
-    note(&app, &format!("import finished\n{}", report.details));
-    let next = with(&app, |state| state.copied(report, &path, read));
+    let next = with(&app, |state| state.copied(report, &about, &path, read));
+    if let Some(Run::Finished(report)) = peek(&app, |state| state.run.clone()) {
+        note(&app, &format!("import finished\n{}", report.details));
+    }
 
     follow(&app, next)
 }
@@ -906,7 +903,7 @@ async fn install_update(app: AppHandle) {
                 resend(
                     &app,
                     |state| state.downloading(ticket, got, total),
-                    |state, view| view.updates = state.updates(),
+                    State::patch_updates,
                 );
             }
         },

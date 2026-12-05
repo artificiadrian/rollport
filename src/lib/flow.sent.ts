@@ -1122,13 +1122,13 @@ export const SENT = [
       },
       "counts": {
         "livePhotos": 0,
-        "liveVideos": 0,
+        "liveVideos": 1,
         "photos": 1,
         "screenRecordings": 0,
         "screenshots": 0,
-        "videos": 2
+        "videos": 1
       },
-      "hidden": 0,
+      "hidden": 1,
       "new": {
         "bytes": 4,
         "edits": 1,
@@ -1354,7 +1354,7 @@ export const SENT = [
     "roll": null,
     "run": {
       "bytes": 1,
-      "details": "",
+      "details": "Ended: done\nImported: 12\nNot copied: 0\n",
       "end": "done",
       "imported": 12,
       "newest": [
@@ -1399,7 +1399,7 @@ export const SENT = [
     },
     "presets": [
       {
-        "items": 3,
+        "items": 4,
         "range": {
           "range": "everything"
         }
@@ -1431,19 +1431,25 @@ export const SENT = [
     },
     "roll": {
       "all": {
-        "bytes": 4,
+        "bytes": 5,
         "edits": 1,
-        "files": 4,
-        "items": 3,
+        "files": 5,
+        "items": 4,
         "kinds": {
           "livePhotos": 0,
           "liveVideos": 0,
-          "photos": 1,
+          "photos": 2,
           "screenRecordings": 0,
           "screenshots": 0,
           "videos": 1
         },
         "newest": [
+          {
+            "edit": false,
+            "kind": "photos",
+            "name": "IMG_0004.HEIC",
+            "path": "/DCIM/100APPLE/IMG_0004.HEIC"
+          },
           {
             "edit": true,
             "kind": "photos",
@@ -1455,38 +1461,38 @@ export const SENT = [
             "kind": "videos",
             "name": "IMG_0002.MOV",
             "path": "/DCIM/100APPLE/IMG_0002.MOV"
-          },
-          {
-            "edit": false,
-            "kind": "photos",
-            "name": "IMG_0001.HEIC",
-            "path": "/DCIM/100APPLE/IMG_0001.HEIC"
           }
         ]
       },
       "counts": {
         "livePhotos": 0,
-        "liveVideos": 0,
-        "photos": 1,
+        "liveVideos": 1,
+        "photos": 2,
         "screenRecordings": 0,
         "screenshots": 0,
-        "videos": 2
+        "videos": 1
       },
-      "hidden": 0,
+      "hidden": 1,
       "new": {
-        "bytes": 4,
+        "bytes": 5,
         "edits": 1,
-        "files": 4,
-        "items": 3,
+        "files": 5,
+        "items": 4,
         "kinds": {
           "livePhotos": 0,
           "liveVideos": 0,
-          "photos": 1,
+          "photos": 2,
           "screenRecordings": 0,
           "screenshots": 0,
           "videos": 1
         },
         "newest": [
+          {
+            "edit": false,
+            "kind": "photos",
+            "name": "IMG_0004.HEIC",
+            "path": "/DCIM/100APPLE/IMG_0004.HEIC"
+          },
           {
             "edit": true,
             "kind": "photos",
@@ -1498,12 +1504,6 @@ export const SENT = [
             "kind": "videos",
             "name": "IMG_0002.MOV",
             "path": "/DCIM/100APPLE/IMG_0002.MOV"
-          },
-          {
-            "edit": false,
-            "kind": "photos",
-            "name": "IMG_0001.HEIC",
-            "path": "/DCIM/100APPLE/IMG_0001.HEIC"
           }
         ]
       },
@@ -1620,13 +1620,13 @@ export const SENT = [
       },
       "counts": {
         "livePhotos": 0,
-        "liveVideos": 0,
+        "liveVideos": 1,
         "photos": 1,
         "screenRecordings": 0,
         "screenshots": 0,
-        "videos": 2
+        "videos": 1
       },
-      "hidden": 0,
+      "hidden": 1,
       "new": {
         "bytes": 4,
         "edits": 1,
@@ -1777,13 +1777,13 @@ export const SENT = [
       },
       "counts": {
         "livePhotos": 0,
-        "liveVideos": 0,
+        "liveVideos": 1,
         "photos": 1,
         "screenRecordings": 0,
         "screenshots": 0,
-        "videos": 2
+        "videos": 1
       },
-      "hidden": 0,
+      "hidden": 1,
       "new": {
         "bytes": 4,
         "edits": 1,
@@ -1936,13 +1936,13 @@ export const SENT = [
       },
       "counts": {
         "livePhotos": 0,
-        "liveVideos": 0,
+        "liveVideos": 1,
         "photos": 1,
         "screenRecordings": 0,
         "screenshots": 0,
-        "videos": 2
+        "videos": 1
       },
-      "hidden": 0,
+      "hidden": 1,
       "new": {
         "bytes": 4,
         "edits": 1,
@@ -2093,13 +2093,13 @@ export const SENT = [
       },
       "counts": {
         "livePhotos": 0,
-        "liveVideos": 0,
+        "liveVideos": 1,
         "photos": 1,
         "screenRecordings": 0,
         "screenshots": 0,
-        "videos": 2
+        "videos": 1
       },
-      "hidden": 0,
+      "hidden": 1,
       "new": {
         "bytes": 4,
         "edits": 1,
@@ -2251,13 +2251,13 @@ export const SENT = [
       },
       "counts": {
         "livePhotos": 0,
-        "liveVideos": 0,
+        "liveVideos": 1,
         "photos": 1,
         "screenRecordings": 0,
         "screenshots": 0,
-        "videos": 2
+        "videos": 1
       },
-      "hidden": 0,
+      "hidden": 1,
       "new": {
         "bytes": 4,
         "edits": 1,
@@ -2320,6 +2320,176 @@ export const SENT = [
         "stage": "manual",
         "version": "9.9.9"
       }
+    }
+  },
+  {
+    "folder": {
+      "folder": "known",
+      "free": 18446744073709551615,
+      "frozen": false,
+      "lastImport": null,
+      "layout": "{taken:%Y-%m-%d_%H-%M-%S}_{name}",
+      "network": false,
+      "path": "/tmp/x",
+      "takes": [
+        "photos",
+        "livePhotos",
+        "liveVideos",
+        "videos",
+        "screenshots",
+        "screenRecordings"
+      ]
+    },
+    "presets": [
+      {
+        "items": null,
+        "range": {
+          "range": "everything"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 7,
+          "range": "last"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 30,
+          "range": "last"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 365,
+          "range": "last"
+        }
+      }
+    ],
+    "range": {
+      "range": "everything"
+    },
+    "roll": {
+      "failed": null,
+      "latest": null,
+      "roll": "reading",
+      "seen": 0
+    },
+    "run": {
+      "bytes": 1,
+      "details": "Ended: done\nImported: 10\nNot copied: 2\n  a file: the copy stopped unexpectedly\n  IMG_0002.MOV: timed out\n",
+      "end": "done",
+      "imported": 10,
+      "newest": [],
+      "run": "finished",
+      "seconds": 1,
+      "trouble": {
+        "failed": 2,
+        "name": "",
+        "reason": "the copy stopped unexpectedly"
+      },
+      "udid": "a"
+    },
+    "source": {
+      "chosen": {
+        "name": "iPhone",
+        "state": "ready",
+        "udid": "a",
+        "version": "26.1"
+      },
+      "devices": [
+        {
+          "name": "iPhone",
+          "state": "ready",
+          "udid": "a",
+          "version": "26.1"
+        }
+      ],
+      "source": "listed"
+    },
+    "updates": {
+      "check": true,
+      "newer": null
+    }
+  },
+  {
+    "folder": {
+      "folder": "known",
+      "free": 18446744073709551615,
+      "frozen": false,
+      "lastImport": null,
+      "layout": "{taken:%Y-%m-%d_%H-%M-%S}_{name}",
+      "network": false,
+      "path": "/tmp/x",
+      "takes": [
+        "photos",
+        "livePhotos",
+        "liveVideos",
+        "videos",
+        "screenshots",
+        "screenRecordings"
+      ]
+    },
+    "presets": [
+      {
+        "items": null,
+        "range": {
+          "range": "everything"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 7,
+          "range": "last"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 30,
+          "range": "last"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 365,
+          "range": "last"
+        }
+      }
+    ],
+    "range": {
+      "range": "everything"
+    },
+    "roll": null,
+    "run": {
+      "bytes": 0,
+      "done": 0,
+      "eta": null,
+      "latest": null,
+      "run": "copying",
+      "total": 3,
+      "totalBytes": 4
+    },
+    "source": {
+      "chosen": null,
+      "devices": [
+        {
+          "name": "iPhone",
+          "state": "ready",
+          "udid": "b",
+          "version": "26.1"
+        }
+      ],
+      "source": "listed"
+    },
+    "updates": {
+      "check": true,
+      "newer": null
     }
   },
   {
@@ -2409,13 +2579,13 @@ export const SENT = [
       },
       "counts": {
         "livePhotos": 0,
-        "liveVideos": 0,
+        "liveVideos": 1,
         "photos": 1,
         "screenRecordings": 0,
         "screenshots": 0,
-        "videos": 2
+        "videos": 1
       },
-      "hidden": 0,
+      "hidden": 1,
       "new": {
         "bytes": 4,
         "edits": 1,
@@ -2571,13 +2741,13 @@ export const SENT = [
       },
       "counts": {
         "livePhotos": 0,
-        "liveVideos": 0,
+        "liveVideos": 1,
         "photos": 1,
         "screenRecordings": 0,
         "screenshots": 0,
-        "videos": 2
+        "videos": 1
       },
-      "hidden": 0,
+      "hidden": 1,
       "new": {
         "bytes": 4,
         "edits": 1,
@@ -2730,13 +2900,13 @@ export const SENT = [
       },
       "counts": {
         "livePhotos": 0,
-        "liveVideos": 0,
+        "liveVideos": 1,
         "photos": 1,
         "screenRecordings": 0,
         "screenshots": 0,
-        "videos": 2
+        "videos": 1
       },
-      "hidden": 0,
+      "hidden": 1,
       "new": {
         "bytes": 4,
         "edits": 1,
@@ -2888,13 +3058,13 @@ export const SENT = [
       },
       "counts": {
         "livePhotos": 0,
-        "liveVideos": 0,
+        "liveVideos": 1,
         "photos": 1,
         "screenRecordings": 0,
         "screenshots": 0,
-        "videos": 2
+        "videos": 1
       },
-      "hidden": 0,
+      "hidden": 1,
       "new": {
         "bytes": 4,
         "edits": 1,
@@ -3055,13 +3225,13 @@ export const SENT = [
       },
       "counts": {
         "livePhotos": 0,
-        "liveVideos": 0,
+        "liveVideos": 1,
         "photos": 1,
         "screenRecordings": 0,
         "screenshots": 0,
-        "videos": 2
+        "videos": 1
       },
-      "hidden": 0,
+      "hidden": 1,
       "new": {
         "bytes": 4,
         "edits": 1,
@@ -3101,7 +3271,7 @@ export const SENT = [
     },
     "run": {
       "bytes": 1,
-      "details": "",
+      "details": "Ended: done\nImported: 12\nNot copied: 0\n",
       "end": "done",
       "imported": 12,
       "newest": [
@@ -3226,13 +3396,13 @@ export const SENT = [
       },
       "counts": {
         "livePhotos": 0,
-        "liveVideos": 0,
+        "liveVideos": 1,
         "photos": 1,
         "screenRecordings": 0,
         "screenshots": 0,
-        "videos": 2
+        "videos": 1
       },
-      "hidden": 0,
+      "hidden": 1,
       "new": {
         "bytes": 4,
         "edits": 1,
@@ -3272,7 +3442,7 @@ export const SENT = [
     },
     "run": {
       "bytes": 1,
-      "details": "",
+      "details": "Ended: stopped\nImported: 12\nNot copied: 0\n",
       "end": "stopped",
       "imported": 12,
       "newest": [
@@ -3397,13 +3567,13 @@ export const SENT = [
       },
       "counts": {
         "livePhotos": 0,
-        "liveVideos": 0,
+        "liveVideos": 1,
         "photos": 1,
         "screenRecordings": 0,
         "screenshots": 0,
-        "videos": 2
+        "videos": 1
       },
-      "hidden": 0,
+      "hidden": 1,
       "new": {
         "bytes": 4,
         "edits": 1,
@@ -3443,7 +3613,7 @@ export const SENT = [
     },
     "run": {
       "bytes": 1,
-      "details": "",
+      "details": "Ended: the disk was full\nImported: 12\nNot copied: 0\n",
       "end": "full",
       "imported": 12,
       "newest": [
@@ -3568,13 +3738,13 @@ export const SENT = [
       },
       "counts": {
         "livePhotos": 0,
-        "liveVideos": 0,
+        "liveVideos": 1,
         "photos": 1,
         "screenRecordings": 0,
         "screenshots": 0,
-        "videos": 2
+        "videos": 1
       },
-      "hidden": 0,
+      "hidden": 1,
       "new": {
         "bytes": 4,
         "edits": 1,
@@ -3614,7 +3784,7 @@ export const SENT = [
     },
     "run": {
       "bytes": 1,
-      "details": "",
+      "details": "Ended: the iPhone was unplugged\nImported: 12\nNot copied: 0\n",
       "end": "unplugged",
       "imported": 12,
       "newest": [
@@ -3739,13 +3909,13 @@ export const SENT = [
       },
       "counts": {
         "livePhotos": 0,
-        "liveVideos": 0,
+        "liveVideos": 1,
         "photos": 1,
         "screenRecordings": 0,
         "screenshots": 0,
-        "videos": 2
+        "videos": 1
       },
-      "hidden": 0,
+      "hidden": 1,
       "new": {
         "bytes": 4,
         "edits": 1,
@@ -3785,7 +3955,7 @@ export const SENT = [
     },
     "run": {
       "bytes": 1,
-      "details": "",
+      "details": "Ended: another import was writing into the folder\nImported: 0\nNot copied: 0\n",
       "end": "busy",
       "imported": 0,
       "newest": [
@@ -3910,13 +4080,13 @@ export const SENT = [
       },
       "counts": {
         "livePhotos": 0,
-        "liveVideos": 0,
+        "liveVideos": 1,
         "photos": 1,
         "screenRecordings": 0,
         "screenshots": 0,
-        "videos": 2
+        "videos": 1
       },
-      "hidden": 0,
+      "hidden": 1,
       "new": {
         "bytes": 4,
         "edits": 1,
@@ -3956,7 +4126,7 @@ export const SENT = [
     },
     "run": {
       "bytes": 1,
-      "details": "",
+      "details": "Ended: failed: the disk went away\nImported: 12\nNot copied: 0\n",
       "end": "failed",
       "imported": 12,
       "newest": [
@@ -4053,7 +4223,7 @@ export const SENT = [
     },
     "run": {
       "bytes": 1,
-      "details": "",
+      "details": "Ended: done\nImported: 12\nNot copied: 1\n  IMG_0001.HEIC: the file vanished\n",
       "end": "done",
       "imported": 12,
       "newest": [],

@@ -65,8 +65,9 @@ async fn within<T, E: std::fmt::Display>(
     }
 }
 
-/// The same, for a question the phone may refuse because it is locked: then
-/// the answer is to unlock it, which the window asks for calmly.
+/// The same, for opening a service, which a locked phone refuses: then the
+/// answer is to unlock it, which the window asks for calmly. Questions on a
+/// connection that is open never say the phone is locked; see `walk`.
 async fn asked<T>(
     what: &str,
     call: impl Future<Output = Result<T, IdeviceError>>,
@@ -77,12 +78,11 @@ async fn asked<T>(
     }
 }
 
-/// Why a question about one file beside /DCIM went unanswered. A lock or a
-/// silent phone would fail every later question the same way; a refusal is
-/// this file's.
+/// Why a question about one file beside /DCIM went unanswered. A silent
+/// phone would keep every later question waiting as long; a refusal is this
+/// file's.
 #[derive(Debug)]
 enum Fault {
-    Unlock,
     Silent(String),
     Refused(String),
 }
@@ -90,7 +90,6 @@ enum Fault {
 impl From<Fault> for Need {
     fn from(fault: Fault) -> Need {
         match fault {
-            Fault::Unlock => Need::Unlock,
             Fault::Silent(reason) | Fault::Refused(reason) => Need::Failed { reason },
         }
     }
@@ -173,15 +172,23 @@ pub async fn walk(
             (known, started.elapsed())
         }
     );
-    let mut media = walked?;
+    // Only opening a connection says the phone is locked: a question on one
+    // that is open just fails. So a part that failed asks once more whether
+    // it was a lock, and then the roll is read again once the phone opens,
+    // with its dates, edits and all.
+    let locked = || async { matches!(files_of(udid).await, Err(Need::Unlock)) };
+    let mut media = match walked {
+        Err(Need::Failed { .. }) if locked().await => return Err(Need::Unlock),
+        walked => walked?,
+    };
 
     let undated = match &known {
         Ok(known) => {
             settle(&mut media, known);
             None
         }
-        // Read again once it opens, with its dates.
         Err(Need::Unlock) => return Err(Need::Unlock),
+        Err(_) if locked().await => return Err(Need::Unlock),
         Err(reason) => {
             crate::note(
                 app,
@@ -198,12 +205,13 @@ pub async fn walk(
     let mut skipped = 0;
     if let Ok(known) = &known {
         match beside(udid, &media, known, &wanted).await {
+            Ok((_, missed)) if missed > 0 && locked().await => return Err(Need::Unlock),
             Ok((found, missed)) => {
                 media.extend(found);
                 skipped = missed;
             }
-            // Read again once it opens, edits and all.
             Err(Need::Unlock) => return Err(Need::Unlock),
+            Err(_) if locked().await => return Err(Need::Unlock),
             Err(reason) => crate::note(
                 app,
                 &format!("cannot read the edits or iCloud's originals: {reason}"),
@@ -229,7 +237,7 @@ pub async fn walk(
 }
 
 /// What `call` answers, or None when the file or folder is not on the phone.
-/// Any other error, such as a locked phone, is an error.
+/// Any other error is an error.
 async fn if_there<T>(
     what: &str,
     call: impl Future<Output = Result<T, IdeviceError>>,
@@ -237,10 +245,9 @@ async fn if_there<T>(
     match tokio::time::timeout(PATIENCE, call).await {
         Err(_) => Err(Fault::Silent(format!("{what}: no answer in time"))),
         Ok(Err(IdeviceError::Afc(AfcError::ObjectNotFound))) => Ok(None),
-        Ok(answered) => answered.map(Some).map_err(|e| match refusal(what, e) {
-            Need::Unlock => Fault::Unlock,
-            need => Fault::Refused(need.to_string()),
-        }),
+        Ok(answered) => answered
+            .map(Some)
+            .map_err(|e| Fault::Refused(format!("{what}: {e}"))),
     }
 }
 
@@ -374,11 +381,10 @@ async fn walk_dcim(app: &AppHandle, udid: &str, ticket: u64) -> Result<Vec<Media
     let mut latest = None;
 
     while let Some(directory) = pending.pop() {
-        // Every folder under /DCIM has to be readable. A phone that locks
-        // mid-walk fails the listing of whichever folder is next, and calling
-        // that "an entry that turned out to be a file" hands back a camera roll
-        // with a whole 10xAPPLE missing and nothing said about it.
-        let names = asked("cannot read the camera roll", afc.list_dir(&directory)).await?;
+        // Every folder under /DCIM has to be readable. Calling a listing
+        // that failed "an entry that turned out to be a file" would hand back
+        // a camera roll with a whole 10xAPPLE missing and nothing said.
+        let names = within("cannot read the camera roll", afc.list_dir(&directory)).await?;
 
         for name in names {
             if name == "." || name == ".." {
@@ -392,7 +398,7 @@ async fn walk_dcim(app: &AppHandle, udid: &str, ticket: u64) -> Result<Vec<Media
             // per entry. What has no extension is asked about — a dozen names
             // in a camera roll, and the alternative is guessing.
             let Some((_, extension)) = name.rsplit_once('.') else {
-                let info = asked("cannot read the camera roll", afc.get_file_info(&path)).await?;
+                let info = within("cannot read the camera roll", afc.get_file_info(&path)).await?;
 
                 if info.st_ifmt == "S_IFDIR" {
                     pending.push(path)
@@ -405,7 +411,7 @@ async fn walk_dcim(app: &AppHandle, udid: &str, ticket: u64) -> Result<Vec<Media
                 continue;
             }
 
-            let info = asked("cannot read the camera roll", afc.get_file_info(&path)).await?;
+            let info = within("cannot read the camera roll", afc.get_file_info(&path)).await?;
 
             let file = Media {
                 kind: Kind::of(&path),
@@ -1065,7 +1071,7 @@ pub async fn copy_all(
     .await
     .doing("cannot read rollport-library.db")?;
 
-    // Held until the copy returns, and let go by the system if the app dies.
+    // Claim until the copy returns, and let go by the system if the app dies.
     // None: another import holds the folder, and this one waits for it.
     let Some((library, layout, _lock)) = opened? else {
         return Ok(Report::ended(udid, End::Busy));
@@ -1599,7 +1605,7 @@ pub async fn copy(afc: &mut AfcClient, file: &Media, job: &Job) -> Result<Copied
     // what the room is, and they may be smaller than they promised. Alone, a
     // file that does not fit does not fit.
     let mut room_held = loop {
-        match Held::take(held, room(destination), file.size) {
+        match Claim::take(held, room(destination), file.size) {
             Ok(room_held) => break room_held,
             Err(arriving) if arriving > 0 => {
                 if job.stopped() {
@@ -1786,12 +1792,12 @@ fn stamp(path: &Path, when: chrono::DateTime<chrono::FixedOffset>) -> std::io::R
 /// until it is whole or gone.
 /// `held` is what the files arriving have still to write: what they have
 /// written, the room on the disk already counts.
-struct Held<'a> {
+struct Claim<'a> {
     held: &'a Mutex<u64>,
     left: u64,
 }
 
-impl<'a> Held<'a> {
+impl<'a> Claim<'a> {
     /// Err when the file does not fit beside the ones arriving, with what
     /// they have still to write: none, and it does not fit at all.
     fn take(held: &'a Mutex<u64>, room: u64, size: u64) -> Result<Self, u64> {
@@ -1813,7 +1819,7 @@ impl<'a> Held<'a> {
     }
 }
 
-impl Drop for Held<'_> {
+impl Drop for Claim<'_> {
     fn drop(&mut self) {
         *self.held.lock().unwrap_or_else(|e| e.into_inner()) -= self.left;
     }
@@ -2246,19 +2252,19 @@ mod tests {
         let held = Mutex::new(0);
 
         // More than the disk can give, with nothing arriving: it does not fit.
-        assert_eq!(Held::take(&held, 100, 101).err(), Some(0));
+        assert_eq!(Claim::take(&held, 100, 101).err(), Some(0));
         assert_eq!(*held.lock().unwrap(), 0);
 
         // Two files that fit only one at a time: the second is told what the
         // first has still to write, and waits.
-        let mut first = Held::take(&held, 100, 51).expect("fits alone");
-        assert_eq!(Held::take(&held, 100, 51).err(), Some(51));
+        let mut first = Claim::take(&held, 100, 51).expect("fits alone");
+        assert_eq!(Claim::take(&held, 100, 51).err(), Some(51));
 
         // What it writes leaves the hold and shows in the disk's room instead,
         // so it is not counted twice.
         first.wrote(31);
         assert_eq!(*held.lock().unwrap(), 20);
-        let second = Held::take(&held, 100 - 31, 49).expect("fits beside it");
+        let second = Claim::take(&held, 100 - 31, 49).expect("fits beside it");
         drop(first);
         assert_eq!(*held.lock().unwrap(), 49);
         drop(second);

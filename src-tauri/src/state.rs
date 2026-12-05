@@ -854,9 +854,11 @@ pub fn check_layout(layout: &str) -> Result<(), &'static str> {
         return Err("A {taken:…} in this pattern gives no date. Use codes like %Y, %m and %d.");
     }
 
-    // Cut to fit, a camera's name would be cut too.
+    // Cut to fit, a camera's name would be cut too. `fit` cuts only the
+    // file's own name; a folder's name longer than a disk holds fails every
+    // file.
     let printed = spelled(layout, "IMG_0001.HEIC", specimen());
-    if fit(printed.clone()) != printed {
+    if fit(printed.clone()) != printed || printed.split('/').any(|part| part.len() > NAME_BYTES) {
         return Err("This pattern makes names too long for a disk. Use a shorter one.");
     }
 
@@ -1311,8 +1313,8 @@ impl State {
     }
 
     /// A newer Rollport was found. One this copy cannot install is fetched by
-    /// hand. An offer already there, or one that failed, stays as it is.
-    /// Answers whether it is taken: an earlier offer stays as it is.
+    /// hand. An offer already there, or one that failed, stays as it is;
+    /// answers whether this one is taken.
     pub fn found(&mut self, version: String, installs_itself: bool) -> bool {
         if self.update.is_some() {
             return false;
@@ -1474,9 +1476,14 @@ impl State {
     }
 
     /// How far back to reach, for this run only.
+    /// Two days typed the wrong way round are the days between them: the
+    /// date fields do not stop a typed date.
     pub fn set_range(&mut self, range: Range) {
         if self.act() {
-            self.range = range
+            self.range = match range {
+                Range::Between { from, to } if from > to => Range::Between { from: to, to: from },
+                range => range,
+            }
         }
     }
 
@@ -1768,18 +1775,27 @@ impl State {
         }
     }
 
-    /// The roll, while it is being read with this ticket.
-    /// The window was told about this file of the phone we are on: a photo
-    /// the walk has announced, or once it has ended, a file it found. The
+    /// The window may be shown this file of the phone we are on: a photo the
+    /// walk has announced, or once it has ended, a file it found. Never one
+    /// the view keeps back: a Hidden-album photo the folder leaves on the
+    /// iPhone, or while Photos is unread, any photo of such a folder. The
     /// window asks for prints of what it was told about, never for whatever
     /// it names.
     pub fn shows(&self, udid: &str, path: &str) -> bool {
         let Some(phone) = self.phone.as_ref().filter(|phone| phone.udid == udid) else {
             return false;
         };
+        let hidden = self.takes().hidden();
         match &phone.roll {
-            Some(Roll::Reading { announced, .. }) => announced.iter().any(|file| file == path),
-            Some(Roll::Done { media, .. }) => media.iter().any(|file| file.path == path),
+            Some(Roll::Reading { announced, .. }) => {
+                hidden && announced.iter().any(|file| file == path)
+            }
+            Some(Roll::Done { media, undated }) => {
+                (hidden || undated.is_none())
+                    && media
+                        .iter()
+                        .any(|file| file.path == path && (hidden || !file.hidden))
+            }
             None => false,
         }
     }
@@ -1792,6 +1808,7 @@ impl State {
             .is_some_and(|roll| matches!(roll, Roll::Reading { ticket: t, .. } if *t == ticket))
     }
 
+    /// The roll, while it is being read with this ticket.
     fn reading(&mut self, ticket: u64) -> Option<&mut Roll> {
         self.phone
             .as_mut()?
@@ -1933,9 +1950,12 @@ impl State {
     /// The copy ended, in any way, and the folder was read after it. The
     /// report always lands. Answers the reading to start: a phone that became
     /// ready during the copy waited for it.
+    /// `about` is the phone and the app, for the report's details: they are
+    /// written once it is known how the run ended.
     pub fn copied(
         &mut self,
         report: Report,
+        about: &str,
         path: &Path,
         read: Result<FolderFacts, String>,
     ) -> Next {
@@ -1955,7 +1975,8 @@ impl State {
             }
         } else {
             report
-        };
+        }
+        .described(about);
 
         // A file that could not be copied may be gone from the phone, or
         // changed: the roll is read again, so Continue offers what is there.
@@ -2042,7 +2063,9 @@ impl State {
             }) => (
                 Some(RollView::Reading {
                     seen: *seen,
-                    latest: announced.last().cloned(),
+                    // Announced while the folder took the Hidden album; kept
+                    // back once it no longer does.
+                    latest: announced.last().filter(|_| self.takes().hidden()).cloned(),
                     failed: failed.clone(),
                 }),
                 None,
@@ -2169,6 +2192,17 @@ impl State {
                 takes: facts.settings.takes,
             },
         }
+    }
+
+    /// The last view sent, brought up to date after a change to the run
+    /// alone: the copy's progress.
+    pub fn patch_run(&self, view: &mut Flow) {
+        view.run = self.run.clone();
+    }
+
+    /// The same after a change to the update alone: a download's percent.
+    pub fn patch_updates(&self, view: &mut Flow) {
+        view.updates = self.updates();
     }
 
     pub fn updates(&self) -> Updates {
@@ -2418,6 +2452,12 @@ mod tests {
             );
         }
 
+        // A folder's name longer than a disk holds.
+        assert_eq!(
+            check_layout(&format!("{}/{{name}}", "a".repeat(300))),
+            Err("This pattern makes names too long for a disk. Use a shorter one.")
+        );
+
         // Out of the folder, or no file at all.
         for outside in ["/Users/me/{name}", "../{name}", "{mtime:%Y}/{name}/"] {
             assert_eq!(
@@ -2554,6 +2594,15 @@ mod tests {
         assert!(range.takes(day(11), day(1)));
         assert!(!range.takes(day(3), day(1)));
         assert!(!range.takes(day(12), day(1)));
+
+        let mut state = state(vec![phone("a")]);
+        state.set_range(Range::Between {
+            from: day(11),
+            to: day(4),
+        });
+        assert!(
+            matches!(state.range, Range::Between { from, to } if from == day(4) && to == day(11))
+        );
     }
 
     /// A run that ended changed what is new. What was new before it would
@@ -2570,6 +2619,7 @@ mod tests {
 
         state.copied(
             finished(),
+            "",
             Path::new("/tmp/x"),
             Ok(folder(HashSet::from([key(&one), key(&two)]))),
         );
@@ -2871,9 +2921,21 @@ mod tests {
             if unplug {
                 state.heard(listed(vec![]));
             }
-            state.copied(report, Path::new("/tmp/x"), Ok(folder(HashSet::new())));
+            state.copied(report, "", Path::new("/tmp/x"), Ok(folder(HashSet::new())));
             match &state.run {
-                Some(Run::Finished(report)) => (report.end.clone(), report.trouble.is_some()),
+                Some(Run::Finished(report)) => {
+                    // The details are pasted into a problem report: they say
+                    // what the window says.
+                    assert_eq!(
+                        report.details.contains("Ended: the iPhone was unplugged"),
+                        matches!(report.end, End::Unplugged)
+                    );
+                    assert_eq!(
+                        report.details.contains("Not copied: 0"),
+                        report.trouble.is_none()
+                    );
+                    (report.end.clone(), report.trouble.is_some())
+                }
                 _ => panic!("the run did not finish"),
             }
         };
@@ -2918,6 +2980,7 @@ mod tests {
         state.heard(listed(vec![]));
         state.copied(
             Report { end, ..finished() },
+            "",
             Path::new("/tmp/x"),
             Ok(folder(HashSet::new())),
         );
@@ -3106,6 +3169,7 @@ mod tests {
                 end: End::Stopped,
                 ..finished()
             },
+            "",
             Path::new("/tmp/x"),
             Ok(folder(HashSet::new())),
         );
@@ -3134,6 +3198,7 @@ mod tests {
                 end: End::Stopped,
                 ..finished()
             },
+            "",
             Path::new("/tmp/x"),
             Ok(folder(HashSet::new())),
         );
@@ -3174,7 +3239,7 @@ mod tests {
             )])),
             ..finished()
         };
-        state.copied(lost, Path::new("/tmp/x"), Ok(folder(HashSet::new())));
+        state.copied(lost, "", Path::new("/tmp/x"), Ok(folder(HashSet::new())));
 
         state.heard(listed(vec![]));
         state.heard(listed(vec![phone("a")]));
@@ -3299,7 +3364,12 @@ mod tests {
         assert_eq!(stage(&state), None);
         assert_eq!(state.start_download(), None);
 
-        state.copied(finished(), Path::new("/tmp/x"), Ok(folder(HashSet::new())));
+        state.copied(
+            finished(),
+            "",
+            Path::new("/tmp/x"),
+            Ok(folder(HashSet::new())),
+        );
         assert_eq!(stage(&state), Some(Stage::Offered));
     }
 
@@ -3364,6 +3434,7 @@ mod tests {
                 end: End::Stopped,
                 ..finished()
             },
+            "",
             Path::new("/tmp/x"),
             Err("cannot find the folder".into()),
         );
@@ -3585,7 +3656,7 @@ mod tests {
     fn progress_changes_nothing_but_the_run() {
         let mut state = state(vec![phone("a")]);
         start(&mut state);
-        let mut before = serde_json::to_value(state.view()).unwrap();
+        let mut sent = state.view();
         state.progress(Progress {
             done: 1,
             total: 1,
@@ -3594,8 +3665,11 @@ mod tests {
             eta: Some(3),
             latest: Some(media("/DCIM/100APPLE/IMG_0001.HEIC", 1).print()),
         });
-        before["run"] = serde_json::to_value(&state.run).unwrap();
-        assert_eq!(serde_json::to_value(state.view()).unwrap(), before);
+        state.patch_run(&mut sent);
+        assert_eq!(
+            serde_json::to_value(sent).unwrap(),
+            serde_json::to_value(state.view()).unwrap()
+        );
     }
 
     /// What Rust sends, one sample of each shape, checked against the
@@ -3609,8 +3683,15 @@ mod tests {
         let roll = || {
             vec![
                 Media::at("/DCIM/100APPLE/IMG_0001.HEIC", "2001-01-01 10:00:00"),
-                Media::at("/DCIM/100APPLE/IMG_0001.MOV", "2001-01-01 10:00:00"),
+                Media {
+                    kind: Kind::LiveVideo,
+                    ..Media::at("/DCIM/100APPLE/IMG_0001.MOV", "2001-01-01 10:00:00")
+                },
                 Media::at("/DCIM/100APPLE/IMG_0002.MOV", "2001-01-02 10:00:00"),
+                Media {
+                    hidden: true,
+                    ..Media::at("/DCIM/100APPLE/IMG_0004.HEIC", "2001-01-04 10:00:00")
+                },
                 Media {
                     name: "IMG_E0003.JPG".into(),
                     ..Media::at(
@@ -3634,7 +3715,7 @@ mod tests {
                     newest: vec![roll()[0].print()],
                     ..finished()
                 };
-                state.copied(report, Path::new("/tmp/x"), Ok(folder(HashSet::new())));
+                state.copied(report, "", Path::new("/tmp/x"), Ok(folder(HashSet::new())));
             }
             state
         };
@@ -3746,6 +3827,27 @@ mod tests {
         manual.found("9.9.9".into(), false);
         samples.push(manual);
 
+        // Two files left, one a worker that stopped before it said which.
+        let mut lost = ready(None);
+        lost.start_import().expect("the copy should start");
+        let report = Report {
+            imported: 10,
+            trouble: Some(Trouble(vec![
+                ("".into(), "the copy stopped unexpectedly".into()),
+                ("IMG_0002.MOV".into(), "timed out".into()),
+            ])),
+            ..finished()
+        };
+        lost.copied(report, "", Path::new("/tmp/x"), Ok(folder(HashSet::new())));
+        samples.push(lost);
+
+        // A copy whose phone left while another stays: none is chosen until
+        // the copy winds down.
+        let mut other = ready(None);
+        other.start_import().expect("the copy should start");
+        other.heard(listed(vec![phone("b")]));
+        samples.push(other);
+
         // Before its first tick: no rate, nothing landed.
         let mut starting = ready(None);
         starting.start_import().expect("the copy should start");
@@ -3796,7 +3898,7 @@ mod tests {
             )])),
             ..finished()
         };
-        trouble.copied(report, Path::new("/tmp/x"), Ok(folder(HashSet::new())));
+        trouble.copied(report, "", Path::new("/tmp/x"), Ok(folder(HashSet::new())));
         samples.push(trouble);
 
         let sent = serde_json::Value::Array(
@@ -3858,10 +3960,13 @@ mod tests {
         read(&mut state, vec![media("/DCIM/100APPLE/IMG_0001.HEIC", 1)]);
         state.found("9.9.9".into(), true);
         let ticket = state.start_download().unwrap();
-        let mut before = serde_json::to_value(state.view()).unwrap();
+        let mut sent = state.view();
         state.downloading(ticket, 10, Some(100));
-        before["updates"] = serde_json::to_value(state.updates()).unwrap();
-        assert_eq!(serde_json::to_value(state.view()).unwrap(), before);
+        state.patch_updates(&mut sent);
+        assert_eq!(
+            serde_json::to_value(sent).unwrap(),
+            serde_json::to_value(state.view()).unwrap()
+        );
     }
 
     /// Only the phone we are on, and only files the window was told of.
@@ -3873,10 +3978,21 @@ mod tests {
         state.roll_seen(at, 1, Some("/DCIM/100APPLE/IMG_0001.HEIC".into()));
         // Seen only by a folder that takes the Hidden album.
         assert!(!state.shows("a", "/DCIM/100APPLE/IMG_0001.HEIC"));
-        read(&mut state, vec![media("/DCIM/100APPLE/IMG_0001.HEIC", 1)]);
+        let secret = Media {
+            hidden: true,
+            ..media("/DCIM/100APPLE/IMG_0002.HEIC", 1)
+        };
+        read(
+            &mut state,
+            vec![media("/DCIM/100APPLE/IMG_0001.HEIC", 1), secret.clone()],
+        );
         assert!(state.shows("a", "/DCIM/100APPLE/IMG_0001.HEIC"));
         assert!(!state.shows("a", "/etc/passwd"));
         assert!(!state.shows("b", "/DCIM/100APPLE/IMG_0001.HEIC"));
+        // A Hidden-album photo only to a folder that takes the album.
+        assert!(!state.shows("a", &secret.path));
+        state.set_takes(Takes::EVERYTHING.with_hidden(true));
+        assert!(state.shows("a", &secret.path));
     }
 
     /// A Live Photo's two halves keep one stem when cut.
@@ -3928,7 +4044,7 @@ mod tests {
             )])),
             ..finished()
         };
-        let next = state.copied(lost, Path::new("/tmp/x"), Ok(folder(HashSet::new())));
+        let next = state.copied(lost, "", Path::new("/tmp/x"), Ok(folder(HashSet::new())));
         assert!(next.reading.is_some());
 
         read(&mut state, Vec::new());
@@ -3988,7 +4104,12 @@ mod tests {
         assert_eq!(state.heard(listed(vec![phone("b")])).reading, None);
         assert_eq!(on(&state), None);
 
-        let ended = state.copied(finished(), Path::new("/tmp/x"), Ok(folder(HashSet::new())));
+        let ended = state.copied(
+            finished(),
+            "",
+            Path::new("/tmp/x"),
+            Ok(folder(HashSet::new())),
+        );
         assert!(ended.reading.is_some());
         assert_eq!(on(&state), Some("b"));
     }
@@ -4001,6 +4122,7 @@ mod tests {
 
         state.copied(
             finished(),
+            "",
             Path::new("/tmp/x"),
             Err("cannot read the folder".into()),
         );
