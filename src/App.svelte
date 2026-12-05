@@ -1,5 +1,4 @@
 <script lang="ts">
-    import { invoke } from "@tauri-apps/api/core"
     import { listen } from "@tauri-apps/api/event"
     import { getCurrentWebview } from "@tauri-apps/api/webview"
     import { tick } from "svelte"
@@ -10,11 +9,13 @@
     import Sync from "./lib/components/Sync.svelte"
     import {
         QUIET,
+        ask,
         count,
         mac,
         screen,
         size,
         tell,
+        type Commands,
         type Flow,
     } from "./lib/flow"
 
@@ -186,9 +187,13 @@
 
         if (!event.ctrlKey) return
 
-        const step = { "=": "in", "+": "in", "-": "out", "0": "actual" }[
-            event.key
-        ]
+        const steps: Record<string, Commands["zoom"]["step"]> = {
+            "=": "in",
+            "+": "in",
+            "-": "out",
+            "0": "actual",
+        }
+        const step = steps[event.key]
 
         if (!step) return
 
@@ -242,7 +247,7 @@
                 land(event.payload)
             }),
         )
-            .then(() => invoke<Flow>("flow"))
+            .then(() => ask<"flow", Flow>("flow"))
             .then((first) => {
                 // Rust worked that answer out before it published anything that
                 // landed while it was on its way here. The newer one wins.

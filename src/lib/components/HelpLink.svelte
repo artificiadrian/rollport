@@ -1,12 +1,11 @@
 <script lang="ts">
     import type { Snippet } from "svelte"
-    import { tell } from "../flow"
+    import { tell, type Link } from "../flow"
 
     // Under what went wrong: a page that helps, opened in the browser, or
     // another small action in the same look.
     let props: { children: Snippet } & (
-        | { page: "troubleshooting" | "apple-devices" | "linux-usbmuxd" }
-        | { onclick: () => void }
+        { page: Link["page"] } | { onclick: () => void }
     ) = $props()
 </script>
 

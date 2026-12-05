@@ -17,10 +17,7 @@ import {
     since,
     size,
     type Batch,
-    type Counts,
-    type Print,
     type Takes,
-    type Device,
     type Need,
     type Flow,
     type Report,
@@ -28,29 +25,8 @@ import {
     type Screen,
     type Source,
 } from "./flow.ts"
+import { folder, iphone, kinds, listed, print, waiting } from "./fixtures.ts"
 
-const phone: Device = {
-    state: "ready",
-    udid: "00008110-000A",
-    name: "Anna’s iPhone",
-    version: "26.1",
-}
-const waiting = (need: "trust" | "unlock"): Source => ({
-    source: "listed",
-    devices: [{ state: "waiting", udid: phone.udid, need: { need } }],
-    chosen: { state: "waiting", udid: phone.udid, need: { need } },
-})
-const ready: Source = { source: "listed", devices: [phone], chosen: phone }
-const missing: Source = { source: "missing" }
-
-const kinds = (photos: number, videos = 0, liveVideos = 0): Counts => ({
-    photos,
-    livePhotos: 0,
-    liveVideos,
-    videos,
-    screenshots: 0,
-    screenRecordings: 0,
-})
 const batch = (files: number, bytes = files * 1e6): Batch => ({
     files,
     bytes,
@@ -59,12 +35,10 @@ const batch = (files: number, bytes = files * 1e6): Batch => ({
     items: files,
     newest: [],
 })
-const print = (path: string): Print => ({
-    path,
-    name: path.split("/").pop() ?? path,
-    kind: "photos",
-    edit: false,
-})
+const phone = iphone
+const ready = listed(phone)
+const missing: Source = { source: "missing" }
+
 const read = (fresh: number, bytes?: number, undated = false): Roll => ({
     roll: "done",
     all: batch(fresh + 100),
@@ -80,16 +54,7 @@ const reading = (failed: Need | null = null): Roll => ({
     failed,
 })
 
-const known: Extract<Flow["folder"], { folder: "known" }> = {
-    folder: "known",
-    path: "~/Pictures/iPhone",
-    frozen: false,
-    lastImport: null,
-    free: 500e9,
-    network: false,
-    layout: "{name}",
-    takes: EVERYTHING,
-}
+const known = folder()
 
 const flow = (changes: Partial<Flow> = {}): Flow => ({
     ...QUIET,
@@ -167,7 +132,7 @@ describe("the report's button and the line under it", () => {
             "back, but locked",
             flow({
                 run: finished({ end: "unplugged" }),
-                source: waiting("unlock"),
+                source: waiting({ need: "unlock" }),
             }),
             { next: "later", after: "Unlock the iPhone to continue." },
         ],
@@ -175,7 +140,7 @@ describe("the report's button and the line under it", () => {
             "back, but asking to be trusted",
             flow({
                 run: finished({ end: "stopped" }),
-                source: waiting("trust"),
+                source: waiting({ need: "trust" }),
             }),
             { next: "later", after: "Tap Trust on the iPhone to continue." },
         ],
@@ -215,7 +180,7 @@ describe("the report's button and the line under it", () => {
         ],
         [
             "a run that did all of it needs nothing from a locked phone",
-            flow({ run: finished(), source: waiting("unlock") }),
+            flow({ run: finished(), source: waiting({ need: "unlock" }) }),
             { next: null, after: "You can unplug the iPhone." },
         ],
     ]
@@ -480,7 +445,7 @@ describe("which screen wins", () => {
     test("a copy outranks the cable", () => {
         const shown = screen(
             flow({
-                source: waiting("unlock"),
+                source: waiting({ need: "unlock" }),
                 run: {
                     run: "copying",
                     done: 1,
@@ -503,7 +468,9 @@ describe("which screen wins", () => {
     })
 
     test("a phone that waits is asked for before its camera roll", () => {
-        const shown = screen(flow({ source: waiting("trust"), roll: null }))
+        const shown = screen(
+            flow({ source: waiting({ need: "trust" }), roll: null }),
+        )
         assert.equal(shown.screen, "prompt")
     })
 
@@ -573,7 +540,7 @@ describe("which screen wins", () => {
     test("no folder yet: the phone's need comes first", () => {
         const shown = screen(
             flow({
-                source: waiting("trust"),
+                source: waiting({ need: "trust" }),
                 folder: { folder: "unset", suggested: null },
             }),
         )

@@ -54,7 +54,11 @@ impl Remembered {
     /// Nothing remembered when there is no file yet; an error when there is
     /// one that does not parse.
     fn read(app: &AppHandle) -> Result<Remembered, String> {
-        let Some(bytes) = Remembered::file(app).and_then(|file| fs::read(file).ok()) else {
+        Remembered::file(app).map_or(Ok(Remembered::default()), |file| Remembered::read_at(&file))
+    }
+
+    fn read_at(file: &Path) -> Result<Remembered, String> {
+        let Ok(bytes) = fs::read(file) else {
             return Ok(Remembered::default());
         };
         serde_json::from_slice(&bytes).doing("cannot read settings.json")
@@ -80,10 +84,12 @@ impl Remembered {
     /// Written beside and renamed over, so a crash halfway leaves the old
     /// file whole rather than an empty one that forgets every folder.
     fn save(&self, app: &AppHandle) {
-        let Some(file) = Remembered::file(app) else {
-            return;
-        };
+        if let Some(file) = Remembered::file(app) {
+            self.save_at(&file)
+        }
+    }
 
+    fn save_at(&self, file: &Path) {
         if let Some(folder) = file.parent() {
             let _ = fs::create_dir_all(folder);
         }
@@ -94,7 +100,7 @@ impl Remembered {
 
         let beside = file.with_extension("json.new");
         if fs::write(&beside, json).is_ok() {
-            let _ = fs::rename(&beside, &file);
+            let _ = fs::rename(&beside, file);
         }
     }
 }
@@ -1105,6 +1111,43 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
+    use super::Remembered;
+
+    /// No file is nothing remembered; what is saved reads back, also the
+    /// name 0.3.0 wrote; a file that does not parse is an error, not a
+    /// blank that would be saved over it.
+    #[test]
+    fn what_the_app_remembers_reads_back() {
+        let dir = std::env::temp_dir().join(format!("rollport-remembered-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let file = dir.join("settings.json");
+        assert!(Remembered::read_at(&file).unwrap().destination.is_none());
+
+        Remembered {
+            destination: Some("/tmp/x".into()),
+            folders: [("key".into(), "/tmp/y".into())].into(),
+            zoom: Some(1.25),
+            no_update_check: true,
+        }
+        .save_at(&file);
+        assert!(!dir.join("settings.json.new").exists());
+
+        let read = Remembered::read_at(&file).unwrap();
+        assert_eq!(read.destination, Some("/tmp/x".into()));
+        assert_eq!(read.folders.get("key"), Some(&"/tmp/y".into()));
+        assert_eq!(read.zoom, Some(1.25));
+        assert!(read.no_update_check);
+        assert!(
+            std::fs::read_to_string(&file)
+                .unwrap()
+                .contains("no_update_check")
+        );
+
+        std::fs::write(&file, "{ not json").unwrap();
+        assert!(Remembered::read_at(&file).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn a_panic_in_a_guarded_task_is_its_failure() {
         let failed =

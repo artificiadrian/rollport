@@ -1,0 +1,2664 @@
+// What Rust sends, written by the_window_is_sent_what_its_types_say in
+// src-tauri/src/state.rs. pnpm check holds it to Flow.
+import type { Flow } from "./flow"
+
+export const SENT = [
+  {
+    "folder": {
+      "folder": "unset",
+      "suggested": null
+    },
+    "presets": [
+      {
+        "items": null,
+        "range": {
+          "range": "everything"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 7,
+          "range": "last"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 30,
+          "range": "last"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 365,
+          "range": "last"
+        }
+      }
+    ],
+    "range": {
+      "range": "everything"
+    },
+    "roll": null,
+    "run": null,
+    "source": {
+      "source": "missing"
+    },
+    "updates": {
+      "check": true,
+      "newer": null
+    }
+  },
+  {
+    "folder": {
+      "folder": "unset",
+      "suggested": "/tmp/x"
+    },
+    "presets": [
+      {
+        "items": null,
+        "range": {
+          "range": "everything"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 7,
+          "range": "last"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 30,
+          "range": "last"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 365,
+          "range": "last"
+        }
+      }
+    ],
+    "range": {
+      "range": "everything"
+    },
+    "roll": null,
+    "run": null,
+    "source": {
+      "reason": "usbmuxd is unreachable",
+      "source": "unavailable"
+    },
+    "updates": {
+      "check": false,
+      "newer": null
+    }
+  },
+  {
+    "folder": {
+      "folder": "unset",
+      "suggested": null
+    },
+    "presets": [
+      {
+        "items": null,
+        "range": {
+          "range": "everything"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 7,
+          "range": "last"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 30,
+          "range": "last"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 365,
+          "range": "last"
+        }
+      }
+    ],
+    "range": {
+      "range": "everything"
+    },
+    "roll": {
+      "failed": null,
+      "latest": null,
+      "roll": "reading",
+      "seen": 0
+    },
+    "run": null,
+    "source": {
+      "chosen": {
+        "name": "iPhone",
+        "state": "ready",
+        "udid": "b",
+        "version": "26.1"
+      },
+      "devices": [
+        {
+          "need": {
+            "need": "trust"
+          },
+          "state": "waiting",
+          "udid": "a"
+        },
+        {
+          "name": "iPhone",
+          "state": "ready",
+          "udid": "b",
+          "version": "26.1"
+        }
+      ],
+      "source": "listed"
+    },
+    "updates": {
+      "check": true,
+      "newer": null
+    }
+  },
+  {
+    "folder": {
+      "folder": "unset",
+      "suggested": null
+    },
+    "presets": [
+      {
+        "items": null,
+        "range": {
+          "range": "everything"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 7,
+          "range": "last"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 30,
+          "range": "last"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 365,
+          "range": "last"
+        }
+      }
+    ],
+    "range": {
+      "range": "everything"
+    },
+    "roll": {
+      "failed": null,
+      "latest": null,
+      "roll": "reading",
+      "seen": 0
+    },
+    "run": null,
+    "source": {
+      "chosen": {
+        "name": "iPhone",
+        "state": "ready",
+        "udid": "b",
+        "version": "26.1"
+      },
+      "devices": [
+        {
+          "need": {
+            "need": "unlock"
+          },
+          "state": "waiting",
+          "udid": "a"
+        },
+        {
+          "name": "iPhone",
+          "state": "ready",
+          "udid": "b",
+          "version": "26.1"
+        }
+      ],
+      "source": "listed"
+    },
+    "updates": {
+      "check": true,
+      "newer": null
+    }
+  },
+  {
+    "folder": {
+      "folder": "unset",
+      "suggested": null
+    },
+    "presets": [
+      {
+        "items": null,
+        "range": {
+          "range": "everything"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 7,
+          "range": "last"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 30,
+          "range": "last"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 365,
+          "range": "last"
+        }
+      }
+    ],
+    "range": {
+      "range": "everything"
+    },
+    "roll": {
+      "failed": null,
+      "latest": null,
+      "roll": "reading",
+      "seen": 0
+    },
+    "run": null,
+    "source": {
+      "chosen": {
+        "name": "iPhone",
+        "state": "ready",
+        "udid": "b",
+        "version": "26.1"
+      },
+      "devices": [
+        {
+          "need": {
+            "need": "replug"
+          },
+          "state": "waiting",
+          "udid": "a"
+        },
+        {
+          "name": "iPhone",
+          "state": "ready",
+          "udid": "b",
+          "version": "26.1"
+        }
+      ],
+      "source": "listed"
+    },
+    "updates": {
+      "check": true,
+      "newer": null
+    }
+  },
+  {
+    "folder": {
+      "folder": "unset",
+      "suggested": null
+    },
+    "presets": [
+      {
+        "items": null,
+        "range": {
+          "range": "everything"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 7,
+          "range": "last"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 30,
+          "range": "last"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 365,
+          "range": "last"
+        }
+      }
+    ],
+    "range": {
+      "range": "everything"
+    },
+    "roll": {
+      "failed": null,
+      "latest": null,
+      "roll": "reading",
+      "seen": 0
+    },
+    "run": null,
+    "source": {
+      "chosen": {
+        "name": "iPhone",
+        "state": "ready",
+        "udid": "b",
+        "version": "26.1"
+      },
+      "devices": [
+        {
+          "need": {
+            "need": "failed",
+            "reason": "no answer in time"
+          },
+          "state": "waiting",
+          "udid": "a"
+        },
+        {
+          "name": "iPhone",
+          "state": "ready",
+          "udid": "b",
+          "version": "26.1"
+        }
+      ],
+      "source": "listed"
+    },
+    "updates": {
+      "check": true,
+      "newer": null
+    }
+  },
+  {
+    "folder": {
+      "folder": "opening",
+      "path": "/tmp/x"
+    },
+    "presets": [
+      {
+        "items": null,
+        "range": {
+          "range": "everything"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 7,
+          "range": "last"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 30,
+          "range": "last"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 365,
+          "range": "last"
+        }
+      }
+    ],
+    "range": {
+      "range": "everything"
+    },
+    "roll": null,
+    "run": null,
+    "source": {
+      "source": "missing"
+    },
+    "updates": {
+      "check": true,
+      "newer": null
+    }
+  },
+  {
+    "folder": {
+      "folder": "broken",
+      "path": "/tmp/x",
+      "reason": "permission denied"
+    },
+    "presets": [
+      {
+        "items": null,
+        "range": {
+          "range": "everything"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 7,
+          "range": "last"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 30,
+          "range": "last"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 365,
+          "range": "last"
+        }
+      }
+    ],
+    "range": {
+      "range": "everything"
+    },
+    "roll": {
+      "failed": null,
+      "latest": null,
+      "roll": "reading",
+      "seen": 0
+    },
+    "run": null,
+    "source": {
+      "chosen": {
+        "name": "iPhone",
+        "state": "ready",
+        "udid": "a",
+        "version": "26.1"
+      },
+      "devices": [
+        {
+          "name": "iPhone",
+          "state": "ready",
+          "udid": "a",
+          "version": "26.1"
+        }
+      ],
+      "source": "listed"
+    },
+    "updates": {
+      "check": true,
+      "newer": null
+    }
+  },
+  {
+    "folder": {
+      "folder": "known",
+      "free": 18446744073709551615,
+      "frozen": false,
+      "lastImport": null,
+      "layout": "{taken:%Y-%m-%d_%H-%M-%S}_{name}",
+      "network": false,
+      "path": "/tmp/x",
+      "takes": [
+        "photos",
+        "livePhotos",
+        "liveVideos",
+        "videos",
+        "screenshots",
+        "screenRecordings"
+      ]
+    },
+    "presets": [
+      {
+        "items": null,
+        "range": {
+          "range": "everything"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 7,
+          "range": "last"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 30,
+          "range": "last"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 365,
+          "range": "last"
+        }
+      }
+    ],
+    "range": {
+      "range": "everything"
+    },
+    "roll": {
+      "failed": {
+        "need": "unlock"
+      },
+      "latest": null,
+      "roll": "reading",
+      "seen": 100
+    },
+    "run": null,
+    "source": {
+      "chosen": {
+        "name": "iPhone",
+        "state": "ready",
+        "udid": "a",
+        "version": "26.1"
+      },
+      "devices": [
+        {
+          "name": "iPhone",
+          "state": "ready",
+          "udid": "a",
+          "version": "26.1"
+        }
+      ],
+      "source": "listed"
+    },
+    "updates": {
+      "check": true,
+      "newer": null
+    }
+  },
+  {
+    "folder": {
+      "folder": "known",
+      "free": 18446744073709551615,
+      "frozen": false,
+      "lastImport": null,
+      "layout": "{taken:%Y-%m-%d_%H-%M-%S}_{name}",
+      "network": false,
+      "path": "/tmp/x",
+      "takes": [
+        "photos",
+        "livePhotos",
+        "liveVideos",
+        "videos",
+        "screenshots",
+        "screenRecordings",
+        "hidden"
+      ]
+    },
+    "presets": [
+      {
+        "items": 2,
+        "range": {
+          "range": "everything"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 7,
+          "range": "last"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 30,
+          "range": "last"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 365,
+          "range": "last"
+        }
+      }
+    ],
+    "range": {
+      "range": "everything"
+    },
+    "roll": {
+      "all": {
+        "bytes": 3,
+        "edits": 0,
+        "files": 3,
+        "items": 2,
+        "kinds": {
+          "livePhotos": 0,
+          "liveVideos": 0,
+          "photos": 1,
+          "screenRecordings": 0,
+          "screenshots": 0,
+          "videos": 1
+        },
+        "newest": [
+          {
+            "edit": false,
+            "kind": "videos",
+            "name": "IMG_0002.MOV",
+            "path": "/DCIM/100APPLE/IMG_0002.MOV"
+          },
+          {
+            "edit": false,
+            "kind": "photos",
+            "name": "IMG_0001.HEIC",
+            "path": "/DCIM/100APPLE/IMG_0001.HEIC"
+          }
+        ]
+      },
+      "counts": {
+        "livePhotos": 0,
+        "liveVideos": 0,
+        "photos": 1,
+        "screenRecordings": 0,
+        "screenshots": 0,
+        "videos": 2
+      },
+      "hidden": 0,
+      "new": {
+        "bytes": 3,
+        "edits": 0,
+        "files": 3,
+        "items": 2,
+        "kinds": {
+          "livePhotos": 0,
+          "liveVideos": 0,
+          "photos": 1,
+          "screenRecordings": 0,
+          "screenshots": 0,
+          "videos": 1
+        },
+        "newest": [
+          {
+            "edit": false,
+            "kind": "videos",
+            "name": "IMG_0002.MOV",
+            "path": "/DCIM/100APPLE/IMG_0002.MOV"
+          },
+          {
+            "edit": false,
+            "kind": "photos",
+            "name": "IMG_0001.HEIC",
+            "path": "/DCIM/100APPLE/IMG_0001.HEIC"
+          }
+        ]
+      },
+      "roll": "done",
+      "undated": true
+    },
+    "run": null,
+    "source": {
+      "chosen": {
+        "name": "iPhone",
+        "state": "ready",
+        "udid": "a",
+        "version": "26.1"
+      },
+      "devices": [
+        {
+          "name": "iPhone",
+          "state": "ready",
+          "udid": "a",
+          "version": "26.1"
+        }
+      ],
+      "source": "listed"
+    },
+    "updates": {
+      "check": true,
+      "newer": null
+    }
+  },
+  {
+    "folder": {
+      "folder": "known",
+      "free": 18446744073709551615,
+      "frozen": false,
+      "lastImport": null,
+      "layout": "{taken:%Y-%m-%d_%H-%M-%S}_{name}",
+      "network": false,
+      "path": "/tmp/x",
+      "takes": [
+        "photos",
+        "livePhotos",
+        "liveVideos",
+        "videos",
+        "screenshots",
+        "screenRecordings"
+      ]
+    },
+    "presets": [
+      {
+        "items": 2,
+        "range": {
+          "range": "everything"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 7,
+          "range": "last"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 30,
+          "range": "last"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 365,
+          "range": "last"
+        }
+      }
+    ],
+    "range": {
+      "range": "everything"
+    },
+    "roll": {
+      "all": {
+        "bytes": 3,
+        "edits": 0,
+        "files": 3,
+        "items": 2,
+        "kinds": {
+          "livePhotos": 0,
+          "liveVideos": 0,
+          "photos": 1,
+          "screenRecordings": 0,
+          "screenshots": 0,
+          "videos": 1
+        },
+        "newest": [
+          {
+            "edit": false,
+            "kind": "videos",
+            "name": "IMG_0002.MOV",
+            "path": "/DCIM/100APPLE/IMG_0002.MOV"
+          },
+          {
+            "edit": false,
+            "kind": "photos",
+            "name": "IMG_0001.HEIC",
+            "path": "/DCIM/100APPLE/IMG_0001.HEIC"
+          }
+        ]
+      },
+      "counts": {
+        "livePhotos": 0,
+        "liveVideos": 0,
+        "photos": 1,
+        "screenRecordings": 0,
+        "screenshots": 0,
+        "videos": 2
+      },
+      "hidden": 0,
+      "new": {
+        "bytes": 3,
+        "edits": 0,
+        "files": 3,
+        "items": 2,
+        "kinds": {
+          "livePhotos": 0,
+          "liveVideos": 0,
+          "photos": 1,
+          "screenRecordings": 0,
+          "screenshots": 0,
+          "videos": 1
+        },
+        "newest": [
+          {
+            "edit": false,
+            "kind": "videos",
+            "name": "IMG_0002.MOV",
+            "path": "/DCIM/100APPLE/IMG_0002.MOV"
+          },
+          {
+            "edit": false,
+            "kind": "photos",
+            "name": "IMG_0001.HEIC",
+            "path": "/DCIM/100APPLE/IMG_0001.HEIC"
+          }
+        ]
+      },
+      "roll": "done",
+      "undated": false
+    },
+    "run": null,
+    "source": {
+      "chosen": {
+        "name": "iPhone",
+        "state": "ready",
+        "udid": "a",
+        "version": "26.1"
+      },
+      "devices": [
+        {
+          "name": "iPhone",
+          "state": "ready",
+          "udid": "a",
+          "version": "26.1"
+        }
+      ],
+      "source": "listed"
+    },
+    "updates": {
+      "check": true,
+      "newer": {
+        "stage": "offered",
+        "version": "9.9.9"
+      }
+    }
+  },
+  {
+    "folder": {
+      "folder": "known",
+      "free": 18446744073709551615,
+      "frozen": false,
+      "lastImport": null,
+      "layout": "{taken:%Y-%m-%d_%H-%M-%S}_{name}",
+      "network": false,
+      "path": "/tmp/x",
+      "takes": [
+        "photos",
+        "livePhotos",
+        "liveVideos",
+        "videos",
+        "screenshots",
+        "screenRecordings"
+      ]
+    },
+    "presets": [
+      {
+        "items": 2,
+        "range": {
+          "range": "everything"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 7,
+          "range": "last"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 30,
+          "range": "last"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 365,
+          "range": "last"
+        }
+      }
+    ],
+    "range": {
+      "range": "everything"
+    },
+    "roll": {
+      "all": {
+        "bytes": 3,
+        "edits": 0,
+        "files": 3,
+        "items": 2,
+        "kinds": {
+          "livePhotos": 0,
+          "liveVideos": 0,
+          "photos": 1,
+          "screenRecordings": 0,
+          "screenshots": 0,
+          "videos": 1
+        },
+        "newest": [
+          {
+            "edit": false,
+            "kind": "videos",
+            "name": "IMG_0002.MOV",
+            "path": "/DCIM/100APPLE/IMG_0002.MOV"
+          },
+          {
+            "edit": false,
+            "kind": "photos",
+            "name": "IMG_0001.HEIC",
+            "path": "/DCIM/100APPLE/IMG_0001.HEIC"
+          }
+        ]
+      },
+      "counts": {
+        "livePhotos": 0,
+        "liveVideos": 0,
+        "photos": 1,
+        "screenRecordings": 0,
+        "screenshots": 0,
+        "videos": 2
+      },
+      "hidden": 0,
+      "new": {
+        "bytes": 3,
+        "edits": 0,
+        "files": 3,
+        "items": 2,
+        "kinds": {
+          "livePhotos": 0,
+          "liveVideos": 0,
+          "photos": 1,
+          "screenRecordings": 0,
+          "screenshots": 0,
+          "videos": 1
+        },
+        "newest": [
+          {
+            "edit": false,
+            "kind": "videos",
+            "name": "IMG_0002.MOV",
+            "path": "/DCIM/100APPLE/IMG_0002.MOV"
+          },
+          {
+            "edit": false,
+            "kind": "photos",
+            "name": "IMG_0001.HEIC",
+            "path": "/DCIM/100APPLE/IMG_0001.HEIC"
+          }
+        ]
+      },
+      "roll": "done",
+      "undated": false
+    },
+    "run": null,
+    "source": {
+      "chosen": {
+        "name": "iPhone",
+        "state": "ready",
+        "udid": "a",
+        "version": "26.1"
+      },
+      "devices": [
+        {
+          "name": "iPhone",
+          "state": "ready",
+          "udid": "a",
+          "version": "26.1"
+        }
+      ],
+      "source": "listed"
+    },
+    "updates": {
+      "check": true,
+      "newer": {
+        "got": 10,
+        "stage": "downloading",
+        "total": 100,
+        "version": "9.9.9"
+      }
+    }
+  },
+  {
+    "folder": {
+      "folder": "known",
+      "free": 18446744073709551615,
+      "frozen": false,
+      "lastImport": null,
+      "layout": "{taken:%Y-%m-%d_%H-%M-%S}_{name}",
+      "network": false,
+      "path": "/tmp/x",
+      "takes": [
+        "photos",
+        "livePhotos",
+        "liveVideos",
+        "videos",
+        "screenshots",
+        "screenRecordings"
+      ]
+    },
+    "presets": [
+      {
+        "items": 2,
+        "range": {
+          "range": "everything"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 7,
+          "range": "last"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 30,
+          "range": "last"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 365,
+          "range": "last"
+        }
+      }
+    ],
+    "range": {
+      "range": "everything"
+    },
+    "roll": {
+      "all": {
+        "bytes": 3,
+        "edits": 0,
+        "files": 3,
+        "items": 2,
+        "kinds": {
+          "livePhotos": 0,
+          "liveVideos": 0,
+          "photos": 1,
+          "screenRecordings": 0,
+          "screenshots": 0,
+          "videos": 1
+        },
+        "newest": [
+          {
+            "edit": false,
+            "kind": "videos",
+            "name": "IMG_0002.MOV",
+            "path": "/DCIM/100APPLE/IMG_0002.MOV"
+          },
+          {
+            "edit": false,
+            "kind": "photos",
+            "name": "IMG_0001.HEIC",
+            "path": "/DCIM/100APPLE/IMG_0001.HEIC"
+          }
+        ]
+      },
+      "counts": {
+        "livePhotos": 0,
+        "liveVideos": 0,
+        "photos": 1,
+        "screenRecordings": 0,
+        "screenshots": 0,
+        "videos": 2
+      },
+      "hidden": 0,
+      "new": {
+        "bytes": 3,
+        "edits": 0,
+        "files": 3,
+        "items": 2,
+        "kinds": {
+          "livePhotos": 0,
+          "liveVideos": 0,
+          "photos": 1,
+          "screenRecordings": 0,
+          "screenshots": 0,
+          "videos": 1
+        },
+        "newest": [
+          {
+            "edit": false,
+            "kind": "videos",
+            "name": "IMG_0002.MOV",
+            "path": "/DCIM/100APPLE/IMG_0002.MOV"
+          },
+          {
+            "edit": false,
+            "kind": "photos",
+            "name": "IMG_0001.HEIC",
+            "path": "/DCIM/100APPLE/IMG_0001.HEIC"
+          }
+        ]
+      },
+      "roll": "done",
+      "undated": false
+    },
+    "run": null,
+    "source": {
+      "chosen": {
+        "name": "iPhone",
+        "state": "ready",
+        "udid": "a",
+        "version": "26.1"
+      },
+      "devices": [
+        {
+          "name": "iPhone",
+          "state": "ready",
+          "udid": "a",
+          "version": "26.1"
+        }
+      ],
+      "source": "listed"
+    },
+    "updates": {
+      "check": true,
+      "newer": {
+        "stage": "installing",
+        "version": "9.9.9"
+      }
+    }
+  },
+  {
+    "folder": {
+      "folder": "known",
+      "free": 18446744073709551615,
+      "frozen": false,
+      "lastImport": null,
+      "layout": "{taken:%Y-%m-%d_%H-%M-%S}_{name}",
+      "network": false,
+      "path": "/tmp/x",
+      "takes": [
+        "photos",
+        "livePhotos",
+        "liveVideos",
+        "videos",
+        "screenshots",
+        "screenRecordings"
+      ]
+    },
+    "presets": [
+      {
+        "items": 2,
+        "range": {
+          "range": "everything"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 7,
+          "range": "last"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 30,
+          "range": "last"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 365,
+          "range": "last"
+        }
+      }
+    ],
+    "range": {
+      "range": "everything"
+    },
+    "roll": {
+      "all": {
+        "bytes": 3,
+        "edits": 0,
+        "files": 3,
+        "items": 2,
+        "kinds": {
+          "livePhotos": 0,
+          "liveVideos": 0,
+          "photos": 1,
+          "screenRecordings": 0,
+          "screenshots": 0,
+          "videos": 1
+        },
+        "newest": [
+          {
+            "edit": false,
+            "kind": "videos",
+            "name": "IMG_0002.MOV",
+            "path": "/DCIM/100APPLE/IMG_0002.MOV"
+          },
+          {
+            "edit": false,
+            "kind": "photos",
+            "name": "IMG_0001.HEIC",
+            "path": "/DCIM/100APPLE/IMG_0001.HEIC"
+          }
+        ]
+      },
+      "counts": {
+        "livePhotos": 0,
+        "liveVideos": 0,
+        "photos": 1,
+        "screenRecordings": 0,
+        "screenshots": 0,
+        "videos": 2
+      },
+      "hidden": 0,
+      "new": {
+        "bytes": 3,
+        "edits": 0,
+        "files": 3,
+        "items": 2,
+        "kinds": {
+          "livePhotos": 0,
+          "liveVideos": 0,
+          "photos": 1,
+          "screenRecordings": 0,
+          "screenshots": 0,
+          "videos": 1
+        },
+        "newest": [
+          {
+            "edit": false,
+            "kind": "videos",
+            "name": "IMG_0002.MOV",
+            "path": "/DCIM/100APPLE/IMG_0002.MOV"
+          },
+          {
+            "edit": false,
+            "kind": "photos",
+            "name": "IMG_0001.HEIC",
+            "path": "/DCIM/100APPLE/IMG_0001.HEIC"
+          }
+        ]
+      },
+      "roll": "done",
+      "undated": false
+    },
+    "run": null,
+    "source": {
+      "chosen": {
+        "name": "iPhone",
+        "state": "ready",
+        "udid": "a",
+        "version": "26.1"
+      },
+      "devices": [
+        {
+          "name": "iPhone",
+          "state": "ready",
+          "udid": "a",
+          "version": "26.1"
+        }
+      ],
+      "source": "listed"
+    },
+    "updates": {
+      "check": true,
+      "newer": {
+        "reason": "the network went away",
+        "stage": "retry",
+        "version": "9.9.9"
+      }
+    }
+  },
+  {
+    "folder": {
+      "folder": "known",
+      "free": 18446744073709551615,
+      "frozen": false,
+      "lastImport": null,
+      "layout": "{taken:%Y-%m-%d_%H-%M-%S}_{name}",
+      "network": false,
+      "path": "/tmp/x",
+      "takes": [
+        "photos",
+        "livePhotos",
+        "liveVideos",
+        "videos",
+        "screenshots",
+        "screenRecordings"
+      ]
+    },
+    "presets": [
+      {
+        "items": 2,
+        "range": {
+          "range": "everything"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 7,
+          "range": "last"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 30,
+          "range": "last"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 365,
+          "range": "last"
+        }
+      }
+    ],
+    "range": {
+      "range": "everything"
+    },
+    "roll": {
+      "all": {
+        "bytes": 3,
+        "edits": 0,
+        "files": 3,
+        "items": 2,
+        "kinds": {
+          "livePhotos": 0,
+          "liveVideos": 0,
+          "photos": 1,
+          "screenRecordings": 0,
+          "screenshots": 0,
+          "videos": 1
+        },
+        "newest": [
+          {
+            "edit": false,
+            "kind": "videos",
+            "name": "IMG_0002.MOV",
+            "path": "/DCIM/100APPLE/IMG_0002.MOV"
+          },
+          {
+            "edit": false,
+            "kind": "photos",
+            "name": "IMG_0001.HEIC",
+            "path": "/DCIM/100APPLE/IMG_0001.HEIC"
+          }
+        ]
+      },
+      "counts": {
+        "livePhotos": 0,
+        "liveVideos": 0,
+        "photos": 1,
+        "screenRecordings": 0,
+        "screenshots": 0,
+        "videos": 2
+      },
+      "hidden": 0,
+      "new": {
+        "bytes": 3,
+        "edits": 0,
+        "files": 3,
+        "items": 2,
+        "kinds": {
+          "livePhotos": 0,
+          "liveVideos": 0,
+          "photos": 1,
+          "screenRecordings": 0,
+          "screenshots": 0,
+          "videos": 1
+        },
+        "newest": [
+          {
+            "edit": false,
+            "kind": "videos",
+            "name": "IMG_0002.MOV",
+            "path": "/DCIM/100APPLE/IMG_0002.MOV"
+          },
+          {
+            "edit": false,
+            "kind": "photos",
+            "name": "IMG_0001.HEIC",
+            "path": "/DCIM/100APPLE/IMG_0001.HEIC"
+          }
+        ]
+      },
+      "roll": "done",
+      "undated": false
+    },
+    "run": null,
+    "source": {
+      "chosen": {
+        "name": "iPhone",
+        "state": "ready",
+        "udid": "a",
+        "version": "26.1"
+      },
+      "devices": [
+        {
+          "name": "iPhone",
+          "state": "ready",
+          "udid": "a",
+          "version": "26.1"
+        }
+      ],
+      "source": "listed"
+    },
+    "updates": {
+      "check": true,
+      "newer": {
+        "reason": null,
+        "stage": "manual",
+        "version": "9.9.9"
+      }
+    }
+  },
+  {
+    "folder": {
+      "folder": "known",
+      "free": 18446744073709551615,
+      "frozen": false,
+      "lastImport": null,
+      "layout": "{taken:%Y-%m-%d_%H-%M-%S}_{name}",
+      "network": false,
+      "path": "/tmp/x",
+      "takes": [
+        "photos",
+        "livePhotos",
+        "liveVideos",
+        "videos",
+        "screenshots",
+        "screenRecordings"
+      ]
+    },
+    "presets": [
+      {
+        "items": 2,
+        "range": {
+          "range": "everything"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 7,
+          "range": "last"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 30,
+          "range": "last"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 365,
+          "range": "last"
+        }
+      }
+    ],
+    "range": {
+      "range": "everything"
+    },
+    "roll": {
+      "all": {
+        "bytes": 3,
+        "edits": 0,
+        "files": 3,
+        "items": 2,
+        "kinds": {
+          "livePhotos": 0,
+          "liveVideos": 0,
+          "photos": 1,
+          "screenRecordings": 0,
+          "screenshots": 0,
+          "videos": 1
+        },
+        "newest": [
+          {
+            "edit": false,
+            "kind": "videos",
+            "name": "IMG_0002.MOV",
+            "path": "/DCIM/100APPLE/IMG_0002.MOV"
+          },
+          {
+            "edit": false,
+            "kind": "photos",
+            "name": "IMG_0001.HEIC",
+            "path": "/DCIM/100APPLE/IMG_0001.HEIC"
+          }
+        ]
+      },
+      "counts": {
+        "livePhotos": 0,
+        "liveVideos": 0,
+        "photos": 1,
+        "screenRecordings": 0,
+        "screenshots": 0,
+        "videos": 2
+      },
+      "hidden": 0,
+      "new": {
+        "bytes": 3,
+        "edits": 0,
+        "files": 3,
+        "items": 2,
+        "kinds": {
+          "livePhotos": 0,
+          "liveVideos": 0,
+          "photos": 1,
+          "screenRecordings": 0,
+          "screenshots": 0,
+          "videos": 1
+        },
+        "newest": [
+          {
+            "edit": false,
+            "kind": "videos",
+            "name": "IMG_0002.MOV",
+            "path": "/DCIM/100APPLE/IMG_0002.MOV"
+          },
+          {
+            "edit": false,
+            "kind": "photos",
+            "name": "IMG_0001.HEIC",
+            "path": "/DCIM/100APPLE/IMG_0001.HEIC"
+          }
+        ]
+      },
+      "roll": "done",
+      "undated": false
+    },
+    "run": {
+      "bytes": 1,
+      "done": 1,
+      "eta": 5,
+      "latest": {
+        "edit": false,
+        "kind": "photos",
+        "name": "IMG_0001.HEIC",
+        "path": "/DCIM/100APPLE/IMG_0001.HEIC"
+      },
+      "run": "copying",
+      "total": 3,
+      "totalBytes": 3
+    },
+    "source": {
+      "chosen": {
+        "name": "iPhone",
+        "state": "ready",
+        "udid": "a",
+        "version": "26.1"
+      },
+      "devices": [
+        {
+          "name": "iPhone",
+          "state": "ready",
+          "udid": "a",
+          "version": "26.1"
+        }
+      ],
+      "source": "listed"
+    },
+    "updates": {
+      "check": true,
+      "newer": null
+    }
+  },
+  {
+    "folder": {
+      "folder": "known",
+      "free": 18446744073709551615,
+      "frozen": false,
+      "lastImport": null,
+      "layout": "{taken:%Y-%m-%d_%H-%M-%S}_{name}",
+      "network": false,
+      "path": "/tmp/x",
+      "takes": [
+        "photos",
+        "livePhotos",
+        "liveVideos",
+        "videos",
+        "screenshots",
+        "screenRecordings"
+      ]
+    },
+    "presets": [
+      {
+        "items": 2,
+        "range": {
+          "range": "everything"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 7,
+          "range": "last"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 30,
+          "range": "last"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 365,
+          "range": "last"
+        }
+      }
+    ],
+    "range": {
+      "range": "everything"
+    },
+    "roll": {
+      "all": {
+        "bytes": 3,
+        "edits": 0,
+        "files": 3,
+        "items": 2,
+        "kinds": {
+          "livePhotos": 0,
+          "liveVideos": 0,
+          "photos": 1,
+          "screenRecordings": 0,
+          "screenshots": 0,
+          "videos": 1
+        },
+        "newest": [
+          {
+            "edit": false,
+            "kind": "videos",
+            "name": "IMG_0002.MOV",
+            "path": "/DCIM/100APPLE/IMG_0002.MOV"
+          },
+          {
+            "edit": false,
+            "kind": "photos",
+            "name": "IMG_0001.HEIC",
+            "path": "/DCIM/100APPLE/IMG_0001.HEIC"
+          }
+        ]
+      },
+      "counts": {
+        "livePhotos": 0,
+        "liveVideos": 0,
+        "photos": 1,
+        "screenRecordings": 0,
+        "screenshots": 0,
+        "videos": 2
+      },
+      "hidden": 0,
+      "new": {
+        "bytes": 3,
+        "edits": 0,
+        "files": 3,
+        "items": 2,
+        "kinds": {
+          "livePhotos": 0,
+          "liveVideos": 0,
+          "photos": 1,
+          "screenRecordings": 0,
+          "screenshots": 0,
+          "videos": 1
+        },
+        "newest": [
+          {
+            "edit": false,
+            "kind": "videos",
+            "name": "IMG_0002.MOV",
+            "path": "/DCIM/100APPLE/IMG_0002.MOV"
+          },
+          {
+            "edit": false,
+            "kind": "photos",
+            "name": "IMG_0001.HEIC",
+            "path": "/DCIM/100APPLE/IMG_0001.HEIC"
+          }
+        ]
+      },
+      "roll": "done",
+      "undated": false
+    },
+    "run": {
+      "bytes": 1,
+      "details": "",
+      "end": "done",
+      "imported": 12,
+      "newest": [
+        {
+          "edit": false,
+          "kind": "photos",
+          "name": "IMG_0001.HEIC",
+          "path": "/DCIM/100APPLE/IMG_0001.HEIC"
+        }
+      ],
+      "run": "finished",
+      "seconds": 1,
+      "trouble": null,
+      "udid": "a"
+    },
+    "source": {
+      "chosen": {
+        "name": "iPhone",
+        "state": "ready",
+        "udid": "a",
+        "version": "26.1"
+      },
+      "devices": [
+        {
+          "name": "iPhone",
+          "state": "ready",
+          "udid": "a",
+          "version": "26.1"
+        }
+      ],
+      "source": "listed"
+    },
+    "updates": {
+      "check": true,
+      "newer": null
+    }
+  },
+  {
+    "folder": {
+      "folder": "known",
+      "free": 18446744073709551615,
+      "frozen": false,
+      "lastImport": null,
+      "layout": "{taken:%Y-%m-%d_%H-%M-%S}_{name}",
+      "network": false,
+      "path": "/tmp/x",
+      "takes": [
+        "photos",
+        "livePhotos",
+        "liveVideos",
+        "videos",
+        "screenshots",
+        "screenRecordings"
+      ]
+    },
+    "presets": [
+      {
+        "items": 2,
+        "range": {
+          "range": "everything"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 7,
+          "range": "last"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 30,
+          "range": "last"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 365,
+          "range": "last"
+        }
+      }
+    ],
+    "range": {
+      "range": "everything"
+    },
+    "roll": {
+      "all": {
+        "bytes": 3,
+        "edits": 0,
+        "files": 3,
+        "items": 2,
+        "kinds": {
+          "livePhotos": 0,
+          "liveVideos": 0,
+          "photos": 1,
+          "screenRecordings": 0,
+          "screenshots": 0,
+          "videos": 1
+        },
+        "newest": [
+          {
+            "edit": false,
+            "kind": "videos",
+            "name": "IMG_0002.MOV",
+            "path": "/DCIM/100APPLE/IMG_0002.MOV"
+          },
+          {
+            "edit": false,
+            "kind": "photos",
+            "name": "IMG_0001.HEIC",
+            "path": "/DCIM/100APPLE/IMG_0001.HEIC"
+          }
+        ]
+      },
+      "counts": {
+        "livePhotos": 0,
+        "liveVideos": 0,
+        "photos": 1,
+        "screenRecordings": 0,
+        "screenshots": 0,
+        "videos": 2
+      },
+      "hidden": 0,
+      "new": {
+        "bytes": 3,
+        "edits": 0,
+        "files": 3,
+        "items": 2,
+        "kinds": {
+          "livePhotos": 0,
+          "liveVideos": 0,
+          "photos": 1,
+          "screenRecordings": 0,
+          "screenshots": 0,
+          "videos": 1
+        },
+        "newest": [
+          {
+            "edit": false,
+            "kind": "videos",
+            "name": "IMG_0002.MOV",
+            "path": "/DCIM/100APPLE/IMG_0002.MOV"
+          },
+          {
+            "edit": false,
+            "kind": "photos",
+            "name": "IMG_0001.HEIC",
+            "path": "/DCIM/100APPLE/IMG_0001.HEIC"
+          }
+        ]
+      },
+      "roll": "done",
+      "undated": false
+    },
+    "run": {
+      "bytes": 1,
+      "details": "",
+      "end": "stopped",
+      "imported": 12,
+      "newest": [
+        {
+          "edit": false,
+          "kind": "photos",
+          "name": "IMG_0001.HEIC",
+          "path": "/DCIM/100APPLE/IMG_0001.HEIC"
+        }
+      ],
+      "run": "finished",
+      "seconds": 1,
+      "trouble": null,
+      "udid": "a"
+    },
+    "source": {
+      "chosen": {
+        "name": "iPhone",
+        "state": "ready",
+        "udid": "a",
+        "version": "26.1"
+      },
+      "devices": [
+        {
+          "name": "iPhone",
+          "state": "ready",
+          "udid": "a",
+          "version": "26.1"
+        }
+      ],
+      "source": "listed"
+    },
+    "updates": {
+      "check": true,
+      "newer": null
+    }
+  },
+  {
+    "folder": {
+      "folder": "known",
+      "free": 18446744073709551615,
+      "frozen": false,
+      "lastImport": null,
+      "layout": "{taken:%Y-%m-%d_%H-%M-%S}_{name}",
+      "network": false,
+      "path": "/tmp/x",
+      "takes": [
+        "photos",
+        "livePhotos",
+        "liveVideos",
+        "videos",
+        "screenshots",
+        "screenRecordings"
+      ]
+    },
+    "presets": [
+      {
+        "items": 2,
+        "range": {
+          "range": "everything"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 7,
+          "range": "last"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 30,
+          "range": "last"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 365,
+          "range": "last"
+        }
+      }
+    ],
+    "range": {
+      "range": "everything"
+    },
+    "roll": {
+      "all": {
+        "bytes": 3,
+        "edits": 0,
+        "files": 3,
+        "items": 2,
+        "kinds": {
+          "livePhotos": 0,
+          "liveVideos": 0,
+          "photos": 1,
+          "screenRecordings": 0,
+          "screenshots": 0,
+          "videos": 1
+        },
+        "newest": [
+          {
+            "edit": false,
+            "kind": "videos",
+            "name": "IMG_0002.MOV",
+            "path": "/DCIM/100APPLE/IMG_0002.MOV"
+          },
+          {
+            "edit": false,
+            "kind": "photos",
+            "name": "IMG_0001.HEIC",
+            "path": "/DCIM/100APPLE/IMG_0001.HEIC"
+          }
+        ]
+      },
+      "counts": {
+        "livePhotos": 0,
+        "liveVideos": 0,
+        "photos": 1,
+        "screenRecordings": 0,
+        "screenshots": 0,
+        "videos": 2
+      },
+      "hidden": 0,
+      "new": {
+        "bytes": 3,
+        "edits": 0,
+        "files": 3,
+        "items": 2,
+        "kinds": {
+          "livePhotos": 0,
+          "liveVideos": 0,
+          "photos": 1,
+          "screenRecordings": 0,
+          "screenshots": 0,
+          "videos": 1
+        },
+        "newest": [
+          {
+            "edit": false,
+            "kind": "videos",
+            "name": "IMG_0002.MOV",
+            "path": "/DCIM/100APPLE/IMG_0002.MOV"
+          },
+          {
+            "edit": false,
+            "kind": "photos",
+            "name": "IMG_0001.HEIC",
+            "path": "/DCIM/100APPLE/IMG_0001.HEIC"
+          }
+        ]
+      },
+      "roll": "done",
+      "undated": false
+    },
+    "run": {
+      "bytes": 1,
+      "details": "",
+      "end": "full",
+      "imported": 12,
+      "newest": [
+        {
+          "edit": false,
+          "kind": "photos",
+          "name": "IMG_0001.HEIC",
+          "path": "/DCIM/100APPLE/IMG_0001.HEIC"
+        }
+      ],
+      "run": "finished",
+      "seconds": 1,
+      "trouble": null,
+      "udid": "a"
+    },
+    "source": {
+      "chosen": {
+        "name": "iPhone",
+        "state": "ready",
+        "udid": "a",
+        "version": "26.1"
+      },
+      "devices": [
+        {
+          "name": "iPhone",
+          "state": "ready",
+          "udid": "a",
+          "version": "26.1"
+        }
+      ],
+      "source": "listed"
+    },
+    "updates": {
+      "check": true,
+      "newer": null
+    }
+  },
+  {
+    "folder": {
+      "folder": "known",
+      "free": 18446744073709551615,
+      "frozen": false,
+      "lastImport": null,
+      "layout": "{taken:%Y-%m-%d_%H-%M-%S}_{name}",
+      "network": false,
+      "path": "/tmp/x",
+      "takes": [
+        "photos",
+        "livePhotos",
+        "liveVideos",
+        "videos",
+        "screenshots",
+        "screenRecordings"
+      ]
+    },
+    "presets": [
+      {
+        "items": 2,
+        "range": {
+          "range": "everything"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 7,
+          "range": "last"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 30,
+          "range": "last"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 365,
+          "range": "last"
+        }
+      }
+    ],
+    "range": {
+      "range": "everything"
+    },
+    "roll": {
+      "all": {
+        "bytes": 3,
+        "edits": 0,
+        "files": 3,
+        "items": 2,
+        "kinds": {
+          "livePhotos": 0,
+          "liveVideos": 0,
+          "photos": 1,
+          "screenRecordings": 0,
+          "screenshots": 0,
+          "videos": 1
+        },
+        "newest": [
+          {
+            "edit": false,
+            "kind": "videos",
+            "name": "IMG_0002.MOV",
+            "path": "/DCIM/100APPLE/IMG_0002.MOV"
+          },
+          {
+            "edit": false,
+            "kind": "photos",
+            "name": "IMG_0001.HEIC",
+            "path": "/DCIM/100APPLE/IMG_0001.HEIC"
+          }
+        ]
+      },
+      "counts": {
+        "livePhotos": 0,
+        "liveVideos": 0,
+        "photos": 1,
+        "screenRecordings": 0,
+        "screenshots": 0,
+        "videos": 2
+      },
+      "hidden": 0,
+      "new": {
+        "bytes": 3,
+        "edits": 0,
+        "files": 3,
+        "items": 2,
+        "kinds": {
+          "livePhotos": 0,
+          "liveVideos": 0,
+          "photos": 1,
+          "screenRecordings": 0,
+          "screenshots": 0,
+          "videos": 1
+        },
+        "newest": [
+          {
+            "edit": false,
+            "kind": "videos",
+            "name": "IMG_0002.MOV",
+            "path": "/DCIM/100APPLE/IMG_0002.MOV"
+          },
+          {
+            "edit": false,
+            "kind": "photos",
+            "name": "IMG_0001.HEIC",
+            "path": "/DCIM/100APPLE/IMG_0001.HEIC"
+          }
+        ]
+      },
+      "roll": "done",
+      "undated": false
+    },
+    "run": {
+      "bytes": 1,
+      "details": "",
+      "end": "unplugged",
+      "imported": 12,
+      "newest": [
+        {
+          "edit": false,
+          "kind": "photos",
+          "name": "IMG_0001.HEIC",
+          "path": "/DCIM/100APPLE/IMG_0001.HEIC"
+        }
+      ],
+      "run": "finished",
+      "seconds": 1,
+      "trouble": null,
+      "udid": "a"
+    },
+    "source": {
+      "chosen": {
+        "name": "iPhone",
+        "state": "ready",
+        "udid": "a",
+        "version": "26.1"
+      },
+      "devices": [
+        {
+          "name": "iPhone",
+          "state": "ready",
+          "udid": "a",
+          "version": "26.1"
+        }
+      ],
+      "source": "listed"
+    },
+    "updates": {
+      "check": true,
+      "newer": null
+    }
+  },
+  {
+    "folder": {
+      "folder": "known",
+      "free": 18446744073709551615,
+      "frozen": false,
+      "lastImport": null,
+      "layout": "{taken:%Y-%m-%d_%H-%M-%S}_{name}",
+      "network": false,
+      "path": "/tmp/x",
+      "takes": [
+        "photos",
+        "livePhotos",
+        "liveVideos",
+        "videos",
+        "screenshots",
+        "screenRecordings"
+      ]
+    },
+    "presets": [
+      {
+        "items": 2,
+        "range": {
+          "range": "everything"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 7,
+          "range": "last"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 30,
+          "range": "last"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 365,
+          "range": "last"
+        }
+      }
+    ],
+    "range": {
+      "range": "everything"
+    },
+    "roll": {
+      "all": {
+        "bytes": 3,
+        "edits": 0,
+        "files": 3,
+        "items": 2,
+        "kinds": {
+          "livePhotos": 0,
+          "liveVideos": 0,
+          "photos": 1,
+          "screenRecordings": 0,
+          "screenshots": 0,
+          "videos": 1
+        },
+        "newest": [
+          {
+            "edit": false,
+            "kind": "videos",
+            "name": "IMG_0002.MOV",
+            "path": "/DCIM/100APPLE/IMG_0002.MOV"
+          },
+          {
+            "edit": false,
+            "kind": "photos",
+            "name": "IMG_0001.HEIC",
+            "path": "/DCIM/100APPLE/IMG_0001.HEIC"
+          }
+        ]
+      },
+      "counts": {
+        "livePhotos": 0,
+        "liveVideos": 0,
+        "photos": 1,
+        "screenRecordings": 0,
+        "screenshots": 0,
+        "videos": 2
+      },
+      "hidden": 0,
+      "new": {
+        "bytes": 3,
+        "edits": 0,
+        "files": 3,
+        "items": 2,
+        "kinds": {
+          "livePhotos": 0,
+          "liveVideos": 0,
+          "photos": 1,
+          "screenRecordings": 0,
+          "screenshots": 0,
+          "videos": 1
+        },
+        "newest": [
+          {
+            "edit": false,
+            "kind": "videos",
+            "name": "IMG_0002.MOV",
+            "path": "/DCIM/100APPLE/IMG_0002.MOV"
+          },
+          {
+            "edit": false,
+            "kind": "photos",
+            "name": "IMG_0001.HEIC",
+            "path": "/DCIM/100APPLE/IMG_0001.HEIC"
+          }
+        ]
+      },
+      "roll": "done",
+      "undated": false
+    },
+    "run": {
+      "bytes": 1,
+      "details": "",
+      "end": "busy",
+      "imported": 12,
+      "newest": [
+        {
+          "edit": false,
+          "kind": "photos",
+          "name": "IMG_0001.HEIC",
+          "path": "/DCIM/100APPLE/IMG_0001.HEIC"
+        }
+      ],
+      "run": "finished",
+      "seconds": 1,
+      "trouble": null,
+      "udid": "a"
+    },
+    "source": {
+      "chosen": {
+        "name": "iPhone",
+        "state": "ready",
+        "udid": "a",
+        "version": "26.1"
+      },
+      "devices": [
+        {
+          "name": "iPhone",
+          "state": "ready",
+          "udid": "a",
+          "version": "26.1"
+        }
+      ],
+      "source": "listed"
+    },
+    "updates": {
+      "check": true,
+      "newer": null
+    }
+  },
+  {
+    "folder": {
+      "folder": "known",
+      "free": 18446744073709551615,
+      "frozen": false,
+      "lastImport": null,
+      "layout": "{taken:%Y-%m-%d_%H-%M-%S}_{name}",
+      "network": false,
+      "path": "/tmp/x",
+      "takes": [
+        "photos",
+        "livePhotos",
+        "liveVideos",
+        "videos",
+        "screenshots",
+        "screenRecordings"
+      ]
+    },
+    "presets": [
+      {
+        "items": 2,
+        "range": {
+          "range": "everything"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 7,
+          "range": "last"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 30,
+          "range": "last"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 365,
+          "range": "last"
+        }
+      }
+    ],
+    "range": {
+      "range": "everything"
+    },
+    "roll": {
+      "all": {
+        "bytes": 3,
+        "edits": 0,
+        "files": 3,
+        "items": 2,
+        "kinds": {
+          "livePhotos": 0,
+          "liveVideos": 0,
+          "photos": 1,
+          "screenRecordings": 0,
+          "screenshots": 0,
+          "videos": 1
+        },
+        "newest": [
+          {
+            "edit": false,
+            "kind": "videos",
+            "name": "IMG_0002.MOV",
+            "path": "/DCIM/100APPLE/IMG_0002.MOV"
+          },
+          {
+            "edit": false,
+            "kind": "photos",
+            "name": "IMG_0001.HEIC",
+            "path": "/DCIM/100APPLE/IMG_0001.HEIC"
+          }
+        ]
+      },
+      "counts": {
+        "livePhotos": 0,
+        "liveVideos": 0,
+        "photos": 1,
+        "screenRecordings": 0,
+        "screenshots": 0,
+        "videos": 2
+      },
+      "hidden": 0,
+      "new": {
+        "bytes": 3,
+        "edits": 0,
+        "files": 3,
+        "items": 2,
+        "kinds": {
+          "livePhotos": 0,
+          "liveVideos": 0,
+          "photos": 1,
+          "screenRecordings": 0,
+          "screenshots": 0,
+          "videos": 1
+        },
+        "newest": [
+          {
+            "edit": false,
+            "kind": "videos",
+            "name": "IMG_0002.MOV",
+            "path": "/DCIM/100APPLE/IMG_0002.MOV"
+          },
+          {
+            "edit": false,
+            "kind": "photos",
+            "name": "IMG_0001.HEIC",
+            "path": "/DCIM/100APPLE/IMG_0001.HEIC"
+          }
+        ]
+      },
+      "roll": "done",
+      "undated": false
+    },
+    "run": {
+      "bytes": 1,
+      "details": "",
+      "end": "failed",
+      "imported": 12,
+      "newest": [
+        {
+          "edit": false,
+          "kind": "photos",
+          "name": "IMG_0001.HEIC",
+          "path": "/DCIM/100APPLE/IMG_0001.HEIC"
+        }
+      ],
+      "reason": "the disk went away",
+      "run": "finished",
+      "seconds": 1,
+      "trouble": null,
+      "udid": "a"
+    },
+    "source": {
+      "chosen": {
+        "name": "iPhone",
+        "state": "ready",
+        "udid": "a",
+        "version": "26.1"
+      },
+      "devices": [
+        {
+          "name": "iPhone",
+          "state": "ready",
+          "udid": "a",
+          "version": "26.1"
+        }
+      ],
+      "source": "listed"
+    },
+    "updates": {
+      "check": true,
+      "newer": null
+    }
+  },
+  {
+    "folder": {
+      "folder": "known",
+      "free": 18446744073709551615,
+      "frozen": false,
+      "lastImport": null,
+      "layout": "{taken:%Y-%m-%d_%H-%M-%S}_{name}",
+      "network": false,
+      "path": "/tmp/x",
+      "takes": [
+        "photos",
+        "livePhotos",
+        "liveVideos",
+        "videos",
+        "screenshots",
+        "screenRecordings"
+      ]
+    },
+    "presets": [
+      {
+        "items": null,
+        "range": {
+          "range": "everything"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 7,
+          "range": "last"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 30,
+          "range": "last"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 365,
+          "range": "last"
+        }
+      }
+    ],
+    "range": {
+      "range": "everything"
+    },
+    "roll": {
+      "failed": null,
+      "latest": null,
+      "roll": "reading",
+      "seen": 0
+    },
+    "run": {
+      "bytes": 1,
+      "details": "",
+      "end": "done",
+      "imported": 12,
+      "newest": [],
+      "run": "finished",
+      "seconds": 1,
+      "trouble": {
+        "failed": 1,
+        "name": "IMG_0001.HEIC",
+        "reason": "the file vanished"
+      },
+      "udid": "a"
+    },
+    "source": {
+      "chosen": {
+        "name": "iPhone",
+        "state": "ready",
+        "udid": "a",
+        "version": "26.1"
+      },
+      "devices": [
+        {
+          "name": "iPhone",
+          "state": "ready",
+          "udid": "a",
+          "version": "26.1"
+        }
+      ],
+      "source": "listed"
+    },
+    "updates": {
+      "check": true,
+      "newer": null
+    }
+  }
+] satisfies Flow[]

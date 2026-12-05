@@ -1,6 +1,5 @@
 <script lang="ts">
     import { tick } from "svelte"
-    import { invoke } from "@tauri-apps/api/core"
     import ChevronDown from "@lucide/svelte/icons/chevron-down"
     import EyeOff from "@lucide/svelte/icons/eye-off"
     import Lock from "@lucide/svelte/icons/lock"
@@ -11,6 +10,7 @@
         KINDS,
         LAYOUTS,
         count,
+        ask,
         capital,
         keyOf,
         named,
@@ -45,7 +45,7 @@
     /// Rust answers a refused pattern with why, in words to show as they are.
     async function onlayout(layout: string) {
         try {
-            await invoke("set_layout", { layout })
+            await ask("set_layout", { layout })
         } catch (reason) {
             trouble = String(reason)
         }
@@ -203,7 +203,7 @@
     // Rust refuses a list that takes nothing, and the menu shows its answer.
     function tickKinds(values: string[]) {
         tell("set_takes", {
-            takes: [...EVERYTHING, "hidden"].filter((name) =>
+            takes: [...EVERYTHING, "hidden" as const].filter((name) =>
                 values.includes(name),
             ),
         })

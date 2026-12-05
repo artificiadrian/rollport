@@ -12,16 +12,21 @@ import { webkit, type Page } from "playwright"
 import {
     EVERYTHING,
     type Batch,
-    type Kind,
     type Print,
-    type Counts,
     type Device,
     type Flow,
-    type Folder,
     type Report,
     type Roll,
     type Run,
 } from "../src/lib/flow.ts"
+import {
+    folder,
+    iphone,
+    kinds,
+    listed,
+    print,
+    waiting,
+} from "../src/lib/fixtures.ts"
 
 const root = new URL("../", import.meta.url)
 const build = fileURLToPath(new URL("dist/", root))
@@ -30,40 +35,12 @@ const out = new URL("screens/", root)
 
 // The facts, built up from a few pieces so each state says only what differs.
 
-const iphone: Device = {
-    state: "ready",
-    udid: "00008110-000A",
-    name: "Anna’s iPhone",
-    version: "26.1",
-}
 const other: Device = { ...iphone, udid: "00008030-000B", name: "Work iPhone" }
-const listed = (chosen: Device, ...more: Device[]): Flow["source"] => ({
-    source: "listed",
-    devices: [chosen, ...more],
-    chosen,
-})
-const waiting = (need: Extract<Device, { state: "waiting" }>["need"]) =>
-    listed({ state: "waiting", udid: iphone.udid, need })
-
-const known: Folder = {
-    folder: "known",
-    path: "~/Pictures/iPhone",
+const known = folder({
     frozen: true,
-    lastImport: null,
-    free: 500e9,
-    network: false,
     layout: "{taken:%Y}/{taken:%m}/{name}",
-    takes: EVERYTHING,
-}
-const folder = (changes: Partial<Extract<Folder, { folder: "known" }>>) =>
-    ({ ...known, ...changes }) as Folder
-
-const print = (path: string, kind: Kind = "photos", edit = false): Print => ({
-    path,
-    name: path.split("/").pop() ?? path,
-    kind,
-    edit,
 })
+
 const NEWEST = [
     print("/DCIM/100APPLE/IMG_4821.HEIC"),
     print("/DCIM/100APPLE/IMG_4820.HEIC"),
@@ -75,14 +52,6 @@ const edit = (n: number): Print => ({
     name: `IMG_E${n}.JPG`,
     kind: "photos",
     edit: true,
-})
-const kinds = (photos: number, videos = 0, liveVideos = 0): Counts => ({
-    photos,
-    livePhotos: 0,
-    liveVideos,
-    videos,
-    screenshots: 0,
-    screenRecordings: 0,
 })
 // A twentieth are videos, a quarter come with a Live Photo video, and of the
 // new ones a thirtieth also come as an edit: all with their photos.

@@ -9,3 +9,4 @@ site/dist
 site/.astro
 site/public/demo
 docs
+src/lib/flow.sent.ts

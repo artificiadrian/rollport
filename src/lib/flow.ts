@@ -273,7 +273,7 @@ export type Said = {
 
 /// A help page, and the words of its link.
 export type Link = {
-    page: "troubleshooting" | "apple-devices" | "linux-usbmuxd"
+    page: Extract<Page, "troubleshooting" | "apple-devices" | "linux-usbmuxd">
     label: string
 }
 
@@ -523,8 +523,48 @@ export function size(bytes: number) {
 /// Ask Rust to do something. Nothing here waits for an answer — the answer
 /// arrives as the next flow — but a command that could not be delivered at
 /// all should say so somewhere rather than as an unhandled rejection.
-export function tell(command: string, args?: Record<string, unknown>) {
-    invoke(command, args).catch((e) => console.error(command, e))
+/// A page of the help on the website, as Rust's `Page` names it.
+export type Page =
+    "help" | "download" | "troubleshooting" | "apple-devices" | "linux-usbmuxd"
+
+/// Each command Rust answers, with what it takes: the window's whole access
+/// to the system. `null` takes nothing.
+export type Commands = {
+    flow: null
+    start_import: null
+    cancel_import: null
+    choose_device: { udid: string }
+    choose_destination: null
+    use_suggested_destination: null
+    reveal_destination: null
+    show_help: { page: Page }
+    set_range: { range: Range }
+    set_takes: { takes: Takes }
+    set_layout: { layout: string }
+    rescan: null
+    zoom: { step: "in" | "out" | "actual" }
+    install_update: null
+    cancel_update: null
+    set_update_check: { check: boolean }
+}
+
+/// The arguments a command takes, none when it takes nothing.
+type Args<C extends keyof Commands> = Commands[C] extends null
+    ? []
+    : [Commands[C]]
+
+/// Ask Rust for something, and only show what it changes when the next flow
+/// comes. The answer comes back as a promise.
+export function ask<C extends keyof Commands, T = void>(
+    command: C,
+    ...args: Args<C>
+): Promise<T> {
+    return invoke<T>(command, args[0] ?? undefined)
+}
+
+/// Ask Rust for something and forget it: a refusal is logged.
+export function tell<C extends keyof Commands>(command: C, ...args: Args<C>) {
+    ask(command, ...args).catch((e) => console.error(command, e))
 }
 
 /// A folder as the window names it, from whole to shortest, for a place too

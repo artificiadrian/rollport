@@ -6,6 +6,7 @@
 // file does not follow fails the site's type check.
 import type {
     Batch,
+    Commands,
     Counts,
     Flow,
     Print,
@@ -433,7 +434,25 @@ function demo() {
     }
 
     let asked = false
-    const commands: Record<string, (args: Record<string, unknown>) => unknown> =
+    // What the Tauri API itself sends.
+    const plugins: Record<string, (args: Record<string, unknown>) => unknown> =
+        {
+            "plugin:event|listen": (args) => {
+                if (args["event"] === "flow")
+                    listeners.push(args["handler"] as number)
+                return next++
+            },
+            "plugin:window|set_size": (args) => {
+                const value = args["value"] as { size: { height: number } }
+                tell({
+                    rollport: "height",
+                    height: Math.round(value.size.height),
+                })
+            },
+        }
+
+    // Every command the app sends, with its own arguments.
+    const commands: { [C in keyof Commands]: (args: Commands[C]) => unknown } =
         {
             flow: () => {
                 // The still scripts/demo.ts drew while the app loaded: the
@@ -456,18 +475,6 @@ function demo() {
                 }
                 return flow
             },
-            "plugin:event|listen": (args) => {
-                if (args["event"] === "flow")
-                    listeners.push(args["handler"] as number)
-                return next++
-            },
-            "plugin:window|set_size": (args) => {
-                const value = args["value"] as { size: { height: number } }
-                tell({
-                    rollport: "height",
-                    height: Math.round(value.size.height),
-                })
-            },
             start_import: () => startImport(),
             cancel_import: () => {
                 stop()
@@ -479,27 +486,22 @@ function demo() {
             rescan: () => rescan(),
             // Rust counts again for the new range or kinds; so does this.
             // The tick is kept for this visit only.
-            set_update_check: (args) => {
-                publish({
-                    ...flow,
-                    updates: {
-                        ...flow.updates,
-                        check: args["check"] as boolean,
-                    },
-                })
+            set_update_check: ({ check }) => {
+                publish({ ...flow, updates: { ...flow.updates, check } })
             },
-            set_range: (args) => {
-                flow = { ...flow, range: args["range"] as Range }
+            set_range: ({ range }) => {
+                flow = { ...flow, range }
                 recount()
             },
-            set_takes: (args) => {
+            set_takes: ({ takes }) => {
                 if (flow.folder.folder !== "known") return
-                flow = {
-                    ...flow,
-                    folder: { ...flow.folder, takes: args["takes"] as Takes },
-                }
+                flow = { ...flow, folder: { ...flow.folder, takes } }
                 recount()
             },
+            // The demo has no newer version, and the page its own size.
+            install_update: () => null,
+            cancel_update: () => null,
+            zoom: () => null,
             // The page cannot open a folder picker, Finder, or a second
             // iPhone: choosing a folder takes the suggested one, as its
             // button does, and the rest does nothing.
@@ -534,7 +536,11 @@ function demo() {
         // The sample photos sit beside the demo page.
         convertFileSrc: (path: string) => `photos/${path.split("/").pop()}`,
         async invoke(command: string, args: Record<string, unknown> = {}) {
-            return commands[command]?.(args) ?? null
+            const answer =
+                plugins[command] ??
+                (commands[command as keyof Commands] as
+                    ((args: Record<string, unknown>) => unknown) | undefined)
+            return answer?.(args) ?? null
         },
     }
 

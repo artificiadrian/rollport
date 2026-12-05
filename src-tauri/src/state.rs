@@ -3526,6 +3526,166 @@ mod tests {
         assert_eq!(serde_json::to_value(state.view()).unwrap(), before);
     }
 
+    /// What Rust sends, one sample of each shape, checked against the
+    /// window's `Flow` type by `pnpm check` through `src/lib/flow.sent.ts`.
+    /// A renamed field or a new variant fails here until the file is written
+    /// again with `ROLLPORT_WRITE_SENT=1 cargo test`, and then fails the
+    /// window's check until `flow.ts` says the same.
+    #[test]
+    fn the_window_is_sent_what_its_types_say() {
+        // Long ago, so no preset's count moves as the days go by.
+        let roll = || {
+            vec![
+                Media::at("/DCIM/100APPLE/IMG_0001.HEIC", "2001-01-01 10:00:00"),
+                Media::at("/DCIM/100APPLE/IMG_0001.MOV", "2001-01-01 10:00:00"),
+                Media::at("/DCIM/100APPLE/IMG_0002.MOV", "2001-01-02 10:00:00"),
+            ]
+        };
+        let ready = |end: Option<End>| {
+            let mut state = state(vec![phone("a")]);
+            open(&mut state, folder(HashSet::new()));
+            read(&mut state, roll());
+            if let Some(end) = end {
+                state.start_import().expect("the copy should start");
+                let report = Report {
+                    end,
+                    newest: vec![roll()[0].print()],
+                    ..finished()
+                };
+                state.copied(report, Path::new("/tmp/x"), Ok(folder(HashSet::new())));
+            }
+            state
+        };
+        let mut samples: Vec<State> = Vec::new();
+
+        samples.push(State::new(None, None, HashMap::new(), true));
+        let mut unavailable = State::new(Some("/tmp/x".into()), None, HashMap::new(), false);
+        unavailable.heard(Devices::Unavailable {
+            reason: "usbmuxd is unreachable".into(),
+        });
+        samples.push(unavailable);
+        for need in [
+            Need::Trust,
+            Need::Unlock,
+            Need::Replug,
+            Need::Failed {
+                reason: "no answer in time".into(),
+            },
+        ] {
+            samples.push(state(vec![waiting("a", need), phone("b")]));
+        }
+        samples.push(State::new(
+            None,
+            Some("/tmp/x".into()),
+            HashMap::new(),
+            true,
+        ));
+        let mut broken = state(vec![phone("a")]);
+        broken.choose_destination("/tmp/x".into());
+        broken.folder_read(Path::new("/tmp/x"), Err("permission denied".into()));
+        samples.push(broken);
+
+        let mut reading = state(vec![phone("a")]);
+        open(&mut reading, folder(HashSet::new()));
+        let at = ticket(&reading);
+        reading.roll_seen(at, 100, Some("/DCIM/100APPLE/IMG_0001.HEIC".into()));
+        reading.roll_read(at, Err(Need::Unlock));
+        samples.push(reading);
+
+        let mut undated = state(vec![phone("a")]);
+        open(&mut undated, takes_hidden());
+        let at = ticket(&undated);
+        undated.roll_read(at, Ok((roll(), Some("Photos.sqlite is missing".into()))));
+        samples.push(undated);
+
+        let mut offered = ready(None);
+        offered.found("9.9.9".into(), true);
+        samples.push(offered);
+        let mut downloading = ready(None);
+        downloading.found("9.9.9".into(), true);
+        let at = downloading.start_download().unwrap();
+        downloading.downloading(at, 10, Some(100));
+        samples.push(downloading);
+        let mut installing = ready(None);
+        installing.found("9.9.9".into(), true);
+        let at = installing.start_download().unwrap();
+        installing.downloaded(at);
+        samples.push(installing);
+        let mut retry = ready(None);
+        retry.found("9.9.9".into(), true);
+        let at = retry.start_download().unwrap();
+        retry.download_failed(at, "the network went away");
+        samples.push(retry);
+        let mut manual = ready(None);
+        manual.found("9.9.9".into(), false);
+        samples.push(manual);
+
+        let mut copying = ready(None);
+        copying.start_import().expect("the copy should start");
+        copying.progress(Progress {
+            done: 1,
+            total: 3,
+            bytes: 1,
+            total_bytes: 3,
+            eta: Some(5),
+            latest: Some(roll()[0].print()),
+        });
+        samples.push(copying);
+
+        for end in [
+            End::Done,
+            End::Stopped,
+            End::Full,
+            End::Unplugged,
+            End::Busy,
+            End::Failed {
+                reason: "the disk went away".into(),
+            },
+        ] {
+            samples.push(ready(Some(end)));
+        }
+        let mut trouble = ready(None);
+        trouble.start_import().expect("the copy should start");
+        let report = Report {
+            trouble: Some(Trouble(vec![(
+                "IMG_0001.HEIC".into(),
+                "the file vanished".into(),
+            )])),
+            ..finished()
+        };
+        trouble.copied(report, Path::new("/tmp/x"), Ok(folder(HashSet::new())));
+        samples.push(trouble);
+
+        let sent = serde_json::Value::Array(
+            samples
+                .iter()
+                .map(|state| serde_json::to_value(state.view()).unwrap())
+                .collect(),
+        );
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/lib/flow.sent.ts");
+        if std::env::var_os("ROLLPORT_WRITE_SENT").is_some() {
+            let text = format!(
+                "// What Rust sends, written by the_window_is_sent_what_its_types_say in\n\
+                 // src-tauri/src/state.rs. pnpm check holds it to Flow.\n\
+                 import type {{ Flow }} from \"./flow\"\n\n\
+                 export const SENT = {} satisfies Flow[]\n",
+                serde_json::to_string_pretty(&sent).unwrap()
+            );
+            std::fs::write(&path, text).unwrap();
+        }
+        let written = std::fs::read_to_string(&path).unwrap_or_default();
+        let json = written
+            .split_once("export const SENT = ")
+            .and_then(|(_, rest)| rest.rsplit_once(" satisfies"))
+            .map(|(json, _)| json)
+            .unwrap_or("null");
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(json).unwrap(),
+            sent,
+            "the window's samples are out of date: ROLLPORT_WRITE_SENT=1 cargo test"
+        );
+    }
+
     /// A Live Photo's two halves keep one stem when cut.
     #[test]
     fn a_cut_keeps_a_live_photo_together() {
