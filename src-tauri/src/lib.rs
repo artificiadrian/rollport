@@ -112,14 +112,44 @@ fn lock(app: &AppHandle) -> MutexGuard<'_, State> {
         .unwrap_or_else(PoisonError::into_inner)
 }
 
+/// The last view sent. Locked only while the state is.
+struct Sent(Mutex<Option<Flow>>);
+
+fn sent(app: &AppHandle) -> MutexGuard<'_, Option<Flow>> {
+    app.state::<Sent>()
+        .inner()
+        .0
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+}
+
 /// Change the state and show the window. The view goes out under the lock, so
 /// views arrive in the order they were made. emit must not wait for the main
 /// thread: do not enable tauri's `tracing` feature.
 fn with<T>(app: &AppHandle, change: impl FnOnce(&mut State) -> T) -> T {
     let mut state = lock(app);
     let answer = change(&mut state);
-    let _ = app.emit("flow", state.view());
+    let view = state.view();
+    *sent(app) = Some(view.clone());
+    let _ = app.emit("flow", view);
     answer
+}
+
+/// How far the copy has got, five times a second. Progress changes nothing
+/// but the run, so the last view goes out again with the new run, rather
+/// than the whole camera roll being counted again.
+pub fn progressed(app: &AppHandle, progress: state::Progress) {
+    let mut state = lock(app);
+    state.progress(progress);
+    let mut sent = sent(app);
+    let view = match sent.as_mut() {
+        Some(view) => {
+            view.run = state.run.clone();
+            view.clone()
+        }
+        None => sent.insert(state.view()).clone(),
+    };
+    let _ = app.emit("flow", view);
 }
 
 /// Run a task; a panic becomes that task's failure.
@@ -434,11 +464,16 @@ fn serve_thumbnail(
         };
 
         let response = match jpeg {
+            // A photo's path names one photo for as long as it is on the
+            // phone, so the window asks for it once. A missing one may come
+            // when the phone is unlocked, so that answer is never kept.
             Some(jpeg) => tauri::http::Response::builder()
                 .header(tauri::http::header::CONTENT_TYPE, "image/jpeg")
+                .header(tauri::http::header::CACHE_CONTROL, "private, max-age=3600")
                 .body(jpeg),
             None => tauri::http::Response::builder()
                 .status(404)
+                .header(tauri::http::header::CACHE_CONTROL, "no-store")
                 .body(Vec::new()),
         };
 
@@ -980,6 +1015,7 @@ pub fn run() {
             env!("CARGO_PKG_VERSION")
         ))
         .manage(Found(Mutex::new(None)))
+        .manage(Sent(Mutex::new(None)))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .register_asynchronous_uri_scheme_protocol("thumb", |context, request, responder| {
             serve_thumbnail(context.app_handle(), request, responder)

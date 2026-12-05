@@ -150,16 +150,7 @@ impl Batch {
             bytes,
             kinds,
             edits,
-            newest: leads
-                .iter()
-                .take(PRINTS)
-                .map(|file| Print {
-                    path: file.path.clone(),
-                    name: file.name.clone(),
-                    kind: file.kind,
-                    edit: file.is_edit(),
-                })
-                .collect(),
+            newest: leads.iter().take(PRINTS).map(|file| file.print()).collect(),
         }
     }
 }
@@ -272,6 +263,16 @@ impl Media {
 }
 
 impl Media {
+    /// The file as a print in the window.
+    pub fn print(&self) -> Print {
+        Print {
+            path: self.path.clone(),
+            name: self.name.clone(),
+            kind: self.kind,
+            edit: self.is_edit(),
+        }
+    }
+
     pub fn is_live_video(&self) -> bool {
         self.kind == Kind::LiveVideo
     }
@@ -873,9 +874,9 @@ pub struct Progress {
     /// Seconds left, at a rate that leans on the recent past. None until a
     /// rate is worth quoting.
     pub eta: Option<u64>,
-    /// The file that landed last, by path on the phone: what the window deals
-    /// onto its prints, at its own pace. Never a file that rides along.
-    pub latest: Option<String>,
+    /// The file that landed last: what the window deals onto its prints, at
+    /// its own pace. Never a file that rides along.
+    pub latest: Option<Print>,
 }
 
 /// What could not be copied: every file left on the phone, by its own name,
@@ -1869,7 +1870,8 @@ impl State {
         Some(import)
     }
 
-    /// How far the running copy has got.
+    /// How far the running copy has got. Nothing else changes: the copy's
+    /// progress is sent as the last view with this run in it.
     pub fn progress(&mut self, now: Progress) {
         if let Some(Run::Copying { progress, .. }) = &mut self.run {
             *progress = now
@@ -3504,6 +3506,24 @@ mod tests {
                 assert!(last.ends_with(".jpg"), "{last}");
             }
         }
+    }
+
+    /// The last view with the new run is the view: what `progressed` sends.
+    #[test]
+    fn progress_changes_nothing_but_the_run() {
+        let mut state = state(vec![phone("a")]);
+        start(&mut state);
+        let mut before = serde_json::to_value(state.view()).unwrap();
+        state.progress(Progress {
+            done: 1,
+            total: 1,
+            bytes: 1,
+            total_bytes: 1,
+            eta: Some(3),
+            latest: Some(media("/DCIM/100APPLE/IMG_0001.HEIC", 1).print()),
+        });
+        before["run"] = serde_json::to_value(&state.run).unwrap();
+        assert_eq!(serde_json::to_value(state.view()).unwrap(), before);
     }
 
     /// A Live Photo's two halves keep one stem when cut.

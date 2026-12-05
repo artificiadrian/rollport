@@ -90,8 +90,8 @@ export type Run =
           totalBytes: number
           /// Seconds left, or null while the rate is not worth quoting.
           eta: number | null
-          /// The file that landed last, by path on the phone.
-          latest: string | null
+          /// The file that landed last.
+          latest: Print | null
       }
     | ({ run: "finished" } & Report)
 
@@ -624,14 +624,22 @@ export function prints(flow: Flow, shown: Screen) {
               : roll?.roll === "done"
                 ? roll.all.newest.map(on(udid))
                 : []
-    const latest =
+    // The walk announces only photos, so a path found while counting is one.
+    const latest: Print | null =
         run?.run === "copying"
             ? run.latest
-            : shown.screen === "counting" && roll?.roll === "reading"
-              ? roll.latest
+            : shown.screen === "counting" &&
+                roll?.roll === "reading" &&
+                roll.latest
+              ? {
+                    path: roll.latest,
+                    name: roll.latest.split("/").pop() ?? "",
+                    kind: "photos",
+                    edit: false,
+                }
               : null
 
-    return { still, latest: latest && udid ? `${udid}${latest}` : null }
+    return { still, latest: latest && udid ? on(udid)(latest) : null }
 }
 
 export function screen(flow: Flow): Screen {

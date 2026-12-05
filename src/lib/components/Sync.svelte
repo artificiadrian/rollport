@@ -2,6 +2,7 @@
     import { convertFileSrc } from "@tauri-apps/api/core"
     import { cubicOut, linear } from "svelte/easing"
     import { Tween, prefersReducedMotion } from "svelte/motion"
+    import { SvelteMap } from "svelte/reactivity"
     import { fade, fly } from "svelte/transition"
     import LoaderCircle from "@lucide/svelte/icons/loader-circle"
     import ArrowDownToLine from "@lucide/svelte/icons/arrow-down-to-line"
@@ -197,6 +198,10 @@
         new Map(photos.still.map((print) => [print.key, print])),
     )
 
+    /// The same for the prints dealt during an import, kept while they are
+    /// in the fan.
+    const landed = new SvelteMap<string, (typeof photos.still)[number]>()
+
     /// Each picture's width over its height once it has loaded, or "broken"
     /// when the phone has no thumbnail for it. Missing while it is on its way.
     /// A print takes its photo's shape; until then, and with no photo, it is
@@ -293,6 +298,8 @@
         }
 
         dealt = next
+        for (const key of landed.keys())
+            if (!next.includes(key)) landed.delete(key)
     }
 
     /// A deal is on its way. The next tick waits for it rather than asking
@@ -303,10 +310,12 @@
     // each time it changes; it is null while nothing is moving.
     $effect(() => {
         const timer = setInterval(() => {
-            const picture = photos.latest
+            const print = photos.latest
+            const picture = print?.key
 
-            if (!picture || dealing || dealt.includes(picture)) return
+            if (!print || !picture || dealing || dealt.includes(picture)) return
 
+            landed.set(picture, print)
             dealing = true
             void measure(picture)
                 .then(() => deal(picture))
@@ -578,7 +587,8 @@
                                         : ''}"
                                 >
                                     {#if url && seen[url] === "broken"}
-                                        {@const print = printed.get(url)}
+                                        {@const print =
+                                            printed.get(url) ?? landed.get(url)}
                                         {@const name =
                                             print?.name ??
                                             url.split("/").pop() ??

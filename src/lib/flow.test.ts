@@ -439,10 +439,19 @@ describe("the prints", () => {
                 bytes: 1,
                 totalBytes: 3,
                 eta: null,
-                latest: "/DCIM/landed.HEIC",
+                latest: {
+                    path: "/DCIM/landed.MOV",
+                    name: "landed.MOV",
+                    kind: "videos",
+                    edit: false,
+                },
             },
         })
-        assert.equal(prints(of, screen(of)).latest, at("/DCIM/landed.HEIC"))
+        assert.deepEqual(prints(of, screen(of)).latest, {
+            key: at("/DCIM/landed.MOV"),
+            name: "landed.MOV",
+            kind: "videos",
+        })
     })
 })
 

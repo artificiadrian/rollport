@@ -573,7 +573,7 @@ const STATES: State[] = [
             bytes: 451e6,
             totalBytes: 998e6,
             eta: 118,
-            latest: NEWEST[1]?.path ?? null,
+            latest: NEWEST[1] ?? null,
         },
     }),
 

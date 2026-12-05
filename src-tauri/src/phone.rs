@@ -32,8 +32,8 @@ use crate::{
     library::{Library, room},
     said,
     state::{
-        Batch, Device, Devices, End, Kind, MUTATIONS, Media, Need, Progress, Report, Settings,
-        Trouble, check_name, extension, here, portable, render, stem,
+        Batch, Device, Devices, End, Kind, MUTATIONS, Media, Need, Print, Progress, Report,
+        Settings, Trouble, check_name, extension, here, portable, render, stem,
     },
     with,
 };
@@ -1108,7 +1108,7 @@ pub async fn copy_all(
             arrived,
             tally.left(arrived),
         );
-        with(app, |state| state.progress(tally.progress(arrived, eta)));
+        crate::progressed(app, tally.progress(arrived, eta));
     }
 
     // A worker that panicked never reported its file. It is one that did not
@@ -1179,7 +1179,7 @@ struct Tally<'a> {
     /// What was on disk already, and so never streams.
     skipped: u64,
     /// The newest photo that landed, for the window's prints.
-    latest: Option<String>,
+    latest: Option<Print>,
     landed: Vec<&'a Media>,
     lost: Lost,
     full: bool,
@@ -1232,7 +1232,7 @@ impl<'a> Tally<'a> {
                 // A Live Photo's clip and an edit have no thumbnail; the
                 // photo stands for them.
                 if !file.rides_along() {
-                    self.latest = Some(file.path.clone());
+                    self.latest = Some(file.print());
                 }
                 Ok(true)
             }
@@ -3116,7 +3116,7 @@ mod tests {
 
         assert_eq!(tally.land(&files[0], Ok(Copied::Fetched), false), Ok(true));
         assert_eq!(
-            tally.latest.as_deref(),
+            tally.latest.as_ref().map(|print| print.path.as_str()),
             Some("/DCIM/100APPLE/IMG_0001.HEIC")
         );
         // A clip lands, but its still stands for it on the prints.
@@ -3125,7 +3125,7 @@ mod tests {
             Ok(true)
         );
         assert_eq!(
-            tally.latest.as_deref(),
+            tally.latest.as_ref().map(|print| print.path.as_str()),
             Some("/DCIM/100APPLE/IMG_0001.HEIC")
         );
         assert_eq!(tally.items_done, 1);

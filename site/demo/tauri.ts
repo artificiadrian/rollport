@@ -257,7 +257,7 @@ function demo() {
         share: number,
         batch: Batch,
     ): Extract<Run, { run: "copying" }> {
-        const latest = photo(
+        const latest = print(
             landed[Math.floor(share * landed.length)] ?? "forest",
         )
         return {
@@ -553,7 +553,7 @@ function demo() {
         importing: () =>
             publish({
                 ...flow,
-                run: { ...copying(0.63, current()), latest: photo("sunset") },
+                run: { ...copying(0.63, current()), latest: print("sunset") },
             }),
         done: () => publish(finished(TOTAL, false, current())),
     }
