@@ -121,7 +121,11 @@
         // only holding it until the main button could take it.
         const onStage = focused.hasAttribute("data-stage")
         const lost = !focused.isConnected || (onStage && (changed || parked))
-        if (!lost) return
+        if (!lost) {
+            // Moved by the person: a later click on the stage is theirs.
+            if (!onStage) parked = false
+            return
+        }
 
         const stage = document.querySelector<HTMLElement>("[data-stage]")
         // A greyed button cannot take the focus. Nor does a link such as

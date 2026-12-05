@@ -242,9 +242,11 @@ function demo() {
 
     // A folder that leaves the Hidden album on the iPhone is shown no photo
     // while the camera roll is counted, as in Rust: any could be a hidden one.
+    // No date range has a count until the camera roll is read.
     function counting(share: number): Flow {
         return {
             ...flow,
+            presets: flow.presets.map((preset) => ({ ...preset, items: null })),
             roll: {
                 roll: "reading",
                 seen: Math.round(4522 * share),
@@ -490,12 +492,20 @@ function demo() {
             set_update_check: ({ check }) => {
                 publish({ ...flow, updates: { ...flow.updates, check } })
             },
+            // Refused during a copy, as in Rust: the copy owns its settings.
             set_range: ({ range }) => {
+                if (flow.run?.run === "copying") return publish(flow)
                 flow = { ...flow, range }
                 recount()
             },
+            // A list that takes nothing is refused, and the menu shows the
+            // list it had, as in Rust.
             set_takes: ({ takes }) => {
                 if (flow.folder.folder !== "known") return
+                const any = takes.some(
+                    (kind) => kind !== "liveVideos" && kind !== "hidden",
+                )
+                if (!any || flow.run?.run === "copying") return publish(flow)
                 flow = { ...flow, folder: { ...flow.folder, takes } }
                 recount()
             },

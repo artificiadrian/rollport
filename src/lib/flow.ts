@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core"
+import type { Question } from "../../site/src/help"
 
 // The shape Rust publishes, mirrored for the window to render. Names match
 // their Rust counterparts, so neither side means something else by them.
@@ -271,17 +272,17 @@ export type Said = {
     again?: true
 }
 
-/// A help page, the part of Troubleshooting to open it at, and the words of
-/// its link.
+/// A help page, the question on Troubleshooting to open it at, and the
+/// words of its link.
 export type Link = {
     page: Extract<Page, "troubleshooting" | "apple-devices">
-    section?: string | undefined
+    section?: Question | undefined
     label: string
 }
 
 /// The Troubleshooting page, for anything that went wrong, opened at the
-/// part about it: the ids in `site/src/help.ts`.
-const troubleshooting = (section: string): Link[] => [
+/// question about it.
+const troubleshooting = (section: Question): Link[] => [
     { page: "troubleshooting", section, label: "Troubleshooting" },
 ]
 
@@ -298,7 +299,13 @@ export type Screen =
     /// The phone will not talk to us yet, or its camera roll will not open.
     | { screen: "prompt"; said: Said }
     | { screen: "counting"; found: number }
-    | { screen: "current"; detail: string; badge: "done" }
+    | {
+          screen: "current"
+          detail: string
+          badge: "done"
+          /// Check again waits: an update is installing.
+          blocked: boolean
+      }
     | {
           screen: "ready"
           /// Numbers, not words: the window counts from one to the next when
@@ -346,6 +353,8 @@ export type Screen =
           button: "Import" | "Continue"
           /// What to do now, under the buttons.
           after: string
+          /// Help with what went wrong.
+          links: Link[]
       }
 
 /// The mark on the front print of a report: how the run ended.
@@ -523,9 +532,6 @@ export function size(bytes: number) {
     return `${shown(n, unit)}\u00A0${units[unit]}`
 }
 
-/// Ask Rust to do something. Nothing here waits for an answer — the answer
-/// arrives as the next flow — but a command that could not be delivered at
-/// all should say so somewhere rather than as an unhandled rejection.
 /// A page of the help on the website, as Rust's `Page` names it.
 export type Page = "help" | "download" | "troubleshooting" | "apple-devices"
 
@@ -539,7 +545,7 @@ export type Commands = {
     choose_destination: null
     use_suggested_destination: null
     reveal_destination: null
-    show_help: { page: Page; section?: string | undefined }
+    show_help: { page: Page; section?: Question | undefined }
     set_range: { range: Range }
     set_takes: { takes: Takes }
     set_layout: { layout: string }
@@ -808,7 +814,8 @@ export function screen(flow: Flow): Screen {
                 detail: "Rollport could not read Photos on the iPhone. Check again, or choose Hidden album in Options to import everything.",
                 reason: "",
                 status: null,
-                again: true,
+                // Rust refuses to look again while an update installs.
+                ...(!installing(flow) && { again: true as const }),
             },
         }
 
@@ -818,6 +825,7 @@ export function screen(flow: Flow): Screen {
         return {
             screen: "current",
             badge: "done",
+            blocked: installing(flow),
             detail: `${here(roll.all.items)}${last === null ? "" : ` Last import ${since(last)}.`}`,
         }
     }
@@ -842,7 +850,7 @@ export function screen(flow: Flow): Screen {
                     // Photos unread is said too: it changes what comes along. One
                     // line shorter then, to leave room for Check again.
                     text: roll.undated
-                        ? `Free up ${size(roll.new.bytes - folder.free)}. Photos could not be read either.`
+                        ? `Free up ${size(roll.new.bytes - folder.free)}. Photos could not be read, so files are dated as saved.`
                         : `Free up ${size(roll.new.bytes - folder.free)}, or choose fewer dates or media types in Options.`,
                     ...(roll.undated && { again: true as const }),
                 }
@@ -903,13 +911,13 @@ const GO_ON: Record<Need["need"], string> = {
     failed: "Cannot connect to the iPhone. Rollport keeps trying.",
 }
 
-/// What the last run did: a short title, then what happened and what it
-/// cost, then what is left or what went wrong; and the one thing to do next.
 /// An update is installing: the restart that ends it would end a copy too.
 function installing(flow: Flow) {
     return flow.updates.newer?.stage === "installing"
 }
 
+/// What the last run did: a short title, then what happened and what it
+/// cost, then what is left or what went wrong; and the one thing to do next.
 function report(
     run: Report,
     source: Source,
@@ -927,9 +935,16 @@ function report(
     const cost = imported > 0 ? `${size(bytes)} in ${elapsed(seconds)}. ` : ""
 
     const after = following(chosen, left, failed, unfinished, imported > 0)
+    // Rust refuses both while an update installs.
     const next = {
         ...after,
-        next: blocked && after.next === "continue" ? "later" : after.next,
+        next: !blocked
+            ? after.next
+            : after.next === "continue"
+              ? "later"
+              : after.next === "rescan"
+                ? null
+                : after.next,
         button: imported > 0 ? "Continue" : "Import",
     } as const
 
@@ -939,6 +954,7 @@ function report(
             detail: "It is writing into this folder now. Import again once it is done.",
             reason: "",
             badge: "stopped",
+            links: troubleshooting("folder-busy"),
             screen: "done",
             ...next,
         }
@@ -953,6 +969,7 @@ function report(
                     : "Nothing was copied.",
             reason: run.reason,
             badge: "trouble",
+            links: troubleshooting("not-copied"),
             screen: "done",
             ...next,
         }
@@ -970,6 +987,7 @@ function report(
             detail: `${cost}Free up ${short > 0 ? size(short) : "space"} to import${imported > 0 ? " the rest" : ""}.`,
             reason: "",
             badge: "full",
+            links: troubleshooting("not-enough-space"),
             screen: "done",
             ...next,
         }
@@ -995,6 +1013,7 @@ function report(
             detail: (cost + rest).trim(),
             reason: "",
             badge: "unplugged",
+            links: [],
             screen: "done",
             ...next,
         }
@@ -1007,6 +1026,7 @@ function report(
             detail: (cost + rest).trim(),
             reason: "",
             badge: trouble ? "trouble" : "stopped",
+            links: trouble ? troubleshooting("not-copied") : [],
             screen: "done",
             ...next,
         }
@@ -1029,6 +1049,7 @@ function report(
             detail: `${cost}${which}`,
             reason,
             badge: "trouble",
+            links: troubleshooting("not-copied"),
             screen: "done",
             ...next,
         }
@@ -1046,6 +1067,7 @@ function report(
               }),
         reason: "",
         badge: "done",
+        links: [],
         screen: "done",
         ...next,
     }

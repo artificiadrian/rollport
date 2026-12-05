@@ -134,7 +134,10 @@
     function start() {
         close()
         dealt = [...pictures]
-        landed.clear()
+        // Kept for the prints carried over, which name a print without a
+        // thumbnail; the rest go.
+        for (const key of landed.keys())
+            if (!dealt.includes(key)) landed.delete(key)
         oldest = 2
         tell("start_import")
     }
@@ -220,25 +223,30 @@
     /// paper. Forgotten with the window.
     let seen = $state<Record<string, number | "broken">>({})
 
-    /// The phone the window was last about, and the last that was there.
-    let was: string | null = null
+    /// The phone the window is about, and the last that was there.
+    const udid = $derived(shown?.udid ?? null)
     let last: string | null = null
 
     // A phone that answers again may have the thumbnails that failed while
     // none did. Another phone's prints are not this one's to keep.
     $effect(() => {
-        const udid = shown?.udid ?? null
-        if (udid === was) return
-        was = udid
         if (udid === null) return
-
-        // Untracked: this runs again only when the phone changes, not on
-        // every thumbnail measured.
+        // Untracked, so a thumbnail measured does not run this again.
         untrack(() => {
             for (const key in seen) if (seen[key] === "broken") delete seen[key]
         })
         if (last !== null && last !== udid) dealt = []
         last = udid
+    })
+
+    // A screen that shows the roll's own prints ends what a run or a count
+    // dealt: counting after Up to date starts from paper, not from the last
+    // run's photos.
+    $effect(() => {
+        if (current === "ready" || current === "current")
+            untrack(() => {
+                if (dealt.length) dealt = []
+            })
     })
 
     /// A print is waiting while its photo is on its way, or while the camera
@@ -793,11 +801,14 @@
                             <Reason reason={view.reason} />
                         {/if}
                         <div class="flex gap-2">
-                            {#if view.badge === "trouble"}
-                                <HelpLink page="troubleshooting">
-                                    Troubleshooting
+                            {#each view.links as link (link.label)}
+                                <HelpLink
+                                    page={link.page}
+                                    section={link.section}
+                                >
+                                    {link.label}
                                 </HelpLink>
-                            {/if}
+                            {/each}
                             <HelpLink onclick={copyDetails}>
                                 {copied ? "Copied" : "Copy details"}
                             </HelpLink>
@@ -840,6 +851,7 @@
                         <div class="mt-6 flex items-center gap-2">
                             <Button
                                 variant="secondary"
+                                disabled={view.blocked}
                                 onclick={() => tell("rescan")}
                             >
                                 <RotateCw size={14} aria-hidden="true" />
@@ -961,11 +973,7 @@
         {@attach (panel) => {
             // Into the panel as it opens: the footer's cog comes before it
             // in the page, and Tab would reach that first.
-            panel
-                .querySelector<HTMLElement>(
-                    "button:not([tabindex='-1']), input, [role=combobox]",
-                )
-                ?.focus()
+            panel.querySelector<HTMLElement>("button, input")?.focus()
         }}
         aria-label="Options"
         data-popover

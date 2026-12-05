@@ -298,8 +298,9 @@ const STATES: State[] = [
     state("counting-start", "Before the first file is found", { roll: null }),
     state(
         "counting",
-        "",
+        "In a folder that takes the Hidden album: only then is the photo just found shown",
         {
+            folder: imported({ takes: [...EVERYTHING, "hidden"] }),
             roll: {
                 roll: "reading",
                 seen: 1284,

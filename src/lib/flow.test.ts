@@ -726,9 +726,26 @@ describe("an update that installs", () => {
         newer: { version: "9.9.9", stage: "installing" },
     }
 
-    test("holds Import on the ready screen", () => {
+    test("holds Import on the ready screen, and says why", () => {
         const shown = screen(flow({ roll: read(3), updates: installing }))
         assert.equal(shown.screen === "ready" && shown.blocked, true)
+        assert.match(
+            (shown.screen === "ready" && shown.warning?.text) || "",
+            /updating/,
+        )
+    })
+
+    test("holds Check again on a report, Up to date and the hidden prompt", () => {
+        const report = screen(
+            flow({ run: finished(), roll: read(0), updates: installing }),
+        )
+        assert.equal(report.screen === "done" && report.next, null)
+        const current = screen(flow({ roll: read(0), updates: installing }))
+        assert.equal(current.screen === "current" && current.blocked, true)
+        const hidden = screen(
+            flow({ roll: read(3, undefined, true), updates: installing }),
+        )
+        assert.equal(hidden.screen === "prompt" && hidden.said.again, undefined)
     })
 
     test("holds Continue on a report", () => {
@@ -741,6 +758,41 @@ describe("an update that installs", () => {
         )
         assert.equal(shown.screen === "done" && shown.next, "later")
     })
+})
+
+test("a short disk with Photos unread says both, and offers Check again", () => {
+    const shown = screen(
+        flow({
+            folder: folder({ free: 1e6, takes: [...EVERYTHING, "hidden"] }),
+            roll: read(3, 3e9, true),
+        }),
+    )
+    assert.ok(shown.screen === "ready" && shown.warning)
+    assert.equal(shown.warning.tone, "space")
+    assert.match(shown.warning.text, /Free up .* dated as saved/)
+    assert.equal(shown.warning.again, true)
+})
+
+test("a report that went wrong links to the question about it", () => {
+    const section = (run: Flow["run"]) => {
+        const shown = screen(flow({ run, roll: read(3) }))
+        return shown.screen === "done" ? shown.links[0]?.section : "no report"
+    }
+    assert.equal(
+        section(finished({ end: "failed", reason: "x" } as Partial<Report>)),
+        "not-copied",
+    )
+    assert.equal(
+        section(
+            finished({
+                trouble: { failed: 1, name: "IMG_1.HEIC", reason: "x" },
+            }),
+        ),
+        "not-copied",
+    )
+    assert.equal(section(finished({ end: "busy" })), "folder-busy")
+    assert.equal(section(finished({ end: "full" })), "not-enough-space")
+    assert.equal(section(finished()), undefined)
 })
 
 describe("the report's button word", () => {
@@ -773,20 +825,4 @@ describe("what Rust really sends", () => {
         ])
             assert.ok(shown.has(name as Screen["screen"]), name)
     })
-})
-
-test("each help link opens a section the help has", async () => {
-    const { readFile } = await import("node:fs/promises")
-    const { help } = await import("../../site/src/help.ts")
-    const ids = new Set<string>(
-        help.flatMap((page) => page.sections.map((section) => section.id)),
-    )
-    const source = await readFile(new URL("./flow.ts", import.meta.url), "utf8")
-    const linked = [
-        ...source.matchAll(
-            /troubleshooting\("([a-z-]+)"\)|section: "([a-z-]+)"/g,
-        ),
-    ].map((match) => match[1] ?? match[2] ?? "")
-    assert.ok(linked.length >= 6)
-    for (const id of linked) assert.ok(ids.has(id), `no help section ${id}`)
 })

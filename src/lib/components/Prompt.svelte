@@ -9,7 +9,7 @@
     import Button from "./Button.svelte"
     import HelpLink from "./HelpLink.svelte"
     import Reason from "./Reason.svelte"
-    import { tell, type Said } from "../flow"
+    import { mac, tell, type Said } from "../flow"
 
     let {
         said,
@@ -94,7 +94,14 @@
 {@render children?.()}
 
 {#if said.again}
-    <Button variant="main" onclick={() => tell("rescan")} class="mt-6">
+    <!-- The window's main button: ⌘⏎ presses it (Sync's shortcut). -->
+    <Button
+        variant="main"
+        onclick={() => tell("rescan")}
+        title={`Check again (${mac ? "⌘⏎" : "Ctrl+Enter"})`}
+        aria-keyshortcuts={mac ? "Meta+Enter" : "Control+Enter"}
+        class="mt-6"
+    >
         <RotateCw size={14} aria-hidden="true" />
         Check again
     </Button>

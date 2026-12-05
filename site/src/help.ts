@@ -110,6 +110,12 @@ export const help = [
 
 export type SectionId = (typeof help)[number]["sections"][number]["id"]
 
+/** The questions on Troubleshooting, which the app links to by id. */
+export type Question = Extract<
+    (typeof help)[number],
+    { href: "/help/troubleshooting" }
+>["sections"][number]["id"]
+
 export function sectionTitle(id: SectionId): string {
     for (const page of help)
         for (const section of page.sections)
