@@ -21,6 +21,7 @@ import {
     type Print,
     type Takes,
     type Device,
+    type Need,
     type Flow,
     type Report,
     type Roll,
@@ -72,7 +73,7 @@ const read = (fresh: number, bytes?: number, undated = false): Roll => ({
     counts: kinds(fresh),
     hidden: 0,
 })
-const reading = (failed: string | null = null): Roll => ({
+const reading = (failed: Need | null = null): Roll => ({
     roll: "reading",
     seen: 0,
     latest: null,
@@ -182,7 +183,7 @@ describe("the report's button and the line under it", () => {
             "back, but its files cannot be read yet",
             flow({
                 run: finished({ end: "unplugged" }),
-                roll: reading("locked"),
+                roll: reading({ need: "unlock" }),
             }),
             { next: "later", after: "Unlock the iPhone to continue." },
         ],
@@ -198,12 +199,15 @@ describe("the report's button and the line under it", () => {
         ],
         [
             "a run that did all of it, back but its files cannot be read yet",
-            flow({ run: finished(), roll: reading("locked") }),
+            flow({ run: finished(), roll: reading({ need: "unlock" }) }),
             { next: null, after: "Unlock the iPhone to look for new photos." },
         ],
         [
             "a camera roll that fails for another reason is not a lock",
-            flow({ run: finished(), roll: reading("timed out") }),
+            flow({
+                run: finished(),
+                roll: reading({ need: "failed", reason: "timed out" }),
+            }),
             {
                 next: null,
                 after: "Cannot read the camera roll. Rollport keeps trying.",
@@ -327,7 +331,7 @@ describe("the report's title, badge and words", () => {
         const shown = done(
             flow({
                 run: finished({ end: "unplugged" }),
-                roll: reading("locked"),
+                roll: reading({ need: "unlock" }),
             }),
         )
         assert.doesNotMatch(shown.detail, /Counting/)
@@ -495,7 +499,7 @@ describe("which screen wins", () => {
     })
 
     test("a camera roll that cannot be read asks for the phone unlocked", () => {
-        const shown = screen(flow({ roll: reading("the iPhone is locked") }))
+        const shown = screen(flow({ roll: reading({ need: "unlock" }) }))
         assert.ok(shown.screen === "prompt")
         assert.equal(shown.said.title, "Unlock the iPhone")
         assert.equal(shown.said.art, "lock")
@@ -503,7 +507,12 @@ describe("which screen wins", () => {
 
     test("a camera roll that will not open for another reason is a failure", () => {
         const shown = screen(
-            flow({ roll: reading("AFC refused the connection") }),
+            flow({
+                roll: reading({
+                    need: "failed",
+                    reason: "AFC refused the connection",
+                }),
+            }),
         )
         assert.ok(shown.screen === "prompt")
         assert.equal(shown.said.title, "Cannot read the camera roll")

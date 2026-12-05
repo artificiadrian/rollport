@@ -61,12 +61,32 @@ async fn within<T, E: std::fmt::Display>(
 ) -> Result<T, String> {
     match tokio::time::timeout(PATIENCE, call).await {
         Ok(answered) => answered.doing(what),
-        Err(_) => Err(format!("{what}: the iPhone stopped responding")),
+        Err(_) => Err(format!("{what}: no answer in time")),
+    }
+}
+
+/// The same, for a question the phone may refuse because it is locked: then
+/// the answer is to unlock it, which the window asks for calmly.
+async fn asked<T>(
+    what: &str,
+    call: impl Future<Output = Result<T, IdeviceError>>,
+) -> Result<T, Need> {
+    match tokio::time::timeout(PATIENCE, call).await {
+        Ok(answered) => answered.map_err(|e| refusal(what, e)),
+        Err(_) => Err(format!("{what}: no answer in time").into()),
+    }
+}
+
+/// What a refusal asks of the person.
+fn refusal(what: &str, e: IdeviceError) -> Need {
+    match e {
+        IdeviceError::PasswordProtected | IdeviceError::DeviceLocked => Need::Unlock,
+        e => format!("{what}: {e}").into(),
     }
 }
 
 /// An AFC connection to one phone's filesystem, over usbmuxd.
-pub async fn files_of(udid: &str) -> Result<AfcClient, String> {
+pub async fn files_of(udid: &str) -> Result<AfcClient, Need> {
     let addr = UsbmuxdAddr::from_env_var().doing("bad usbmuxd address")?;
 
     let mut muxer = within("usbmuxd is unreachable", addr.connect(0)).await?;
@@ -81,11 +101,11 @@ pub async fn files_of(udid: &str) -> Result<AfcClient, String> {
     let device = listed
         .into_iter()
         .find(|device| device.udid == udid && device.connection_type == Connection::Usb)
-        .ok_or_else(|| "the iPhone is no longer connected".to_string())?;
+        .ok_or("the iPhone is no longer connected".to_string())?;
 
     let provider = device.to_provider(addr, "rollport");
 
-    within("AFC refused the connection", AfcClient::connect(&provider)).await
+    asked("AFC refused the connection", AfcClient::connect(&provider)).await
 }
 
 /// The phone's own thumbnail of one camera-roll file: a small JPEG iOS keeps
@@ -114,57 +134,30 @@ pub async fn walk(
     app: &AppHandle,
     udid: &str,
     ticket: u64,
-) -> Result<(Vec<Media>, Option<String>), String> {
+) -> Result<(Vec<Media>, Option<String>), Need> {
     // A walk that failed or was replaced has no use for the dates, and the
     // database is hundreds of megabytes on the same cable.
     let failed = AtomicBool::new(false);
     let wanted = || !failed.load(Ordering::Relaxed) && crate::lock(app).reading(ticket).is_some();
+    let started = Instant::now();
+    let mut copied = Pulled::default();
 
-    let (walked, known) = tokio::join!(
+    let ((walked, walking), (known, dating)) = tokio::join!(
         async {
             let walked = walk_dcim(app, udid, ticket).await;
             failed.store(walked.is_err(), Ordering::Relaxed);
-            walked
+            (walked, started.elapsed())
         },
-        photos(udid, ticket, &wanted)
+        async {
+            let known = photos(udid, ticket, &wanted, &mut copied).await;
+            (known, started.elapsed())
+        }
     );
     let mut media = walked?;
 
-    let mut edited = HashSet::new();
-    let mut kept = Vec::new();
-    let undated = match known {
+    let undated = match &known {
         Ok(known) => {
-            settle(&mut media, &known);
-            kept = known
-                .iter()
-                .filter_map(|(path, known)| match known {
-                    Known::Kept {
-                        taken,
-                        kind,
-                        name,
-                        hidden,
-                    } => Some(Media {
-                        path: path.clone(),
-                        name: name.clone(),
-                        size: 0,
-                        mtime: chrono::NaiveDateTime::default(),
-                        taken: *taken,
-                        kind: kind.unwrap_or(Kind::of(name)),
-                        hidden: *hidden,
-                    }),
-                    _ => None,
-                })
-                .collect();
-            edited = media
-                .iter()
-                .filter(|file| {
-                    matches!(
-                        known.get(&file.path),
-                        Some(Known::Taken { edited: true, .. })
-                    )
-                })
-                .map(|file| file.path.clone())
-                .collect();
+            settle(&mut media, known);
             None
         }
         Err(reason) => {
@@ -172,7 +165,7 @@ pub async fn walk(
                 app,
                 &format!("dating files by when they were written: {reason}"),
             );
-            Some(reason)
+            Some(reason.clone())
         }
     };
 
@@ -180,15 +173,33 @@ pub async fn walk(
 
     // Edits and iCloud's originals are files of their own outside /DCIM.
     // Without them the import still stands, and a later one takes them.
-    if !edited.is_empty() || !kept.is_empty() {
-        match beside(udid, &media, &edited, kept, &wanted).await {
-            Ok(found) => media.extend(found),
+    let mut skipped = 0;
+    if let Ok(known) = &known {
+        match beside(udid, &media, known, &wanted).await {
+            Ok((found, missed)) => {
+                media.extend(found);
+                skipped = missed;
+            }
             Err(reason) => crate::note(
                 app,
                 &format!("cannot read the edits or iCloud's originals: {reason}"),
             ),
         }
     }
+
+    // How long each part took, so a slow reading can be told apart in a log.
+    crate::note(
+        app,
+        &format!(
+            "read {} files: the walk {:.1}s, Photos.sqlite {} MB in {:.1}s and {} tries, all {:.1}s, {skipped} edits or originals unreadable",
+            media.len(),
+            walking.as_secs_f64(),
+            copied.bytes >> 20,
+            dating.as_secs_f64(),
+            copied.tries,
+            started.elapsed().as_secs_f64(),
+        ),
+    );
 
     Ok((media, undated))
 }
@@ -210,41 +221,75 @@ async fn if_there<T>(
 
 /// Photos' render of each edited file, and the originals iCloud keeps on the
 /// phone, as far as they are there yet: Photos lists an edit before it is
-/// rendered, and an original before its file has arrived.
+/// rendered, and an original before its file has arrived. Also how many could
+/// not be read: one that will not answer is left out, not every one.
 async fn beside(
     udid: &str,
     media: &[Media],
-    edited: &HashSet<String>,
-    kept: Vec<Media>,
+    known: &HashMap<String, Known>,
     wanted: &impl Fn() -> bool,
-) -> Result<Vec<Media>, String> {
-    let mut afc = files_of(udid).await?;
-    let mut found = Vec::new();
-
-    for original in media.iter().filter(|file| edited.contains(&file.path)) {
-        if !wanted() {
-            return Ok(Vec::new());
-        }
-        found.extend(edits(&mut afc, original).await?);
+) -> Result<(Vec<Media>, usize), String> {
+    let edited: Vec<&Media> = media
+        .iter()
+        .filter(|file| {
+            matches!(
+                known.get(&file.path),
+                Some(Known::Taken { edited: true, .. })
+            )
+        })
+        .collect();
+    let kept: Vec<(&String, &Known)> = known
+        .iter()
+        .filter(|(_, known)| matches!(known, Known::Kept { .. }))
+        .collect();
+    if edited.is_empty() && kept.is_empty() {
+        return Ok((Vec::new(), 0));
     }
 
-    for file in kept {
+    let mut afc = files_of(udid).await?;
+    let mut found = Vec::new();
+    let mut skipped = 0;
+
+    for original in edited {
         if !wanted() {
-            return Ok(Vec::new());
+            return Ok((Vec::new(), 0));
         }
-        let Some(info) = if_there("cannot read an original", afc.get_file_info(&file.path)).await?
+        match edits(&mut afc, original).await {
+            Ok(edits) => found.extend(edits),
+            Err(_) => skipped += 1,
+        }
+    }
+
+    for (path, known) in kept {
+        if !wanted() {
+            return Ok((Vec::new(), 0));
+        }
+        let Known::Kept {
+            taken,
+            kind,
+            name,
+            hidden,
+        } = known
         else {
             continue;
         };
-        // Its path, size and mtime are what the folder knows it by.
-        found.push(Media {
-            size: info.size as u64,
-            mtime: info.modified,
-            ..file
-        });
+        match if_there("cannot read an original", afc.get_file_info(path)).await {
+            // Its path, size and mtime are what the folder knows it by.
+            Ok(Some(info)) => found.push(Media {
+                path: path.clone(),
+                name: name.clone(),
+                size: info.size as u64,
+                mtime: info.modified,
+                taken: *taken,
+                kind: kind.unwrap_or(Kind::of(name)),
+                hidden: *hidden,
+            }),
+            Ok(None) => {}
+            Err(_) => skipped += 1,
+        }
     }
 
-    Ok(found)
+    Ok((found, skipped))
 }
 
 /// Photos' render of one edited file: FullSizeRender.jpg, .heic or .mov,
@@ -290,7 +335,7 @@ async fn edits(afc: &mut AfcClient, original: &Media) -> Result<Vec<Media>, Stri
     Ok(found)
 }
 
-async fn walk_dcim(app: &AppHandle, udid: &str, ticket: u64) -> Result<Vec<Media>, String> {
+async fn walk_dcim(app: &AppHandle, udid: &str, ticket: u64) -> Result<Vec<Media>, Need> {
     let mut afc = files_of(udid).await?;
 
     let mut pending = vec!["/DCIM".to_string()];
@@ -305,7 +350,7 @@ async fn walk_dcim(app: &AppHandle, udid: &str, ticket: u64) -> Result<Vec<Media
         // mid-walk fails the listing of whichever folder is next, and calling
         // that "an entry that turned out to be a file" hands back a camera roll
         // with a whole 10xAPPLE missing and nothing said about it.
-        let names = within("cannot read the camera roll", afc.list_dir(&directory)).await?;
+        let names = asked("cannot read the camera roll", afc.list_dir(&directory)).await?;
 
         for name in names {
             if name == "." || name == ".." {
@@ -319,7 +364,7 @@ async fn walk_dcim(app: &AppHandle, udid: &str, ticket: u64) -> Result<Vec<Media
             // per entry. What has no extension is asked about — a dozen names
             // in a camera roll, and the alternative is guessing.
             let Some((_, extension)) = name.rsplit_once('.') else {
-                let info = within("cannot read the camera roll", afc.get_file_info(&path)).await?;
+                let info = asked("cannot read the camera roll", afc.get_file_info(&path)).await?;
 
                 if info.st_ifmt == "S_IFDIR" {
                     pending.push(path)
@@ -332,7 +377,7 @@ async fn walk_dcim(app: &AppHandle, udid: &str, ticket: u64) -> Result<Vec<Media
                 continue;
             }
 
-            let info = within("cannot read the camera roll", afc.get_file_info(&path)).await?;
+            let info = asked("cannot read the camera roll", afc.get_file_info(&path)).await?;
 
             let file = Media {
                 kind: Kind::of(&path),
@@ -359,7 +404,7 @@ async fn walk_dcim(app: &AppHandle, udid: &str, ticket: u64) -> Result<Vec<Media
                     state.roll_seen(ticket, media.len(), latest.clone())
                 })
             {
-                return Err("nobody is waiting for this walk".into());
+                return Err("nobody is waiting for this walk".to_string().into());
             }
         }
     }
@@ -398,11 +443,20 @@ pub enum Known {
 /// Core Data counts seconds from 2001-01-01 UTC.
 const APPLE_EPOCH: i64 = 978_307_200;
 
+/// How the copy of Photos' record went, for the log: its size, and how many
+/// tries it took.
+#[derive(Default)]
+struct Pulled {
+    bytes: u64,
+    tries: u32,
+}
+
 /// What Photos knows about each file in /DCIM, by its path on the phone.
 async fn photos(
     udid: &str,
     ticket: u64,
     wanted: &(dyn Fn() -> bool + Sync),
+    copied: &mut Pulled,
 ) -> Result<HashMap<String, Known>, String> {
     let scratch =
         std::env::temp_dir().join(format!("rollport-photos-{}-{ticket}", std::process::id()));
@@ -421,23 +475,43 @@ async fn photos(
         // Photos writes while we copy: a database and -wal from two moments
         // read as damaged, or worse, as rows that never stood together. So the
         // copy counts only when neither file changed on the phone meanwhile.
+        // Photos writes the -wal often and the database only when it folds
+        // the -wal in, so a database that did not change is kept, and only
+        // its -wal is fetched again.
+        let mut kept = None;
         for _ in 0..3 {
+            copied.tries += 1;
             let before = moments(&mut afc).await;
+
+            if kept != Some(before[0]) {
+                pull(&mut afc, PHOTOS_DB, &db, wanted)
+                    .await
+                    .doing("Photos.sqlite")?;
+                copied.bytes = before[0].map_or(0, |(size, _)| size as u64);
+            }
 
             // Recent changes sit in the -wal file until Photos folds them in,
             // and SQLite replays it on open. Not the -shm: it is an index of
             // the -wal in shared memory, and SQLite rebuilds it.
-            pull(&mut afc, PHOTOS_DB, &db, wanted)
-                .await
-                .doing("Photos.sqlite")?;
             let _ = fs::remove_file(&wal);
-            if pull(&mut afc, PHOTOS_WAL, &wal, wanted).await.is_err() {
+            if let Err(reason) = pull(&mut afc, PHOTOS_WAL, &wal, wanted).await {
                 let _ = fs::remove_file(&wal);
+                // Only a -wal that is not there is no -wal. One that broke
+                // off holds what the database alone does not, such as a
+                // photo hidden a minute ago.
+                if if_there("Photos.sqlite-wal", afc.get_file_info(PHOTOS_WAL))
+                    .await?
+                    .is_some()
+                {
+                    return Err(format!("Photos.sqlite-wal: {reason}"));
+                }
             }
 
-            if moments(&mut afc).await == before {
+            let after = moments(&mut afc).await;
+            if after == before {
                 return read_photos(&db).doing("cannot read Photos.sqlite");
             }
+            kept = (after[0] == before[0]).then_some(before[0]);
         }
 
         Err("Photos kept changing while it was copied".to_string())
@@ -535,7 +609,10 @@ async fn pull(
 /// matches one row by this path; a .MOV with no row is the clip beside its
 /// Live Photo's still.
 pub fn read_photos(path: &Path) -> rusqlite::Result<HashMap<String, Known>> {
-    let db = rusqlite::Connection::open(path)?;
+    // Read-only: the copy is thrown away, and SQLite would otherwise fold the
+    // -wal into it as it closes.
+    let db =
+        rusqlite::Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
 
     // Columns come and go between versions of iOS, and the asset table was
     // ZGENERICASSET before iOS 14. A column this iOS lacks reads as empty, so
@@ -1080,7 +1157,7 @@ async fn fetch(afc: &mut Option<AfcClient>, file: &Media, job: &Job) -> Result<C
             None => match files_of(&job.udid).await {
                 Ok(open) => afc.insert(open),
                 Err(reason) => {
-                    outcome = Err(Failed::File(reason));
+                    outcome = Err(Failed::File(reason.into()));
                     continue;
                 }
             },
@@ -1793,21 +1870,20 @@ async fn watch_once(app: &AppHandle) -> Result<(), String> {
     // USBMUXD_SOCKET_ADDRESS moves every connection, as it does for
     // libimobiledevice's tools.
     let addr = UsbmuxdAddr::from_env_var().doing("bad usbmuxd address")?;
-    let mut muxer = tokio::time::timeout(PATIENCE, addr.connect(0))
-        .await
-        .map_err(|_| "usbmuxd did not answer".to_string())?
-        .doing("usbmuxd is unreachable")?;
+    let mut muxer = within("usbmuxd is unreachable", addr.connect(0)).await?;
     // usbmuxd replays an Attached for every device already plugged in, so this
     // reports the current state before it reports any change.
-    let mut events = tokio::time::timeout(PATIENCE, muxer.listen())
-        .await
-        .map_err(|_| "usbmuxd did not answer".to_string())?
-        .doing("usbmuxd is unreachable")?;
+    let mut events = within("usbmuxd is unreachable", muxer.listen()).await?;
     heard(app, Devices::Listed(Vec::new()));
 
     // Each attached phone with its status once known. Asks run beside this
     // loop, so an unplug is heard while a phone is still being asked.
-    let mut roster: Vec<(u32, Option<Device>, AbortHandle)> = Vec::new();
+    struct Attached {
+        id: u32,
+        status: Option<Device>,
+        asking: AbortHandle,
+    }
+    let mut roster: Vec<Attached> = Vec::new();
     let mut asks = JoinSet::new();
     let (answer, mut answers) = tokio::sync::mpsc::unbounded_channel();
     let mut check = tokio::time::interval(SILENT);
@@ -1822,6 +1898,9 @@ async fn watch_once(app: &AppHandle) -> Result<(), String> {
                 alone = roster.is_empty() && iphone_on_usb();
                 if was && alone {
                     heard(app, Devices::Unavailable { reason: "usbmuxd lists no iPhone, but one is plugged in".into() });
+                } else if was && roster.is_empty() {
+                    // Unplugged while usbmuxd stays quiet: nothing to see.
+                    heard(app, Devices::Listed(Vec::new()));
                 }
                 continue;
             }
@@ -1832,14 +1911,17 @@ async fn watch_once(app: &AppHandle) -> Result<(), String> {
                 Some(Ok(UsbmuxdListenEvent::Connected(device)))
                     if device.connection_type != Connection::Usb => continue,
                 Some(Ok(UsbmuxdListenEvent::Connected(device))) => {
-                    let id = device.device_id;
-                    roster.push((id, None, asks.spawn(ask(device, answer.clone()))));
+                    roster.push(Attached {
+                        id: device.device_id,
+                        status: None,
+                        asking: asks.spawn(ask(device, answer.clone())),
+                    });
                     continue;
                 }
-                Some(Ok(UsbmuxdListenEvent::Disconnected(id))) => roster.retain(|(attached, _, asking)| {
-                    let stays = *attached != id;
+                Some(Ok(UsbmuxdListenEvent::Disconnected(id))) => roster.retain(|attached| {
+                    let stays = attached.id != id;
                     if !stays {
-                        asking.abort();
+                        attached.asking.abort();
                     }
                     stays
                 }),
@@ -1849,13 +1931,13 @@ async fn watch_once(app: &AppHandle) -> Result<(), String> {
             Some((id, status)) = answers.recv() => {
                 // usbmuxd gives a new id on every attach, so an answer from a
                 // phone that has left finds nothing here.
-                let Some(entry) = roster.iter_mut().find(|(attached, ..)| *attached == id) else {
+                let Some(entry) = roster.iter_mut().find(|attached| attached.id == id) else {
                     continue;
                 };
                 if let Device::Waiting { need: Need::Failed { reason }, .. } = &status {
                     crate::note(app, &format!("cannot connect to the iPhone: {reason}"));
                 }
-                entry.1 = Some(status);
+                entry.status = Some(status);
             }
         }
 
@@ -1867,7 +1949,7 @@ async fn watch_once(app: &AppHandle) -> Result<(), String> {
             Devices::Listed(
                 roster
                     .iter()
-                    .filter_map(|(_, status, _)| status.clone())
+                    .filter_map(|attached| attached.status.clone())
                     .collect(),
             ),
         );
@@ -2423,6 +2505,50 @@ mod tests {
         path
     }
 
+    /// The copy is opened read-only, and still sees what sits in its -wal.
+    #[test]
+    fn photos_read_what_its_wal_holds() {
+        let dir = std::env::temp_dir().join(format!("rollport-wal-test-{}", std::process::id()));
+        let copy = dir.join("copy");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&copy).unwrap();
+
+        let path = dir.join("Photos.sqlite");
+        let db = rusqlite::Connection::open(&path).unwrap();
+        db.execute_batch(
+            "PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0;
+             CREATE TABLE ZASSET (Z_PK INTEGER PRIMARY KEY, ZDIRECTORY VARCHAR,
+                 ZFILENAME VARCHAR, ZDATECREATED TIMESTAMP);
+             CREATE TABLE ZADDITIONALASSETATTRIBUTES (Z_PK INTEGER PRIMARY KEY,
+                 ZASSET INTEGER, ZTIMEZONEOFFSET INTEGER);
+             INSERT INTO ZASSET VALUES (1, 'DCIM/100APPLE', 'IMG_0001.HEIC', 810000000);",
+        )
+        .unwrap();
+        // As the phone has them: the database and its -wal, no -shm.
+        fs::copy(&path, copy.join("Photos.sqlite")).unwrap();
+        fs::copy(
+            dir.join("Photos.sqlite-wal"),
+            copy.join("Photos.sqlite-wal"),
+        )
+        .unwrap();
+        drop(db);
+
+        let known = read_photos(&copy.join("Photos.sqlite")).unwrap();
+        let _ = fs::remove_dir_all(&dir);
+        assert!(known.contains_key("/DCIM/100APPLE/IMG_0001.HEIC"));
+    }
+
+    /// A locked phone is unlocked; any other refusal is a failure.
+    #[test]
+    fn a_locked_phone_is_told_apart_from_a_failure() {
+        assert_eq!(refusal("x", IdeviceError::PasswordProtected), Need::Unlock);
+        assert_eq!(refusal("x", IdeviceError::DeviceLocked), Need::Unlock);
+        assert!(matches!(
+            refusal("cannot read", IdeviceError::UserDeniedPairing),
+            Need::Failed { .. }
+        ));
+    }
+
     #[test]
     fn photos_dates_each_file_where_it_was_taken() {
         let dir = std::env::temp_dir().join(format!("rollport-dates-test-{}", std::process::id()));
@@ -2798,7 +2924,9 @@ mod tests {
             .udid;
 
         let started = Instant::now();
-        let known = photos(&udid, 0, &|| true).await.unwrap();
+        let known = photos(&udid, 0, &|| true, &mut Pulled::default())
+            .await
+            .unwrap();
         let hidden = known.values().filter(|k| **k == Known::Unshown).count();
         eprintln!(
             "Photos.sqlite: {} files, {hidden} hidden, {:.1}s",

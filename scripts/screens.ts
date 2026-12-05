@@ -320,7 +320,7 @@ const STATES: State[] = [
             roll: "reading",
             seen: 0,
             latest: null,
-            failed: "the device is locked",
+            failed: { need: "unlock" },
         },
     }),
 
@@ -655,7 +655,7 @@ const STATES: State[] = [
             roll: "reading",
             seen: 0,
             latest: null,
-            failed: "the iPhone is locked",
+            failed: { need: "unlock" },
         }),
     ),
     state("report-unplugged-other-phone", "Another iPhone is there", {

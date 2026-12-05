@@ -32,7 +32,7 @@ pub enum Device {
 
 /// What a person must do before a phone will talk to us. The window gives one
 /// instruction for each, so it never guesses one from the wording of an error.
-#[derive(Serialize, Clone, PartialEq)]
+#[derive(Serialize, Clone, PartialEq, Debug)]
 #[serde(
     tag = "need",
     rename_all = "camelCase",
@@ -52,6 +52,18 @@ pub enum Need {
 impl From<String> for Need {
     fn from(reason: String) -> Self {
         Need::Failed { reason }
+    }
+}
+
+/// What a phone's refusal says, where only words are wanted.
+impl From<Need> for String {
+    fn from(need: Need) -> String {
+        match need {
+            Need::Trust => "the iPhone waits for Trust".into(),
+            Need::Unlock => "the iPhone is locked".into(),
+            Need::Replug => "the iPhone refused trust".into(),
+            Need::Failed { reason } => reason,
+        }
     }
 }
 
@@ -322,8 +334,9 @@ pub enum Roll {
         /// be served before the walk ends. The last is the one just found,
         /// which the window deals onto its prints while it waits for the count.
         announced: Vec<String>,
-        /// Why the last walk failed. It is tried again until one gets through.
-        failed: Option<String>,
+        /// Why the last walk failed: a locked phone, or anything else. It is
+        /// tried again until one gets through.
+        failed: Option<Need>,
     },
     /// Everything worth importing. The window is sent the tally, not the list.
     Done {
@@ -1034,7 +1047,7 @@ pub enum RollView {
         seen: usize,
         /// The photo just found, by path on the phone.
         latest: Option<String>,
-        failed: Option<String>,
+        failed: Option<Need>,
     },
     Done {
         /// What the folder takes and the range let through. Its newest are
@@ -1592,7 +1605,7 @@ impl State {
     pub fn roll_read(
         &mut self,
         ticket: u64,
-        result: Result<(Vec<Media>, Option<String>), String>,
+        result: Result<(Vec<Media>, Option<String>), Need>,
     ) -> bool {
         let Some(roll) = self.reading(ticket) else {
             return false;
@@ -2509,7 +2522,7 @@ mod tests {
             leave(&mut state);
 
             assert!(!state.roll_seen(old, 100, None));
-            assert!(!state.roll_read(old, Err("the phone is locked".into())));
+            assert!(!state.roll_read(old, Err(Need::Unlock)));
             assert!(!state.roll_read(old, Ok((Vec::new(), None))));
             assert!(!matches!(state.view().roll, Some(RollView::Done { .. })));
             assert!(state.reading(ticket(&state)).is_some());
@@ -2587,7 +2600,7 @@ mod tests {
     fn unplugging_a_phone_forgets_what_its_camera_roll_said() {
         let mut state = state(vec![phone("a")]);
         let ticket = ticket(&state);
-        assert!(state.roll_read(ticket, Err("device socket io failed".into())));
+        assert!(state.roll_read(ticket, Err("device socket io failed".to_string().into())));
 
         // Replugging must look again rather than show the old failure for ever.
         state.heard(listed(vec![]));
@@ -3180,7 +3193,7 @@ mod tests {
         let mut state = state(vec![phone("a")]);
         let ticket = ticket(&state);
 
-        assert!(state.roll_read(ticket, Err("the phone is locked".into())));
+        assert!(state.roll_read(ticket, Err(Need::Unlock)));
         assert!(matches!(
             state.view().roll,
             Some(RollView::Reading {

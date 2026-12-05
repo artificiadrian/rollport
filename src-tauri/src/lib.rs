@@ -123,13 +123,13 @@ fn with<T>(app: &AppHandle, change: impl FnOnce(&mut State) -> T) -> T {
 }
 
 /// Run a task; a panic becomes that task's failure.
-async fn guarded<T>(task: JoinHandle<Result<T, String>>) -> Result<T, String> {
+async fn guarded<T, E: From<String>>(task: JoinHandle<Result<T, E>>) -> Result<T, E> {
     match task.await {
         Ok(outcome) => outcome,
         Err(tauri::Error::JoinError(e)) if e.is_panic() => {
-            Err(format!("stopped unexpectedly: {}", said(e.into_panic())))
+            Err(format!("stopped unexpectedly: {}", said(e.into_panic())).into())
         }
-        Err(e) => Err(e.to_string()),
+        Err(e) => Err(e.to_string().into()),
     }
 }
 
@@ -224,7 +224,10 @@ fn read_roll(app: &AppHandle, reading: Option<Reading>) {
                 return;
             }
             if let Some(reason) = failed {
-                note(&app, &format!("cannot read the camera roll: {reason}"));
+                note(
+                    &app,
+                    &format!("cannot read the camera roll: {}", String::from(reason)),
+                );
             }
 
             tokio::time::sleep(LOOK_AGAIN).await;
@@ -1069,9 +1072,10 @@ pub fn run() {
 mod tests {
     #[test]
     fn a_panic_in_a_guarded_task_is_its_failure() {
-        let failed = tauri::async_runtime::block_on(super::guarded::<()>(super::spawn(async {
-            panic!("the phone went away")
-        })));
+        let failed =
+            tauri::async_runtime::block_on(super::guarded::<(), String>(super::spawn(async {
+                panic!("the phone went away")
+            })));
 
         assert_eq!(
             failed,

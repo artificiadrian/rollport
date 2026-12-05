@@ -30,8 +30,9 @@ export type Roll =
           seen: number
           /// The photo just found, by path on the phone.
           latest: string | null
-          /// Why the last walk failed. It is tried again until one gets through.
-          failed: string | null
+          /// Why the last walk failed: a locked phone, or anything else. It
+          /// is tried again until one gets through.
+          failed: Need | null
       }
     | {
           roll: "done"
@@ -675,7 +676,7 @@ export function screen(flow: Flow): Screen {
     // so unlocking it is the whole of what to do: the calm lock screen, not a
     // failure. Any other reason the roll will not open is one.
     if (roll?.roll === "reading" && roll.failed !== null) {
-        if (locked(roll.failed))
+        if (roll.failed.need === "unlock")
             return {
                 screen: "prompt",
                 said: {
@@ -692,7 +693,7 @@ export function screen(flow: Flow): Screen {
                 art: "trouble",
                 title: "Cannot read the camera roll",
                 detail: "Unlock the iPhone. Rollport keeps trying.",
-                reason: roll.failed,
+                reason: roll.failed.need === "failed" ? roll.failed.reason : "",
                 status: "Checking again every few seconds",
             },
         }
@@ -779,12 +780,6 @@ function folderStep(
     }
 }
 
-/// A camera roll that will not open because the phone is locked, as Rust's
-/// reason says it (idevice's PasswordProtected, or AFC's own words).
-function locked(failed: string) {
-    return /locked|passwordprotected/i.test(failed)
-}
-
 /// What a report's phone needs before Continue, while it is connected.
 const GO_ON: Record<Need["need"], string> = {
     trust: "Tap Trust on the iPhone to continue.",
@@ -807,8 +802,7 @@ function report(
     const ready = chosen?.state === "ready"
     // A locked phone answers, but not with its files.
     const unreadable = roll?.roll === "reading" && roll.failed !== null
-    const unlock =
-        roll?.roll === "reading" && roll.failed !== null && locked(roll.failed)
+    const unlock = roll?.roll === "reading" && roll.failed?.need === "unlock"
     // After a run that copied nothing, the Import button says it all.
     const goOn = imported > 0 ? "Continue imports what is left." : ""
     // A run that did not do all of it goes on once its phone can be read.
