@@ -479,6 +479,7 @@ async fn photos(
         // the -wal in, so a database that did not change is kept, and only
         // its -wal is fetched again.
         let mut kept = None;
+        let mut why = "Photos kept changing while it was copied".to_string();
         for _ in 0..3 {
             copied.tries += 1;
             let before = moments(&mut afc).await;
@@ -499,11 +500,15 @@ async fn photos(
                 // Only a -wal that is not there is no -wal. One that broke
                 // off holds what the database alone does not, such as a
                 // photo hidden a minute ago.
+                // It may have broken off because Photos folded it in: the
+                // next try asks again.
                 if if_there("Photos.sqlite-wal", afc.get_file_info(PHOTOS_WAL))
                     .await?
                     .is_some()
                 {
-                    return Err(format!("Photos.sqlite-wal: {reason}"));
+                    why = format!("Photos.sqlite-wal: {reason}");
+                    kept = Some(before[0]);
+                    continue;
                 }
             }
 
@@ -514,7 +519,7 @@ async fn photos(
             kept = (after[0] == before[0]).then_some(before[0]);
         }
 
-        Err("Photos kept changing while it was copied".to_string())
+        Err(why)
     }
     .await;
 
@@ -991,7 +996,7 @@ pub async fn copy_all(
     media: Vec<Media>,
     settings: Settings,
     cancel: &Arc<AtomicBool>,
-) -> Result<Report, String> {
+) -> Result<Report, Need> {
     // That the phone will talk to us at all, established once, before the
     // workers each decide it for themselves, and before rollport-library.db is made: a
     // first run that cannot reach the phone writes nothing into the folder.
@@ -1521,9 +1526,10 @@ pub async fn copy(afc: &mut AfcClient, file: &Media, job: &Job) -> Result<Copied
     // the name it already has. Size alone is not enough to say it is the same
     // file — two shots can share a name and a size under the {name} layout —
     // so the time has to match too, and we set that on every copy.
-    // The CLI and 0.1.0 named and dated a file by when it was written on the
-    // phone, in this computer's zone, so a folder they filled has it under
-    // that name: a Live Photo's clip too.
+    // The CLI named and dated a file by when it was written on the phone, in
+    // this computer's zone, so a folder it filled has it under that name: a
+    // Live Photo's clip too. (0.1.0 named a clip by its still's time; its
+    // folders know their files by key.)
     let named_before = destination.join(render(layout, name, here(file.mtime).naive_local()));
 
     if holds(&target, file) || holds(&named_before, file) {
@@ -1651,8 +1657,17 @@ pub async fn copy(afc: &mut AfcClient, file: &Media, job: &Job) -> Result<Copied
     let target = claim(target)?;
 
     // A rename refused for a moment, as Windows does while a scanner has the
-    // file open, is this file's failure, tried again.
-    if let Err(e) = fs::rename(&partial, &target) {
+    // file open, is tried again here, so the file is not fetched again; one
+    // still refused is this file's failure.
+    let mut renamed = fs::rename(&partial, &target);
+    for _ in 0..3 {
+        if renamed.is_ok() {
+            break;
+        }
+        tokio::time::sleep(BACKOFF).await;
+        renamed = fs::rename(&partial, &target);
+    }
+    if let Err(e) = renamed {
         // The name was reserved for a file that never made it.
         let _ = fs::remove_file(&target);
         return Err(Failed::File(format!("cannot rename the file: {e}")));
@@ -1681,7 +1696,9 @@ fn holds(path: &Path, file: &Media) -> bool {
                 let second = chrono::DateTime::<chrono::Utc>::from(when).timestamp();
                 [file.taken.timestamp(), file.mtime.and_utc().timestamp()]
                     .into_iter()
-                    .any(|wanted| second == wanted || second == wanted - wanted.rem_euclid(2))
+                    // FAT32 keeps even seconds: macOS and Linux round down,
+                    // Windows up.
+                    .any(|wanted| (second - wanted).abs() <= 1)
             })
     })
 }
@@ -2522,8 +2539,12 @@ mod tests {
         drop(db);
 
         let known = read_photos(&copy.join("Photos.sqlite")).unwrap();
+        // Opened read-only: a read-write close folds the -wal in and deletes
+        // it, which a database in use by Photos must never see.
+        let kept = copy.join("Photos.sqlite-wal").exists();
         let _ = fs::remove_dir_all(&dir);
         assert!(known.contains_key("/DCIM/100APPLE/IMG_0001.HEIC"));
+        assert!(kept, "the copy's -wal was folded in");
     }
 
     /// A locked phone is unlocked; any other refusal is a failure.
@@ -3079,7 +3100,7 @@ mod tests {
             assert_eq!(meta.st_birthtime(), file.taken.timestamp());
         }
         assert!(dated(file.mtime.and_utc().fixed_offset()));
-        assert!(!dated(file.taken + chrono::Duration::seconds(1)));
+        assert!(!dated(file.taken + chrono::Duration::seconds(2)));
 
         // FAT32 keeps 10:00:01 as 10:00:00.
         let odd = Media {
@@ -3087,6 +3108,15 @@ mod tests {
             ..file.clone()
         };
         stamp(&path, file.mtime.and_utc().fixed_offset()).unwrap();
+        assert!(holds(&path, &odd));
+        // Windows keeps it as 10:00:02.
+        stamp(
+            &path,
+            (file.mtime + chrono::Duration::seconds(2))
+                .and_utc()
+                .fixed_offset(),
+        )
+        .unwrap();
         assert!(holds(&path, &odd));
 
         let _ = fs::remove_dir_all(&dir);

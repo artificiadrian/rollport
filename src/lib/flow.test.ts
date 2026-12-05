@@ -26,6 +26,7 @@ import {
     type Source,
 } from "./flow.ts"
 import { folder, iphone, kinds, listed, print, waiting } from "./fixtures.ts"
+import { SENT } from "./flow.sent.ts"
 
 const batch = (files: number, bytes = files * 1e6): Batch => ({
     files,
@@ -755,5 +756,21 @@ describe("the report's button word", () => {
         }
         assert.equal(word(0), "Import")
         assert.equal(word(5), "Continue")
+    })
+})
+
+describe("what Rust really sends", () => {
+    test("every sample has a screen, and every screen is reached", () => {
+        const shown = new Set(SENT.map((flow) => screen(flow).screen))
+        for (const name of [
+            "setup",
+            "prompt",
+            "counting",
+            "current",
+            "ready",
+            "importing",
+            "done",
+        ])
+            assert.ok(shown.has(name as Screen["screen"]), name)
     })
 })

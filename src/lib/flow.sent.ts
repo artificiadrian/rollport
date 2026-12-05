@@ -173,6 +173,82 @@ export const SENT = [
   },
   {
     "folder": {
+      "folder": "known",
+      "free": 18446744073709551615,
+      "frozen": false,
+      "lastImport": null,
+      "layout": "{taken:%Y-%m-%d_%H-%M-%S}_{name}",
+      "network": false,
+      "path": "/tmp/x",
+      "takes": [
+        "photos",
+        "livePhotos",
+        "liveVideos",
+        "videos",
+        "screenshots",
+        "screenRecordings"
+      ]
+    },
+    "presets": [
+      {
+        "items": null,
+        "range": {
+          "range": "everything"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 7,
+          "range": "last"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 30,
+          "range": "last"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 365,
+          "range": "last"
+        }
+      }
+    ],
+    "range": {
+      "range": "everything"
+    },
+    "roll": null,
+    "run": null,
+    "source": {
+      "chosen": {
+        "need": {
+          "need": "trust"
+        },
+        "state": "waiting",
+        "udid": "a"
+      },
+      "devices": [
+        {
+          "need": {
+            "need": "trust"
+          },
+          "state": "waiting",
+          "udid": "a"
+        }
+      ],
+      "source": "listed"
+    },
+    "updates": {
+      "check": true,
+      "newer": null
+    }
+  },
+  {
+    "folder": {
       "folder": "unset",
       "suggested": null
     },
@@ -235,6 +311,82 @@ export const SENT = [
           "state": "ready",
           "udid": "b",
           "version": "26.1"
+        }
+      ],
+      "source": "listed"
+    },
+    "updates": {
+      "check": true,
+      "newer": null
+    }
+  },
+  {
+    "folder": {
+      "folder": "known",
+      "free": 18446744073709551615,
+      "frozen": false,
+      "lastImport": null,
+      "layout": "{taken:%Y-%m-%d_%H-%M-%S}_{name}",
+      "network": false,
+      "path": "/tmp/x",
+      "takes": [
+        "photos",
+        "livePhotos",
+        "liveVideos",
+        "videos",
+        "screenshots",
+        "screenRecordings"
+      ]
+    },
+    "presets": [
+      {
+        "items": null,
+        "range": {
+          "range": "everything"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 7,
+          "range": "last"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 30,
+          "range": "last"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 365,
+          "range": "last"
+        }
+      }
+    ],
+    "range": {
+      "range": "everything"
+    },
+    "roll": null,
+    "run": null,
+    "source": {
+      "chosen": {
+        "need": {
+          "need": "unlock"
+        },
+        "state": "waiting",
+        "udid": "a"
+      },
+      "devices": [
+        {
+          "need": {
+            "need": "unlock"
+          },
+          "state": "waiting",
+          "udid": "a"
         }
       ],
       "source": "listed"
@@ -319,6 +471,82 @@ export const SENT = [
   },
   {
     "folder": {
+      "folder": "known",
+      "free": 18446744073709551615,
+      "frozen": false,
+      "lastImport": null,
+      "layout": "{taken:%Y-%m-%d_%H-%M-%S}_{name}",
+      "network": false,
+      "path": "/tmp/x",
+      "takes": [
+        "photos",
+        "livePhotos",
+        "liveVideos",
+        "videos",
+        "screenshots",
+        "screenRecordings"
+      ]
+    },
+    "presets": [
+      {
+        "items": null,
+        "range": {
+          "range": "everything"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 7,
+          "range": "last"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 30,
+          "range": "last"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 365,
+          "range": "last"
+        }
+      }
+    ],
+    "range": {
+      "range": "everything"
+    },
+    "roll": null,
+    "run": null,
+    "source": {
+      "chosen": {
+        "need": {
+          "need": "replug"
+        },
+        "state": "waiting",
+        "udid": "a"
+      },
+      "devices": [
+        {
+          "need": {
+            "need": "replug"
+          },
+          "state": "waiting",
+          "udid": "a"
+        }
+      ],
+      "source": "listed"
+    },
+    "updates": {
+      "check": true,
+      "newer": null
+    }
+  },
+  {
+    "folder": {
       "folder": "unset",
       "suggested": null
     },
@@ -382,6 +610,84 @@ export const SENT = [
           "state": "ready",
           "udid": "b",
           "version": "26.1"
+        }
+      ],
+      "source": "listed"
+    },
+    "updates": {
+      "check": true,
+      "newer": null
+    }
+  },
+  {
+    "folder": {
+      "folder": "known",
+      "free": 18446744073709551615,
+      "frozen": false,
+      "lastImport": null,
+      "layout": "{taken:%Y-%m-%d_%H-%M-%S}_{name}",
+      "network": false,
+      "path": "/tmp/x",
+      "takes": [
+        "photos",
+        "livePhotos",
+        "liveVideos",
+        "videos",
+        "screenshots",
+        "screenRecordings"
+      ]
+    },
+    "presets": [
+      {
+        "items": null,
+        "range": {
+          "range": "everything"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 7,
+          "range": "last"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 30,
+          "range": "last"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 365,
+          "range": "last"
+        }
+      }
+    ],
+    "range": {
+      "range": "everything"
+    },
+    "roll": null,
+    "run": null,
+    "source": {
+      "chosen": {
+        "need": {
+          "need": "failed",
+          "reason": "no answer in time"
+        },
+        "state": "waiting",
+        "udid": "a"
+      },
+      "devices": [
+        {
+          "need": {
+            "need": "failed",
+            "reason": "no answer in time"
+          },
+          "state": "waiting",
+          "udid": "a"
         }
       ],
       "source": "listed"
@@ -580,6 +886,492 @@ export const SENT = [
         }
       ],
       "source": "listed"
+    },
+    "updates": {
+      "check": true,
+      "newer": null
+    }
+  },
+  {
+    "folder": {
+      "folder": "known",
+      "free": 18446744073709551615,
+      "frozen": false,
+      "lastImport": null,
+      "layout": "{taken:%Y-%m-%d_%H-%M-%S}_{name}",
+      "network": false,
+      "path": "/tmp/x",
+      "takes": [
+        "photos",
+        "livePhotos",
+        "liveVideos",
+        "videos",
+        "screenshots",
+        "screenRecordings",
+        "hidden"
+      ]
+    },
+    "presets": [
+      {
+        "items": null,
+        "range": {
+          "range": "everything"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 7,
+          "range": "last"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 30,
+          "range": "last"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 365,
+          "range": "last"
+        }
+      }
+    ],
+    "range": {
+      "range": "everything"
+    },
+    "roll": {
+      "failed": null,
+      "latest": "/DCIM/100APPLE/IMG_0001.HEIC",
+      "roll": "reading",
+      "seen": 100
+    },
+    "run": null,
+    "source": {
+      "chosen": {
+        "name": "iPhone",
+        "state": "ready",
+        "udid": "a",
+        "version": "26.1"
+      },
+      "devices": [
+        {
+          "name": "iPhone",
+          "state": "ready",
+          "udid": "a",
+          "version": "26.1"
+        }
+      ],
+      "source": "listed"
+    },
+    "updates": {
+      "check": true,
+      "newer": null
+    }
+  },
+  {
+    "folder": {
+      "folder": "known",
+      "free": 18446744073709551615,
+      "frozen": false,
+      "lastImport": null,
+      "layout": "{taken:%Y-%m-%d_%H-%M-%S}_{name}",
+      "network": false,
+      "path": "/tmp/x",
+      "takes": [
+        "photos",
+        "livePhotos",
+        "liveVideos",
+        "videos",
+        "screenshots",
+        "screenRecordings"
+      ]
+    },
+    "presets": [
+      {
+        "items": null,
+        "range": {
+          "range": "everything"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 7,
+          "range": "last"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 30,
+          "range": "last"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 365,
+          "range": "last"
+        }
+      }
+    ],
+    "range": {
+      "range": "everything"
+    },
+    "roll": {
+      "failed": {
+        "need": "failed",
+        "reason": "AFC refused the connection"
+      },
+      "latest": null,
+      "roll": "reading",
+      "seen": 0
+    },
+    "run": null,
+    "source": {
+      "chosen": {
+        "name": "iPhone",
+        "state": "ready",
+        "udid": "a",
+        "version": "26.1"
+      },
+      "devices": [
+        {
+          "name": "iPhone",
+          "state": "ready",
+          "udid": "a",
+          "version": "26.1"
+        }
+      ],
+      "source": "listed"
+    },
+    "updates": {
+      "check": true,
+      "newer": null
+    }
+  },
+  {
+    "folder": {
+      "folder": "known",
+      "free": 18446744073709551615,
+      "frozen": false,
+      "lastImport": null,
+      "layout": "{taken:%Y-%m-%d_%H-%M-%S}_{name}",
+      "network": false,
+      "path": "/tmp/x",
+      "takes": [
+        "photos",
+        "livePhotos",
+        "liveVideos",
+        "videos",
+        "screenshots",
+        "screenRecordings"
+      ]
+    },
+    "presets": [
+      {
+        "items": 2,
+        "range": {
+          "range": "everything"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 7,
+          "range": "last"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 30,
+          "range": "last"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 365,
+          "range": "last"
+        }
+      }
+    ],
+    "range": {
+      "range": "everything"
+    },
+    "roll": {
+      "all": {
+        "bytes": 3,
+        "edits": 0,
+        "files": 3,
+        "items": 2,
+        "kinds": {
+          "livePhotos": 0,
+          "liveVideos": 0,
+          "photos": 1,
+          "screenRecordings": 0,
+          "screenshots": 0,
+          "videos": 1
+        },
+        "newest": []
+      },
+      "counts": {
+        "livePhotos": 0,
+        "liveVideos": 0,
+        "photos": 1,
+        "screenRecordings": 0,
+        "screenshots": 0,
+        "videos": 2
+      },
+      "hidden": 0,
+      "new": {
+        "bytes": 3,
+        "edits": 0,
+        "files": 3,
+        "items": 2,
+        "kinds": {
+          "livePhotos": 0,
+          "liveVideos": 0,
+          "photos": 1,
+          "screenRecordings": 0,
+          "screenshots": 0,
+          "videos": 1
+        },
+        "newest": []
+      },
+      "roll": "done",
+      "undated": true
+    },
+    "run": null,
+    "source": {
+      "chosen": {
+        "name": "iPhone",
+        "state": "ready",
+        "udid": "a",
+        "version": "26.1"
+      },
+      "devices": [
+        {
+          "name": "iPhone",
+          "state": "ready",
+          "udid": "a",
+          "version": "26.1"
+        }
+      ],
+      "source": "listed"
+    },
+    "updates": {
+      "check": true,
+      "newer": null
+    }
+  },
+  {
+    "folder": {
+      "folder": "known",
+      "free": 18446744073709551615,
+      "frozen": true,
+      "lastImport": 978300000,
+      "layout": "{taken:%Y-%m-%d_%H-%M-%S}_{name}",
+      "network": true,
+      "path": "/tmp/x",
+      "takes": [
+        "photos",
+        "livePhotos",
+        "liveVideos",
+        "videos",
+        "screenshots",
+        "screenRecordings"
+      ]
+    },
+    "presets": [
+      {
+        "items": 0,
+        "range": {
+          "range": "everything"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 7,
+          "range": "last"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 30,
+          "range": "last"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 365,
+          "range": "last"
+        }
+      }
+    ],
+    "range": {
+      "from": "2001-01-01",
+      "range": "between",
+      "to": "2001-01-02"
+    },
+    "roll": {
+      "all": {
+        "bytes": 3,
+        "edits": 0,
+        "files": 3,
+        "items": 2,
+        "kinds": {
+          "livePhotos": 0,
+          "liveVideos": 0,
+          "photos": 1,
+          "screenRecordings": 0,
+          "screenshots": 0,
+          "videos": 1
+        },
+        "newest": [
+          {
+            "edit": false,
+            "kind": "videos",
+            "name": "IMG_0002.MOV",
+            "path": "/DCIM/100APPLE/IMG_0002.MOV"
+          },
+          {
+            "edit": false,
+            "kind": "photos",
+            "name": "IMG_0001.HEIC",
+            "path": "/DCIM/100APPLE/IMG_0001.HEIC"
+          }
+        ]
+      },
+      "counts": {
+        "livePhotos": 0,
+        "liveVideos": 0,
+        "photos": 0,
+        "screenRecordings": 0,
+        "screenshots": 0,
+        "videos": 0
+      },
+      "hidden": 0,
+      "new": {
+        "bytes": 0,
+        "edits": 0,
+        "files": 0,
+        "items": 0,
+        "kinds": {
+          "livePhotos": 0,
+          "liveVideos": 0,
+          "photos": 0,
+          "screenRecordings": 0,
+          "screenshots": 0,
+          "videos": 0
+        },
+        "newest": []
+      },
+      "roll": "done",
+      "undated": false
+    },
+    "run": null,
+    "source": {
+      "chosen": {
+        "name": "iPhone",
+        "state": "ready",
+        "udid": "a",
+        "version": "26.1"
+      },
+      "devices": [
+        {
+          "name": "iPhone",
+          "state": "ready",
+          "udid": "a",
+          "version": "26.1"
+        }
+      ],
+      "source": "listed"
+    },
+    "updates": {
+      "check": true,
+      "newer": null
+    }
+  },
+  {
+    "folder": {
+      "folder": "known",
+      "free": 18446744073709551615,
+      "frozen": false,
+      "lastImport": null,
+      "layout": "{taken:%Y-%m-%d_%H-%M-%S}_{name}",
+      "network": false,
+      "path": "/tmp/x",
+      "takes": [
+        "photos",
+        "livePhotos",
+        "liveVideos",
+        "videos",
+        "screenshots",
+        "screenRecordings"
+      ]
+    },
+    "presets": [
+      {
+        "items": null,
+        "range": {
+          "range": "everything"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 7,
+          "range": "last"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 30,
+          "range": "last"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 365,
+          "range": "last"
+        }
+      }
+    ],
+    "range": {
+      "range": "everything"
+    },
+    "roll": null,
+    "run": {
+      "bytes": 1,
+      "details": "",
+      "end": "done",
+      "imported": 12,
+      "newest": [
+        {
+          "edit": false,
+          "kind": "photos",
+          "name": "IMG_0001.HEIC",
+          "path": "/DCIM/100APPLE/IMG_0001.HEIC"
+        }
+      ],
+      "run": "finished",
+      "seconds": 1,
+      "trouble": null,
+      "udid": "a"
+    },
+    "source": {
+      "source": "missing"
     },
     "updates": {
       "check": true,
@@ -2372,7 +3164,7 @@ export const SENT = [
       "bytes": 1,
       "details": "",
       "end": "busy",
-      "imported": 12,
+      "imported": 0,
       "newest": [
         {
           "edit": false,

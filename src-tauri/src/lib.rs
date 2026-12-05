@@ -17,7 +17,7 @@ use tauri::{
 use library::{Library, read_folder};
 use phone::{copy_all, walk, watch};
 use state::{
-    End, Flow, Folder, FolderFacts, Import, Next, Range, Reading, Report, Roll, State, Takes,
+    End, Flow, Folder, FolderFacts, Import, Need, Next, Range, Reading, Report, Roll, State, Takes,
 };
 
 trait Context<T> {
@@ -309,7 +309,17 @@ async fn start_import(app: AppHandle) {
     .await;
 
     // Before a file moved: the phone would not talk, another import holds the
-    // folder, or rollport-library.db would not open.
+    // folder, or rollport-library.db would not open. A phone that needs a tap
+    // or its passcode says so as it would before an import.
+    let run = match run {
+        Err(need @ (Need::Unlock | Need::Trust | Need::Replug)) => {
+            note(&app, &format!("import refused: {}", String::from(need)));
+            let next = with(&app, State::refused);
+            return follow(&app, next);
+        }
+        Err(Need::Failed { reason }) => Err(reason),
+        Ok(report) => Ok(report),
+    };
     let report = run
         .unwrap_or_else(|reason| Report {
             imported: 0,

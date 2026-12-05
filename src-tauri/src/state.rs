@@ -534,10 +534,6 @@ const NAME_BYTES: usize = 240;
 /// elsewhere can carry a name far longer than a camera's.
 fn fit(mut rendered: String) -> String {
     let start = rendered.rfind('/').map_or(0, |slash| slash + 1);
-    if rendered.len() - start <= NAME_BYTES {
-        return rendered;
-    }
-
     let last = rendered.split_off(start);
     // An extension is a short tail, such as .HEIC; a long one is part of
     // the name, and is cut with it.
@@ -546,9 +542,14 @@ fn fit(mut rendered: String) -> String {
         .filter(|&dot| dot > 0 && last.len() - dot <= 16);
     let (stem, extension) = last.split_at(dot.unwrap_or(last.len()));
 
-    // One length for every extension, so a Live Photo's .HEIC and .MOV keep
-    // one stem. An extension is at most 16 bytes.
+    // Decided on the stem with room for any extension, and cut to one
+    // length, so a Live Photo's .HEIC and .MOV keep one stem. An extension is
+    // at most 16 bytes.
     let mut end = NAME_BYTES - 16;
+    if stem.len() <= end {
+        rendered.push_str(&last);
+        return rendered;
+    }
     while !stem.is_char_boundary(end) {
         end -= 1;
     }
@@ -1915,6 +1916,17 @@ impl State {
 
         self.run = Some(Run::Finished(report));
         self.folder_read(path, read);
+        self.then(None)
+    }
+
+    /// The phone would not open its files when the import began: nothing
+    /// ran. Its camera roll is read again, so the window says what the phone
+    /// needs, as it does before an import.
+    pub fn refused(&mut self) -> Next {
+        self.run = None;
+        if let Some(phone) = &mut self.phone {
+            phone.roll = None
+        }
         self.then(None)
     }
 
@@ -3547,8 +3559,11 @@ mod tests {
             read(&mut state, roll());
             if let Some(end) = end {
                 state.start_import().expect("the copy should start");
+                // Another import holding the folder is found before any file.
+                let imported = if matches!(end, End::Busy) { 0 } else { 12 };
                 let report = Report {
                     end,
+                    imported,
                     newest: vec![roll()[0].print()],
                     ..finished()
                 };
@@ -3572,7 +3587,11 @@ mod tests {
                 reason: "no answer in time".into(),
             },
         ] {
-            samples.push(state(vec![waiting("a", need), phone("b")]));
+            samples.push(state(vec![waiting("a", need.clone()), phone("b")]));
+            // The phone in use, waiting, with a folder: its prompt.
+            let mut chosen = state(vec![waiting("a", need)]);
+            open(&mut chosen, folder(HashSet::new()));
+            samples.push(chosen);
         }
         samples.push(State::new(
             None,
@@ -3591,6 +3610,46 @@ mod tests {
         reading.roll_seen(at, 100, Some("/DCIM/100APPLE/IMG_0001.HEIC".into()));
         reading.roll_read(at, Err(Need::Unlock));
         samples.push(reading);
+
+        // Counting, in a folder that takes the Hidden album, so the photo
+        // just found is sent.
+        let mut counting = state(vec![phone("a")]);
+        open(&mut counting, takes_hidden());
+        let at = ticket(&counting);
+        counting.roll_seen(at, 100, Some("/DCIM/100APPLE/IMG_0001.HEIC".into()));
+        samples.push(counting);
+
+        let mut failed = state(vec![phone("a")]);
+        open(&mut failed, folder(HashSet::new()));
+        let at = ticket(&failed);
+        failed.roll_read(at, Err("AFC refused the connection".to_string().into()));
+        samples.push(failed);
+
+        // Without Photos' record, a folder that leaves the Hidden album.
+        let mut blocked = state(vec![phone("a")]);
+        open(&mut blocked, folder(HashSet::new()));
+        let at = ticket(&blocked);
+        blocked.roll_read(at, Ok((roll(), Some("Photos.sqlite is missing".into()))));
+        samples.push(blocked);
+
+        // Up to date, in a folder that has imported, between two days.
+        let mut current = state(vec![phone("a")]);
+        let mut facts = folder(roll().iter().map(key).collect());
+        facts.last = Some(978_300_000);
+        facts.network = true;
+        open(&mut current, facts);
+        read(&mut current, roll());
+        let day = |d| chrono::NaiveDate::from_ymd_opt(2001, 1, d).unwrap();
+        current.set_range(Range::Between {
+            from: day(1),
+            to: day(2),
+        });
+        samples.push(current);
+
+        // A report whose phone has gone.
+        let mut gone = ready(Some(End::Done));
+        gone.heard(listed(Vec::new()));
+        samples.push(gone);
 
         let mut undated = state(vec![phone("a")]);
         open(&mut undated, takes_hidden());
@@ -3686,6 +3745,26 @@ mod tests {
         );
     }
 
+    /// A phone locked when Import is pressed leaves no report: its roll is
+    /// read again, which says it is locked, and Import comes back once it
+    /// opens.
+    #[test]
+    fn an_import_the_phone_refused_reads_its_roll_again() {
+        let mut state = state(vec![phone("a")]);
+        start(&mut state);
+        let next = state.refused();
+        assert!(state.run.is_none());
+        let reading = next.reading.expect("the roll is read again");
+        state.roll_read(reading.1, Err(Need::Unlock));
+        assert!(matches!(
+            state.view().roll,
+            Some(RollView::Reading {
+                failed: Some(Need::Unlock),
+                ..
+            })
+        ));
+    }
+
     /// A Live Photo's two halves keep one stem when cut.
     #[test]
     fn a_cut_keeps_a_live_photo_together() {
@@ -3693,8 +3772,14 @@ mod tests {
             let rendered = render("{name}", &name, specimen());
             rendered.rsplit_once('.').unwrap().0.to_string()
         };
-        let long = "a".repeat(300);
-        assert_eq!(stem(format!("{long}.HEIC")), stem(format!("{long}.MOV")));
+        for length in [224, 235, 236, 237, 300] {
+            let long = "a".repeat(length);
+            assert_eq!(
+                stem(format!("{long}.HEIC")),
+                stem(format!("{long}.MOV")),
+                "{length}"
+            );
+        }
     }
 
     /// A pattern too long for any name is refused for that, not for {name}.
