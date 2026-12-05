@@ -295,10 +295,36 @@ const shortcuts = [
         <p>
             Rollport remembers the window size you choose. The cog at the bottom
             right opens a menu with this help, the version of Rollport you have,
-            and <b>Check for updates automatically</b>. When a newer version is
-            out, the menu offers <b>Update</b>; Rollport downloads it and
-            restarts. A copy that cannot update itself offers <b>Download</b>,
-            which opens the download page.
+            and <b>Check for updates automatically</b>.
+        </p>
+    </HelpSection>
+
+    <HelpSection id="updates">
+        <p>
+            When Rollport opens, it asks GitHub whether a newer version is out.
+            If one is, a dot appears on the cog at the bottom right, and its
+            menu offers <b>Update</b>. Click it and keep the menu open to see
+            the download. Rollport then quits, installs the new version, and
+            opens again. Your folders, what they already hold, and your settings
+            stay as they are.
+        </p>
+        <p>
+            Rollport does not update during an import. The update waits in the
+            menu until the import is done. On Windows, the installer shows a
+            small window while it works. With the <code>.deb</code> or{" "}
+            <code>.rpm</code> on Linux, Rollport asks for your password, as
+            installing it did.
+        </p>
+        <p>
+            Some copies cannot update themselves: the portable{" "}
+            <code>Rollport.exe</code> on Windows, and a Mac copy opened from the{" "}
+            <code>.dmg</code> instead of from Applications. They offer{" "}
+            <b>Download</b> instead, which opens the download page. Install the
+            new version over the old one.
+        </p>
+        <p>
+            Untick <b>Check for updates automatically</b> in the cog menu and
+            Rollport no longer asks. Tick it again and it looks at once.
         </p>
     </HelpSection>
 

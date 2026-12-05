@@ -51,7 +51,7 @@ export const files = [
         os: "windows",
         name: "Rollport.exe",
         format: "Portable",
-        detail: "Runs from any folder",
+        detail: "No install, updated by hand",
         then: "Open Rollport.exe from where you saved it.",
     },
     {
