@@ -1066,6 +1066,10 @@ pub fn run() {
             if let Some(window) = handle.get_webview_window("main") {
                 zoom_to(&handle, &window, remembered.zoom.unwrap_or(1.0));
                 window.show()?;
+                // After an update Tauri reopens the app in the background
+                // (`open -g` on macOS), which leaves the window behind
+                // whatever was in front, so it looks as if nothing reopened.
+                window.set_focus()?;
             }
 
             // Where you left off, opened as the state was made.

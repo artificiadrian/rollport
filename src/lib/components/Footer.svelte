@@ -152,10 +152,13 @@
                 {#if newer && shown}
                     {@const Icon = ICONS[newer.stage]}
                     <DropdownMenu.Separator class="-mx-1 my-1 h-px bg-line" />
+                    <!-- Stays open on a click: the download's progress and
+                         the install show only here. -->
                     <DropdownMenu.Item
                         class="flex cursor-default items-center gap-3 rounded-md px-2 py-2 outline-none select-none data-highlighted:bg-element"
                         disabled={shown.act === null}
                         onSelect={act}
+                        closeOnSelect={false}
                     >
                         <span class="min-w-0 grow">
                             <span class="block font-medium text-ink">
