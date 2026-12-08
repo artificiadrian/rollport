@@ -764,10 +764,23 @@ export function screen(flow: Flow): Screen {
         }
     }
 
+    const hiddenUnknown =
+        roll?.roll === "done" &&
+        roll.undated &&
+        !folder.takes.includes("hidden") &&
+        roll.new.files > 0
+
     // What the last run did outranks what the cable is doing now: pulling the
     // cable is the first thing anybody does once a copy finishes.
     if (run?.run === "finished")
-        return report(run, flow.source, roll, folder.free, installing(flow))
+        return report(
+            run,
+            flow.source,
+            roll,
+            folder.free,
+            installing(flow),
+            hiddenUnknown,
+        )
 
     if (need) return { screen: "prompt", said: need }
 
@@ -804,7 +817,7 @@ export function screen(flow: Flow): Screen {
 
     // Which photos are hidden is only in Photos' record, and Rust will not
     // import into a folder that leaves them on the iPhone without it.
-    if (roll.undated && !folder.takes.includes("hidden") && roll.new.files > 0)
+    if (hiddenUnknown)
         return {
             screen: "prompt",
             said: {
@@ -924,6 +937,7 @@ function report(
     roll: Roll | null,
     free: number,
     blocked: boolean,
+    hiddenUnknown: boolean,
 ): Extract<Screen, { screen: "done" }> {
     const { imported, trouble, bytes, seconds } = run
     const left = roll?.roll === "done" ? roll.new.items : null
@@ -934,7 +948,13 @@ function report(
     const unfinished = run.end !== "done" || trouble !== null
     const cost = imported > 0 ? `${size(bytes)} in ${elapsed(seconds)}. ` : ""
 
-    const after = following(chosen, left, failed, unfinished, imported > 0)
+    const after =
+        hiddenUnknown && chosen?.state === "ready"
+            ? ({
+                  next: "rescan",
+                  after: "Cannot tell which photos are hidden.",
+              } as const)
+            : following(chosen, left, failed, unfinished, imported > 0)
     // Rust refuses both while an update installs.
     const next = {
         ...after,

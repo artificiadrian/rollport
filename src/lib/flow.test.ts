@@ -89,6 +89,14 @@ function done(of: Flow): Extract<Screen, { screen: "done" }> {
 describe("the report's button and the line under it", () => {
     const cases: [string, Flow, { next: string | null; after: string }][] = [
         [
+            "a reconnect with unread Photos cannot continue when Hidden album is off",
+            flow({
+                run: finished({ end: "unplugged" }),
+                roll: read(3, 300, true),
+            }),
+            { next: "rescan", after: "Cannot tell which photos are hidden." },
+        ],
+        [
             "a stopped run waits for the count, with Continue shown",
             flow({ run: finished({ end: "stopped" }), roll: null }),
             { next: "later", after: "Continue imports what is left." },

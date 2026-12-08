@@ -3,7 +3,8 @@ use std::{collections::HashSet, path::Path};
 use crate::{
     Context,
     state::{
-        FolderFacts, Key, Media, Settings, Takes, check_layout, default_layout, shown, stored,
+        FolderFacts, Key, Media, Setting, Settings, Takes, check_layout, default_layout, shown,
+        stored,
     },
 };
 
@@ -312,16 +313,27 @@ impl Library {
             .doing("cannot write to rollport-library.db")
     }
 
-    /// Write the folder's settings down. The layout only while no file has been
-    /// named with it: the count is asked here, not of keys that may be old.
-    pub fn write_settings(&self, settings: &Settings) -> Result<(), String> {
-        self.set("kinds", &settings.takes.stored())?;
+    /// Keep a setting that another window has already saved to this library.
+    pub fn initialize_settings(&self, settings: &Settings) -> Result<(), String> {
+        self.0
+            .execute(
+                "INSERT OR IGNORE INTO settings VALUES ('kinds', ?1), ('layout', ?2)",
+                rusqlite::params![settings.takes.stored(), stored(&settings.layout)],
+            )
+            .map(|_| ())
+            .doing("cannot write to rollport-library.db")
+    }
 
-        if self.imported()? == 0 {
-            self.set("layout", &stored(&settings.layout))?;
+    pub fn write_setting(&self, setting: &Setting) -> Result<(), String> {
+        match setting {
+            Setting::Layout(layout) => {
+                if self.imported()? != 0 {
+                    return Err("Files here are already named this way.".into());
+                }
+                self.set("layout", &stored(layout))
+            }
+            Setting::Takes(takes) => self.set("kinds", &takes.stored()),
         }
-
-        Ok(())
     }
 }
 
@@ -512,17 +524,22 @@ mod tests {
             takes: Takes::read_0_1_0("photos"),
         };
 
-        library.write_settings(&first).unwrap();
+        library.initialize_settings(&first).unwrap();
+        library.initialize_settings(&Settings::default()).unwrap();
+        assert_eq!(
+            library.setting("layout").unwrap().as_deref(),
+            Some("{mtime:%Y}/{name}")
+        );
         library
             .record(&file("/DCIM/100APPLE/IMG_0001.HEIC"))
             .unwrap();
+        assert!(
+            library
+                .write_setting(&Setting::Layout(default_layout()))
+                .is_err()
+        );
         library
-            .write_settings(&Settings {
-                layout: default_layout(),
-                // Photos only: a lone word 0.1.0 also wrote, with another
-                // meaning there.
-                takes: Takes::read("photos"),
-            })
+            .write_setting(&Setting::Takes(Takes::read("photos")))
             .unwrap();
 
         let settings = read_folder(&dir).unwrap().settings;

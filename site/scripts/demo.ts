@@ -5,6 +5,7 @@ import { cp, readFile, rm, writeFile } from "node:fs/promises"
 import { stripTypeScriptTypes } from "node:module"
 import { fileURLToPath } from "node:url"
 import { chromium } from "playwright"
+import appPackage from "../../package.json" with { type: "json" }
 import { sentence, site, url } from "../src/site.ts"
 
 const app = new URL("../../", import.meta.url)
@@ -32,7 +33,7 @@ const html = (await readFile(page, "utf8"))
     .replace(
         "<head>",
         () =>
-            `<head>\n<script>\nwindow.__ROLLPORT_VERSION__ = ${JSON.stringify(site.version)}\n${fake}</script>`,
+            `<head>\n<script>\nwindow.__ROLLPORT_VERSION__ = ${JSON.stringify(appPackage.version)}\n${fake}</script>`,
     )
 await writeFile(page, html)
 console.log("demo: built into public/demo/")

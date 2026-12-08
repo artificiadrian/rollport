@@ -109,6 +109,7 @@
     /// Why the pattern in the field is not one this folder can keep, if it is
     /// not. Empty is the ordinary case.
     let trouble = $state("")
+    let takesTrouble = $state("")
 
     /// The named layout the folder uses, if it is one of ours.
     const preset = $derived(
@@ -201,12 +202,17 @@
     ])
 
     // Rust refuses a list that takes nothing, and the menu shows its answer.
-    function tickKinds(values: string[]) {
-        tell("set_takes", {
-            takes: [...EVERYTHING, "hidden" as const].filter((name) =>
-                values.includes(name),
-            ),
-        })
+    async function tickKinds(values: string[]) {
+        takesTrouble = ""
+        try {
+            await ask("set_takes", {
+                takes: [...EVERYTHING, "hidden" as const].filter((name) =>
+                    values.includes(name),
+                ),
+            })
+        } catch (reason) {
+            takesTrouble = String(reason)
+        }
     }
 
     const NAMES = [
@@ -277,17 +283,29 @@
         {/if}
     </div>
 
-    <Menu
-        ticked={folder.takes}
-        ontick={tickKinds}
-        items={kinds}
-        label="Media types, saved with this folder"
-        title="Saved with this folder."
-        class={trigger}
-    >
-        <span class="shrink-0 text-muted" aria-hidden="true">Media types</span>
-        {@render answer(named(folder.takes))}
-    </Menu>
+    <div>
+        <Menu
+            ticked={folder.takes}
+            ontick={tickKinds}
+            items={kinds}
+            label="Media types, saved with this folder"
+            title="Saved with this folder."
+            class={trigger}
+        >
+            <span class="shrink-0 text-muted" aria-hidden="true">
+                Media types
+            </span>
+            {@render answer(named(folder.takes))}
+        </Menu>
+        {#if takesTrouble}
+            <p
+                class="px-4 pb-3 text-xs text-pretty text-tomato-11"
+                role="alert"
+            >
+                {takesTrouble}
+            </p>
+        {/if}
+    </div>
 
     <!-- The naming stopped being a question when the folder named its first
          file. It is a thing that happened, not a control that was turned off. -->
@@ -384,6 +402,13 @@
                         {/if}
                     </p>
                 </div>
+            {:else if trouble}
+                <p
+                    class="px-4 pb-3 text-xs text-pretty text-tomato-11"
+                    role="alert"
+                >
+                    {trouble}
+                </p>
             {/if}
         </div>
     {/if}

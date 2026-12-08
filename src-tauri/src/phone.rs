@@ -21,7 +21,7 @@ use idevice::{
 };
 use tauri::AppHandle;
 use tokio::{
-    io::AsyncWriteExt,
+    io::{AsyncRead, AsyncReadExt, AsyncWriteExt},
     sync::mpsc::UnboundedSender,
     task::{AbortHandle, JoinSet},
 };
@@ -314,7 +314,7 @@ async fn beside(
                 name: name.clone(),
                 size: info.size as u64,
                 mtime: info.modified,
-                taken: *taken,
+                taken: taken.unwrap_or_else(|| here(info.modified)),
                 kind: kind.unwrap_or(Kind::of(name)),
                 hidden: *hidden,
             }),
@@ -450,7 +450,7 @@ async fn walk_dcim(app: &AppHandle, udid: &str, ticket: u64) -> Result<Vec<Media
 #[derive(Debug, PartialEq)]
 pub enum Known {
     Taken {
-        taken: chrono::DateTime<chrono::FixedOffset>,
+        taken: Option<chrono::DateTime<chrono::FixedOffset>>,
         /// What it is, when Photos says more than the file's name does.
         kind: Option<Kind>,
         /// Edited in Photos: its render sits under /PhotoData/Mutations.
@@ -462,7 +462,7 @@ pub enum Known {
     /// another device, or shared to this one. Photos names its file by an
     /// id, so it carries the name it had where it was taken.
     Kept {
-        taken: chrono::DateTime<chrono::FixedOffset>,
+        taken: Option<chrono::DateTime<chrono::FixedOffset>>,
         kind: Option<Kind>,
         name: String,
         /// In the Hidden album.
@@ -739,23 +739,25 @@ pub fn read_photos(path: &Path) -> rusqlite::Result<HashMap<String, Known>> {
         let hidden: bool = row.get(9)?;
 
         if trashed.unwrap_or(0) != 0 || unpicked.unwrap_or(false) {
-            return Ok(Some((path, Known::Unshown)));
+            return Ok((path, Known::Unshown));
         }
 
-        let utc = created
+        let taken = created
+            .filter(|seconds| seconds.is_finite())
+            .and_then(|seconds| (seconds.floor() as i64).checked_add(APPLE_EPOCH))
+            .and_then(|seconds| chrono::DateTime::from_timestamp(seconds, 0))
             .and_then(|seconds| {
-                chrono::DateTime::from_timestamp(seconds.floor() as i64 + APPLE_EPOCH, 0)
-            })
-            .map(|utc| utc.naive_utc());
-
-        let Some(utc) = utc else {
-            return Ok(None);
-        };
-
-        let taken = offset
-            .and_then(|seconds| i32::try_from(seconds).ok())
-            .and_then(chrono::FixedOffset::east_opt)
-            .map_or_else(|| here(utc), |zone| utc.and_utc().with_timezone(&zone));
+                let zone = offset
+                    .and_then(|offset| i32::try_from(offset).ok())
+                    .and_then(chrono::FixedOffset::east_opt);
+                match zone {
+                    Some(zone) => seconds
+                        .naive_utc()
+                        .checked_add_offset(zone)
+                        .map(|_| seconds.with_timezone(&zone)),
+                    None => Some(here(seconds.naive_utc())),
+                }
+            });
 
         if !path.starts_with("/DCIM/") {
             // The name it had where it came from, as far as a folder can
@@ -764,7 +766,7 @@ pub fn read_photos(path: &Path) -> rusqlite::Result<HashMap<String, Known>> {
                 .map(|name| portable(&name))
                 .filter(|name| !name.is_empty())
                 .unwrap_or(file);
-            return Ok(Some((
+            return Ok((
                 path,
                 Known::Kept {
                     taken,
@@ -772,11 +774,11 @@ pub fn read_photos(path: &Path) -> rusqlite::Result<HashMap<String, Known>> {
                     name,
                     hidden,
                 },
-            )));
+            ));
         }
 
         let edited = edited.unwrap_or(false);
-        Ok(Some((
+        Ok((
             path,
             Known::Taken {
                 taken,
@@ -784,9 +786,8 @@ pub fn read_photos(path: &Path) -> rusqlite::Result<HashMap<String, Known>> {
                 edited,
                 hidden,
             },
-        )))
+        ))
     })?
-    .filter_map(Result::transpose)
     .collect()
 }
 
@@ -833,7 +834,7 @@ pub fn settle(media: &mut Vec<Media>, known: &HashMap<String, Known>) {
                 hidden,
                 ..
             }) => {
-                file.taken = *taken;
+                file.taken = taken.unwrap_or(file.taken);
                 file.kind = kind.unwrap_or(file.kind);
                 file.hidden = *hidden;
             }
@@ -1057,13 +1058,11 @@ pub async fn copy_all(
             // not something we had written to. Files are named with the layout
             // it then holds: one that has imported keeps its own.
             let library = Library::create(&destination)?;
-            library.write_settings(&settings)?;
+            library.initialize_settings(&settings)?;
 
             let layout = library
                 .setting("layout")?
                 .unwrap_or_else(crate::state::default_layout);
-
-            sweep(&destination);
 
             Ok::<_, String>(Some((library, layout, lock)))
         }
@@ -1390,7 +1389,7 @@ const FOLDER_LOCK: &str = ".rollport-lock";
 /// lock is the system's, so it never outlives its holder. A folder that
 /// cannot be locked at all — some network shares — is imported into without
 /// a lock file held.
-fn lock_folder(destination: &Path) -> Result<Option<Option<fs::File>>, String> {
+pub(crate) fn lock_folder(destination: &Path) -> Result<Option<Option<fs::File>>, String> {
     let file = fs::OpenOptions::new()
         .create(true)
         .truncate(false)
@@ -1422,54 +1421,19 @@ fn worth_again(outcome: &Result<Copied, Failed>) -> bool {
     matches!(outcome, Err(Failed::File(_)))
 }
 
-/// The name a file is copied under until it is whole: where it lives on the
-/// phone, which no other file shares, and this process, because another copy
-/// of the app may be fetching the same photo into the same folder.
-fn scratch_name(path: &str) -> String {
-    format!(
-        ".{}.{}.tmp",
-        path.trim_start_matches('/').replace('/', "_"),
-        std::process::id()
-    )
-}
-
-/// How long a scratch file sits untouched before it belongs to nobody. A copy
-/// writes to its file every fraction of a second, and a read that stalls
-/// longer than PATIENCE fails and takes its file with it.
+/// How long a copy of the Photos database can sit in the app's temp folder.
 const ABANDONED: Duration = Duration::from_secs(10 * 60);
 
-/// A run that was killed rather than stopped — the app quit, the machine went
-/// down — leaves its scratch files behind, and one of them can be four
-/// gigabytes. They are hidden, so nothing else will ever mention them. Only
-/// the abandoned ones go: another window may be importing into this folder,
-/// and a network drive may not honour a lock that would have kept it out.
-fn sweep(destination: &Path) {
-    let Ok(entries) = fs::read_dir(destination) else {
-        return;
-    };
-
-    for entry in entries.flatten() {
-        let name = entry.file_name();
-        let name = name.to_string_lossy();
-
-        // Ours, and not a download of somebody else's. Asked first: with a
-        // flat layout every photo in the library is in this listing. Edits
-        // and iCloud's originals come from /PhotoData; .part is from 0.1.0,
-        // which OneDrive uploaded, as it skips .tmp.
-        let ours = (name.starts_with(".DCIM_") || name.starts_with(".PhotoData_"))
-            && name.ends_with(".tmp")
-            || name.starts_with(".DCIM_") && name.ends_with(".part");
-        if !ours {
-            continue;
-        }
-
-        // Asked of the file: on Windows the listing's time can be stale.
-        let abandoned = fs::metadata(entry.path())
-            .and_then(|meta| meta.modified())
-            .is_ok_and(|when| when.elapsed().is_ok_and(|age| age > ABANDONED));
-
-        if abandoned {
-            let _ = fs::remove_file(entry.path());
+/// Create a new file on the destination volume so landing it can use a rename.
+fn create_scratch(destination: &Path) -> std::io::Result<(PathBuf, fs::File)> {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    loop {
+        let next = NEXT.fetch_add(1, Ordering::Relaxed);
+        let path = destination.join(format!(".rollport-copy-{}-{next}.tmp", std::process::id()));
+        match fs::File::create_new(&path) {
+            Ok(file) => return Ok((path, file)),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(error),
         }
     }
 }
@@ -1482,8 +1446,7 @@ pub enum Copied {
     /// Fetched, but the disk would not take its date, and says why. It is
     /// kept: the folder knows it by its key, and the photo is whole.
     Undated(String),
-    /// Already on disk under the name this layout gives it, so nothing was
-    /// fetched — but the folder had not recorded it, and now can.
+    /// The same bytes were already on disk, and the folder can record them.
     Already,
 }
 
@@ -1581,17 +1544,15 @@ pub async fn copy(afc: &mut AfcClient, file: &Media, job: &Job) -> Result<Copied
         fs::create_dir_all(parent).on_disk("cannot make the folder")?;
     }
 
-    // The name is derived from the file, so a file we copied before lands on
-    // the name it already has. Size alone is not enough to say it is the same
-    // file — two shots can share a name and a size under the {name} layout —
-    // so the time has to match too, and we set that on every copy.
     // The CLI named and dated a file by when it was written on the phone, in
     // this computer's zone, so a folder it filled has it under that name: a
     // Live Photo's clip too. (0.1.0 named a clip by its still's time; its
     // folders know their files by key.)
     let named_before = destination.join(render(layout, name, here(file.mtime).naive_local()));
 
-    if holds(&target, file) || holds(&named_before, file) {
+    if matches_phone(afc, &target, file, job).await?
+        || (named_before != target && matches_phone(afc, &named_before, file, job).await?)
+    {
         return Ok(Copied::Already);
     }
 
@@ -1617,15 +1578,6 @@ pub async fn copy(afc: &mut AfcClient, file: &Media, job: &Job) -> Result<Copied
         }
     };
 
-    // One file, one scratch name. Two workers can render one final name — the
-    // {name} layout gives IMG_0001.HEIC to a shot in every folder on the phone —
-    // and a name that was only asked about is still free when the bytes arrive.
-    // So the scratch name is where the file lives on the phone, which nothing
-    // else shares, and the real name is taken once there is a whole file for it.
-    // It sits at the top of the folder, where the next run looks for leftovers,
-    // whatever subfolder the layout puts the file in.
-    let partial = destination.join(scratch_name(&file.path));
-
     // Nothing half-written survives a failure. `Partial` removes the file on
     // any early return, and is disarmed once the rename has happened.
     struct Partial<'a>(Option<&'a Path>);
@@ -1638,7 +1590,9 @@ pub async fn copy(afc: &mut AfcClient, file: &Media, job: &Job) -> Result<Copied
         }
     }
 
+    let (partial, sink) = create_scratch(destination).on_disk("cannot write the file")?;
     let mut clean = Partial(Some(&partial));
+    let sink = tokio::fs::File::from_std(sink);
 
     let mut handle = within(
         "cannot open the file on the iPhone",
@@ -1652,9 +1606,7 @@ pub async fn copy(afc: &mut AfcClient, file: &Media, job: &Job) -> Result<Copied
     // panicked worker in a dev build and a leaked descriptor in the one we
     // ship — and either way a file that is never reported.
     let read: Result<u64, Failed> = async {
-        let mut sink = tokio::fs::File::create(&partial)
-            .await
-            .on_disk("cannot write the file")?;
+        let mut sink = sink;
         loop {
             // Between files is too late to stop when the file is a four-gigabyte
             // video. What has arrived of it goes when `Partial` does.
@@ -1734,23 +1686,77 @@ pub async fn copy(afc: &mut AfcClient, file: &Media, job: &Job) -> Result<Copied
 
     clean.0 = None;
 
-    // The photo is from when it was taken, not from when it was copied. Set on
-    // the real name: a scratch file with an old date looks abandoned to the
-    // sweep of another window. A disk that will not take a date, as some
-    // shares do not, still keeps the whole photo, which the folder knows by
-    // its key.
+    // A disk that will not take a date still keeps the whole photo.
     match stamp(&target, file.taken) {
         Ok(()) => Ok(Copied::Fetched),
         Err(e) => Ok(Copied::Undated(e.to_string())),
     }
 }
 
-/// Whether this file on disk is that one from the phone: the same size, and
-/// dated with either of its times to the second. FAT32 keeps a date in steps
-/// of two seconds, rounded down, so the even second below counts too.
-fn holds(path: &Path, file: &Media) -> bool {
+async fn matches_phone(
+    afc: &mut AfcClient,
+    path: &Path,
+    file: &Media,
+    job: &Job,
+) -> Result<bool, Failed> {
+    if !matches_metadata(path, file) {
+        return Ok(false);
+    }
+    let Ok(mut local) = tokio::fs::File::open(path).await else {
+        return Ok(false);
+    };
+    let mut remote = within(
+        "cannot open the file on the iPhone",
+        afc.open(&*file.path, AfcFopenMode::RdOnly),
+    )
+    .await
+    .map_err(Failed::File)?;
+
+    let same = async {
+        let mut remaining = file.size;
+        let mut buffer = vec![0; CHUNK];
+        loop {
+            if job.stopped() {
+                return Err(Failed::Stopped);
+            }
+            let bytes = within("cannot read the file", remote.read_n(CHUNK))
+                .await
+                .map_err(Failed::File)?;
+            if bytes.is_empty() {
+                return Ok(remaining == 0 && same_chunk(&mut local, &mut buffer, &bytes).await);
+            }
+            let Some(left) = remaining.checked_sub(bytes.len() as u64) else {
+                return Ok(false);
+            };
+            if !same_chunk(&mut local, &mut buffer, &bytes).await {
+                return Ok(false);
+            }
+            remaining = left;
+        }
+    }
+    .await;
+    let closed = within("cannot close the file", remote.close())
+        .await
+        .map_err(Failed::File);
+    let same = same?;
+    closed?;
+    Ok(same)
+}
+
+/// Edits can keep both their capture time and their size after their bytes change.
+async fn same_chunk(local: &mut (impl AsyncRead + Unpin), buffer: &mut [u8], bytes: &[u8]) -> bool {
+    if bytes.is_empty() {
+        return matches!(local.read(&mut buffer[..1]).await, Ok(0));
+    }
+    let local_bytes = &mut buffer[..bytes.len()];
+    local.read_exact(local_bytes).await.is_ok() && local_bytes == bytes
+}
+
+/// Limit comparisons to plausible matches. FAT32 dates have two-second resolution.
+fn matches_metadata(path: &Path, file: &Media) -> bool {
     fs::metadata(path).is_ok_and(|on_disk| {
-        on_disk.len() == file.size
+        on_disk.is_file()
+            && on_disk.len() == file.size
             && on_disk.modified().is_ok_and(|when| {
                 let second = chrono::DateTime::<chrono::Utc>::from(when).timestamp();
                 [file.taken.timestamp(), file.mtime.and_utc().timestamp()]
@@ -2625,7 +2631,7 @@ mod tests {
 
         let at = |text: &str, kind, edited| Known::Taken {
             hidden: false,
-            taken: chrono::DateTime::parse_from_rfc3339(text).unwrap(),
+            taken: Some(chrono::DateTime::parse_from_rfc3339(text).unwrap()),
             kind,
             edited,
         };
@@ -2661,7 +2667,11 @@ mod tests {
         ));
         assert_eq!(known["/DCIM/100APPLE/IMG_0007.HEIC"], Known::Unshown);
         // No zone: the same instant, in this machine's zone.
-        let Known::Taken { taken: no_zone, .. } = known["/DCIM/100APPLE/IMG_0003.PNG"] else {
+        let Known::Taken {
+            taken: Some(no_zone),
+            ..
+        } = known["/DCIM/100APPLE/IMG_0003.PNG"]
+        else {
             panic!("a photo with no zone is still dated")
         };
         assert_eq!(no_zone.timestamp(), 810_000_000 + APPLE_EPOCH);
@@ -2692,7 +2702,7 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
 
         let Known::Taken {
-            taken,
+            taken: Some(taken),
             kind,
             edited,
             ..
@@ -2862,10 +2872,10 @@ mod tests {
                      ZFILENAME VARCHAR, ZDATECREATED TIMESTAMP, ZHIDDEN INTEGER,
                      ZCLOUDLOCALSTATE INTEGER);
                  INSERT INTO ZASSET VALUES
-                     (1, 'DCIM/100APPLE', 'IMG_0001.HEIC', 810000000, 1, 0),
+                     (1, 'DCIM/100APPLE', 'IMG_0001.HEIC', NULL, 1, 0),
                      (2, 'DCIM/100APPLE', 'IMG_0002.HEIC', 810000000, 0, 0),
                      (3, 'DCIM/100APPLE', 'IMG_0003.HEIC', 810000000, NULL, 0),
-                     (4, 'PhotoData/CPLAssets/group1', 'A1.JPG', 810000000, 1, 1);",
+                     (4, 'PhotoData/CPLAssets/group1', 'A1.JPG', NULL, 1, 1);",
             )
             .unwrap();
 
@@ -2889,6 +2899,8 @@ mod tests {
             file("/DCIM/100APPLE/IMG_0002.MOV"),
         ];
         settle(&mut media, &known);
+        assert_eq!(media[0].taken, file("/DCIM/100APPLE/IMG_0001.HEIC").taken);
+        assert!(!crate::state::Takes::EVERYTHING.takes(&media[0]));
 
         let hidden: Vec<&str> = media
             .iter()
@@ -2925,7 +2937,7 @@ mod tests {
                 "/DCIM/100APPLE/IMG_0001.HEIC".to_string(),
                 Known::Taken {
                     hidden: false,
-                    taken,
+                    taken: Some(taken),
                     kind: None,
                     edited: false,
                 },
@@ -2935,7 +2947,7 @@ mod tests {
                 "/DCIM/100APPLE/IMG_0005.HEIC".to_string(),
                 Known::Taken {
                     hidden: false,
-                    taken,
+                    taken: Some(taken),
                     kind: None,
                     edited: false,
                 },
@@ -3021,7 +3033,10 @@ mod tests {
 
         let mut late = None;
         for (path, known) in &known {
-            let Known::Taken { taken, .. } = known else {
+            let Known::Taken {
+                taken: Some(taken), ..
+            } = known
+            else {
                 continue;
             };
             let info = afc.get_file_info(path).await.unwrap();
@@ -3090,7 +3105,7 @@ mod tests {
             .iter()
             .find_map(|(path, known)| match known {
                 Known::Taken {
-                    taken,
+                    taken: Some(taken),
                     edited: true,
                     ..
                 } => Some((path.clone(), *taken)),
@@ -3127,7 +3142,7 @@ mod tests {
     }
 
     #[test]
-    fn a_file_on_disk_is_the_one_from_the_phone_by_size_and_either_time() {
+    fn a_file_on_disk_is_a_candidate_by_size_and_either_time() {
         let dir = std::env::temp_dir().join(format!("rollport-holds-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("IMG_0001.HEIC");
@@ -3145,7 +3160,7 @@ mod tests {
         };
         let dated = |at: chrono::DateTime<chrono::FixedOffset>| {
             stamp(&path, at).unwrap();
-            holds(&path, &file)
+            matches_metadata(&path, &file)
         };
 
         assert!(dated(file.taken));
@@ -3164,7 +3179,7 @@ mod tests {
             ..file.clone()
         };
         stamp(&path, file.mtime.and_utc().fixed_offset()).unwrap();
-        assert!(holds(&path, &odd));
+        assert!(matches_metadata(&path, &odd));
         // Windows keeps it as 10:00:02.
         stamp(
             &path,
@@ -3173,7 +3188,7 @@ mod tests {
                 .fixed_offset(),
         )
         .unwrap();
-        assert!(holds(&path, &odd));
+        assert!(matches_metadata(&path, &odd));
 
         let _ = fs::remove_dir_all(&dir);
     }
@@ -3318,39 +3333,36 @@ mod tests {
         assert!(matches!(written, Err(Failed::TooLarge)), "{written:?}");
     }
 
-    /// A killed run's leftovers go. A copy another window is still writing
-    /// stays, and so does a download of somebody else's.
     #[test]
-    fn the_sweep_takes_only_our_abandoned_scratch_files() {
+    fn creating_scratch_files_leaves_existing_files_alone() {
         let dir = std::env::temp_dir().join(format!("rollport-sweep-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
 
-        let make = |name: &str, age: Duration| {
-            let file = fs::File::create(dir.join(name)).unwrap();
-            file.set_modified(SystemTime::now() - age).unwrap();
-        };
-
-        let dead = scratch_name("/DCIM/100APPLE/IMG_0001.HEIC");
-        let live = scratch_name("/DCIM/100APPLE/IMG_0002.HEIC");
-        let edit = scratch_name(
-            "/PhotoData/Mutations/DCIM/100APPLE/IMG_0001/Adjustments/FullSizeRender.jpg",
-        );
-        make(&dead, Duration::from_secs(3600));
-        make(&edit, Duration::from_secs(3600));
-        make(&live, Duration::from_secs(5));
-        let from_0_1_0 = ".DCIM_100APPLE_IMG_0003.HEIC.4242.part";
-        make(from_0_1_0, Duration::from_secs(3600));
-        make(".film.mp4.part", Duration::from_secs(3600));
-
-        sweep(&dir);
-
-        assert!(!dir.join(&dead).exists());
-        assert!(!dir.join(&edit).exists());
-        assert!(!dir.join(from_0_1_0).exists());
-        assert!(dir.join(&live).exists());
-        assert!(dir.join(".film.mp4.part").exists());
+        let layout = ".DCIM_{name}.tmp";
+        assert!(crate::state::check_layout(layout).is_ok());
+        let photo = dir.join(render(layout, "IMG_0001.HEIC", when("2026-01-01 10:00:00")));
+        fs::write(&photo, b"photo").unwrap();
+        stamp(&photo, here(when("2026-01-01 10:00:00"))).unwrap();
+        let (first, file) = create_scratch(&dir).unwrap();
+        drop(file);
+        fs::write(&first, b"partial copy").unwrap();
+        let (second, file) = create_scratch(&dir).unwrap();
+        drop(file);
+        assert_ne!(first, second);
+        assert_eq!(fs::read(&first).unwrap(), b"partial copy");
+        assert_eq!(fs::read(&photo).unwrap(), b"photo");
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_same_size_edit_is_already_copied_only_when_its_bytes_match() {
+        let mut buffer = [0; 3];
+        assert!(!same_chunk(&mut b"old".as_slice(), &mut buffer, b"new").await);
+        let mut matching = b"new".as_slice();
+        assert!(same_chunk(&mut matching, &mut buffer, b"new").await);
+        assert!(same_chunk(&mut matching, &mut buffer, b"").await);
+        assert!(!same_chunk(&mut b"more".as_slice(), &mut buffer, b"").await);
     }
 }

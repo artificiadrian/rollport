@@ -17,7 +17,8 @@ use tauri::{
 use library::{Library, read_folder};
 use phone::{copy_all, walk, watch};
 use state::{
-    End, Flow, Folder, FolderFacts, Import, Need, Next, Range, Reading, Report, Run, State, Takes,
+    End, Flow, Folder, FolderFacts, FolderReading, Import, Need, Next, Range, Reading, Report, Run,
+    Setting, State, Takes,
 };
 
 trait Context<T> {
@@ -209,17 +210,19 @@ fn remember(app: &AppHandle) {
 /// Start what a change asks for: the camera roll to read, and the folder of a
 /// phone just taken.
 fn follow(app: &AppHandle, Next { reading, folder }: Next) {
-    if let Some(path) = folder {
-        spawn(read(app.clone(), path));
+    if let Some(folder) = folder {
+        spawn(read(app.clone(), folder));
     }
 
     read_roll(app, reading)
 }
 
 /// Read a folder, and land what it says if we are still on it.
-async fn read(app: AppHandle, path: PathBuf) {
-    let read = facts(&app, &path).await;
-    with(&app, |state| state.folder_read(&path, read))
+async fn read(app: AppHandle, reading: FolderReading) {
+    // Let a save finish before reading the destination again.
+    drop(SAVING_SETTING.lock().await);
+    let read = facts(&app, &reading.0).await;
+    with(&app, |state| state.finish_folder_read(reading, read))
 }
 
 /// What a folder holds, read without the lock. A panic is a broken folder,
@@ -285,6 +288,16 @@ const LOOK_AGAIN: std::time::Duration = std::time::Duration::from_secs(3);
 
 #[tauri::command]
 async fn start_import(app: AppHandle) {
+    let destination = peek(&app, |state| state.folder.path().map(PathBuf::from));
+    let saving = SAVING_SETTING.lock().await;
+    let import = with(&app, |state| {
+        if state.folder.path() == destination.as_deref() {
+            state.start_import()
+        } else {
+            None
+        }
+    });
+    drop(saving);
     let Some(Import {
         udid,
         path,
@@ -292,7 +305,7 @@ async fn start_import(app: AppHandle) {
         media,
         cancel,
         about,
-    }) = with(&app, |state| state.start_import())
+    }) = import
     else {
         return;
     };
@@ -594,56 +607,64 @@ async fn set_range(range: Range, app: AppHandle) {
 
 /// What this folder takes in, from now on.
 #[tauri::command]
-async fn set_takes(takes: Takes, app: AppHandle) {
-    let changed = with(&app, |state| state.set_takes(takes));
-    write_settings(&app, changed).await
+async fn set_takes(takes: Takes, app: AppHandle) -> Result<(), String> {
+    save_setting(&app, Setting::Takes(takes)).await
 }
 
 /// Say what this folder names files, or hear why it cannot.
 #[tauri::command]
-async fn set_layout(layout: String, app: AppHandle) -> Result<(), &'static str> {
-    let changed = with(&app, |state| state.set_layout(layout))?;
-    write_settings(&app, changed).await;
-    Ok(())
+async fn set_layout(layout: String, app: AppHandle) -> Result<(), String> {
+    save_setting(&app, Setting::Layout(layout)).await
 }
 
-/// Write the settings the state holds into the folder's rollport-library.db, if it has
-/// one; a folder that has not imported gets them with its first import. A
-/// failed write is only logged: the next copy writes them again.
-async fn write_settings(app: &AppHandle, path: Option<PathBuf>) {
-    let Some(path) = path else {
-        return;
+/// Save one choice before another edit or an import can use its result.
+static SAVING_SETTING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+async fn save_setting(app: &AppHandle, setting: Setting) -> Result<(), String> {
+    let destination = peek(app, |state| state.folder.path().map(PathBuf::from));
+    let _saving = SAVING_SETTING.lock().await;
+    let Some(path) = peek(app, |state| state.setting_destination(&setting))? else {
+        return Ok(());
     };
+    if Some(&path) != destination.as_ref() {
+        return Err("The destination folder changed. Choose the setting again.".into());
+    }
 
-    let written = guarded(spawn_blocking({
-        let (app, path) = (app.clone(), path.clone());
-
+    let setting = guarded(spawn_blocking({
+        let path = path.clone();
         move || {
-            // One write at a time, each of what the state holds when it starts,
-            // so an earlier answer never lands after a later one.
-            static WRITING: Mutex<()> = Mutex::new(());
-            let _one = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
-
-            let Some(settings) = peek(&app, |state| match &state.folder {
-                Folder::Known { path: on, facts } if *on == path => Some(facts.settings.clone()),
-                _ => None,
-            }) else {
-                return Ok(());
-            };
-
-            match Library::open(&path)? {
-                Some(library) => library.write_settings(&settings),
-                None => Ok(()),
-            }
+            write_folder_setting(&path, &setting)?;
+            Ok::<_, String>(setting)
         }
     }))
-    .await;
-
-    if let Err(reason) = written {
+    .await
+    .inspect_err(|reason| {
         note(
             app,
             &format!("cannot save the settings of {}: {reason}", path.display()),
-        )
+        );
+    })?;
+    with(app, |state| state.apply_setting(&path, setting));
+    Ok(())
+}
+
+fn write_folder_setting(path: &Path, setting: &Setting) -> Result<(), String> {
+    let Some(library) = Library::open(path)? else {
+        // The first import creates the library with the choices in memory.
+        return Ok(());
+    };
+    if matches!(setting, Setting::Layout(_)) {
+        // The importer has settled on its layout before it records the first file.
+        let _lock = match phone::lock_folder(path)? {
+            Some(Some(lock)) => lock,
+            None => return Err("Another import is running. Try again when it finishes.".into()),
+            Some(None) => {
+                return Err("This drive could not lock the folder to change file names.".into());
+            }
+        };
+        library.write_setting(setting)
+    } else {
+        library.write_setting(setting)
     }
 }
 
@@ -1046,7 +1067,7 @@ pub fn run() {
             let check_updates = !remembered.no_update_check;
 
             // First, before anything can ask for it.
-            let state = State::new(
+            let mut state = State::new(
                 handle
                     .path()
                     .picture_dir()
@@ -1056,6 +1077,7 @@ pub fn run() {
                 remembered.folders,
                 check_updates,
             );
+            let folder = remembered.destination.map(|path| state.start_folder_read(path));
             handle.manage(Current(Mutex::new(Held { state, sent: None })));
 
             #[cfg(target_os = "macos")]
@@ -1073,7 +1095,7 @@ pub fn run() {
             }
 
             // Where you left off, opened as the state was made.
-            if let Some(folder) = remembered.destination {
+            if let Some(folder) = folder {
                 spawn(read(handle.clone(), folder));
             }
 
@@ -1110,7 +1132,35 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::Remembered;
+    use super::{Library, Remembered, Setting, Takes, phone, write_folder_setting};
+
+    #[test]
+    fn a_layout_save_cannot_change_the_layout_during_an_import() {
+        let dir = std::env::temp_dir().join(format!("rollport-layout-lock-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let library = Library::create(&dir).unwrap();
+        library
+            .write_setting(&Setting::Layout("{name}".into()))
+            .unwrap();
+        let import_lock = phone::lock_folder(&dir).unwrap().unwrap().unwrap();
+        let new_layout = Setting::Layout("new_{name}".into());
+        assert!(write_folder_setting(&dir, &new_layout).is_err());
+        assert_eq!(
+            library.setting("layout").unwrap().as_deref(),
+            Some("{name}")
+        );
+
+        drop(import_lock);
+        write_folder_setting(&dir, &new_layout).unwrap();
+        write_folder_setting(&dir, &Setting::Takes(Takes::read("photos"))).unwrap();
+        assert_eq!(
+            library.setting("layout").unwrap().as_deref(),
+            Some("new_{name}")
+        );
+
+        drop(library);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     /// No file is nothing remembered; what is saved reads back, also the
     /// name 0.3.0 wrote; a file that does not parse is an error, not a

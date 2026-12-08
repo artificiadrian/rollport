@@ -407,12 +407,13 @@ pub struct Import {
 
 /// A reading to start: which phone, and the ticket its answers carry.
 pub type Reading = (String, u64);
+pub type FolderReading = (PathBuf, u64);
 
 /// What to start after a change: the camera roll to read, and the folder to read.
 #[derive(Default, PartialEq, Debug)]
 pub struct Next {
     pub reading: Option<Reading>,
-    pub folder: Option<PathBuf>,
+    pub folder: Option<FolderReading>,
 }
 
 /// A phone as the app remembers it: a hash of its udid, so the file the app
@@ -1047,6 +1048,11 @@ pub struct Settings {
     pub takes: Takes,
 }
 
+pub enum Setting {
+    Layout(String),
+    Takes(Takes),
+}
+
 /// What a new library starts with.
 impl Default for Settings {
     fn default() -> Settings {
@@ -1279,6 +1285,7 @@ pub struct State {
     pub check_updates: bool,
     /// The last ticket handed out. Only changed under the lock, like the rest.
     tickets: u64,
+    folder_ticket: Option<u64>,
     /// The folder in use was chosen by hand while no phone was in use: the
     /// next phone taken imports there, not into the folder it had.
     picked: bool,
@@ -1308,6 +1315,7 @@ impl State {
             update: None,
             check_updates,
             tickets: 0,
+            folder_ticket: None,
             picked: false,
         }
     }
@@ -1487,46 +1495,41 @@ impl State {
         }
     }
 
-    /// What the folder names files. Answers the folder whose rollport-library.db to
-    /// write, if it changed, or why the pattern is refused.
-    pub fn set_layout(&mut self, layout: String) -> Result<Option<PathBuf>, &'static str> {
-        if !self.act() {
+    pub fn setting_destination(&self, setting: &Setting) -> Result<Option<PathBuf>, &'static str> {
+        if !self.can_act() {
             return Ok(None);
         }
 
-        check_layout(&layout)?;
-
-        let Folder::Known { path, facts } = &mut self.folder else {
+        let Folder::Known { path, facts } = &self.folder else {
             return Ok(None);
         };
 
-        // The files here were named with the layout the folder has.
-        if !facts.keys.is_empty() {
-            return Err("Files here are already named this way.");
+        match setting {
+            Setting::Layout(layout) => {
+                check_layout(layout)?;
+                if !facts.keys.is_empty() {
+                    return Err("Files here are already named this way.");
+                }
+            }
+            Setting::Takes(takes) if !takes.any() => return Ok(None),
+            Setting::Takes(_) => {}
         }
-
-        // Typed with {mtime:, a preset is still that preset.
-        facts.settings.layout = shown(&layout);
         Ok(Some(path.clone()))
     }
 
-    /// What the folder takes in, from now on. Answers the folder whose
-    /// rollport-library.db to write.
-    pub fn set_takes(&mut self, takes: Takes) -> Option<PathBuf> {
-        if !self.act() {
-            return None;
-        }
-
+    pub fn apply_setting(&mut self, destination: &Path, setting: Setting) {
         let Folder::Known { path, facts } = &mut self.folder else {
-            return None;
+            return;
         };
-
-        if !takes.any() {
-            return None;
+        if path != destination {
+            return;
         }
 
-        facts.settings.takes = takes;
-        Some(path.clone())
+        match setting {
+            Setting::Layout(layout) => facts.settings.layout = shown(&layout),
+            Setting::Takes(takes) => facts.settings.takes = takes,
+        }
+        self.run = None;
     }
 
     /// What usbmuxd said. A phone that has left takes its camera roll with it,
@@ -1568,7 +1571,24 @@ impl State {
         let folder = self.take_ready().or(folder);
         Next {
             reading: self.start_reading(),
-            folder,
+            folder: folder.map(|path| self.start_folder_read(path)),
+        }
+    }
+
+    pub fn start_folder_read(&mut self, path: PathBuf) -> FolderReading {
+        let ticket = self.ticket();
+        self.folder_ticket = Some(ticket);
+        (path, ticket)
+    }
+
+    pub fn finish_folder_read(
+        &mut self,
+        (path, ticket): FolderReading,
+        read: Result<FolderFacts, String>,
+    ) {
+        if self.folder_ticket == Some(ticket) {
+            self.folder_ticket = None;
+            self.folder_read(&path, read);
         }
     }
 
@@ -1854,17 +1874,19 @@ impl State {
     /// owns the phone, the folder and the settings it started with, and its
     /// cancel handle is the only way to stop it. Otherwise a finished report is
     /// put away: the question has changed.
-    fn act(&mut self) -> bool {
-        // An update that is installing restarts the app, which would end it.
-        if self.copying()
-            || matches!(
+    fn can_act(&self) -> bool {
+        !self.copying()
+            && !matches!(
                 &self.update,
                 Some(Newer {
                     stage: Stage::Installing,
                     ..
                 })
             )
-        {
+    }
+
+    fn act(&mut self) -> bool {
+        if !self.can_act() {
             return false;
         }
 
@@ -1875,7 +1897,7 @@ impl State {
     /// Start a copy of what is new. Answers what the copy needs: the phone,
     /// the folder with its settings, and the list the button promised.
     pub fn start_import(&mut self) -> Option<Import> {
-        if !self.act() {
+        if !self.can_act() {
             return None;
         }
 
@@ -1923,6 +1945,7 @@ impl State {
 
         // No update work while a copy runs: its install would end the copy.
         self.cancel_update();
+        self.folder_ticket = None;
 
         self.run = Some(Run::Copying {
             progress: Progress {
@@ -1987,7 +2010,10 @@ impl State {
         }
 
         self.run = Some(Run::Finished(report));
-        self.folder_read(path, read);
+        if self.folder.path() == Some(path) {
+            self.folder = Folder::Opening(path.to_path_buf());
+            self.folder_read(path, read);
+        }
         self.then(None)
     }
 
@@ -2007,7 +2033,7 @@ impl State {
     /// left says nothing about the one we are on. Read again, the folder keeps
     /// the settings in memory, which a folder not yet imported into does not
     /// hold, and a late read would otherwise put back the ones changed since.
-    pub fn folder_read(&mut self, path: &Path, read: Result<FolderFacts, String>) {
+    fn folder_read(&mut self, path: &Path, read: Result<FolderFacts, String>) {
         let settings = match &self.folder {
             Folder::Opening(on) if on == path => None,
             Folder::Known { path: on, facts } if on == path => Some(facts.settings.clone()),
@@ -2529,7 +2555,7 @@ mod tests {
             (Takes::read_0_1_0("photos"), 2),
             (Takes::read_0_1_0("videos"), 1),
         ] {
-            state.set_takes(takes);
+            change_setting(&mut state, Setting::Takes(takes)).unwrap();
             assert_eq!(fresh(&state).files, files);
         }
         assert!(fresh(&state).newest[0].path.ends_with("IMG_0002.MOV"));
@@ -2632,7 +2658,7 @@ mod tests {
     fn checking_again_keeps_the_settings_the_person_set() {
         let mut state = state(vec![phone("a")]);
         open(&mut state, folder(HashSet::new()));
-        state.set_takes(Takes::read_0_1_0("photos"));
+        change_setting(&mut state, Setting::Takes(Takes::read_0_1_0("photos"))).unwrap();
 
         state.rescan();
         state.folder_read(Path::new("/tmp/x"), Ok(folder(HashSet::new())));
@@ -2640,6 +2666,51 @@ mod tests {
             state.view().folder,
             FolderView::Known { takes, .. } if takes == Takes::read_0_1_0("photos")
         ));
+    }
+
+    #[test]
+    fn only_the_newest_folder_read_for_a_path_can_land() {
+        let mut state = state(vec![phone("a")]);
+        open(&mut state, folder(HashSet::new()));
+        let earlier = state.rescan().folder.unwrap();
+        let later = state.rescan().folder.unwrap();
+        let already = key(&media("/DCIM/a.JPG", 1));
+        state.finish_folder_read(later, Ok(folder(HashSet::from([already.clone()]))));
+        state.finish_folder_read(earlier, Ok(folder(HashSet::new())));
+        assert!(state.folder.facts().unwrap().keys.contains(&already));
+    }
+
+    #[test]
+    fn a_copy_retires_the_folder_read_that_started_before_it() {
+        let mut state = state(vec![phone("a")]);
+        open(&mut state, folder(HashSet::new()));
+        let earlier = state.rescan().folder.unwrap();
+        read(&mut state, vec![media("/DCIM/a.JPG", 1)]);
+        assert!(state.start_import().is_some());
+        state.finish_folder_read(earlier, Err("older read failed".into()));
+        assert!(state.folder.facts().is_some());
+
+        let mut refreshed = folder(HashSet::new());
+        refreshed.settings.layout = "{name}".into();
+        state.copied(finished(), "", Path::new("/tmp/x"), Ok(refreshed));
+        assert_eq!(state.folder.facts().unwrap().settings.layout, "{name}");
+    }
+
+    #[test]
+    fn an_import_refused_for_unknown_hidden_photos_keeps_the_report() {
+        let mut state = state(vec![phone("a")]);
+        open(&mut state, folder(HashSet::new()));
+        state.roll_read(
+            ticket(&state),
+            Ok((
+                vec![media("/DCIM/a.JPG", 1)],
+                Some("Photos could not be read".into()),
+            )),
+        );
+        state.run = Some(Run::Finished(finished()));
+
+        assert!(state.start_import().is_none());
+        assert!(reported(&state));
     }
 
     fn phone(udid: &str) -> Device {
@@ -2840,8 +2911,14 @@ mod tests {
         assert_eq!(state.rescan(), Next::default());
         assert_eq!(state.choose_destination("/tmp/y".into()).folder, None);
         state.set_range(Range::Last { days: 7 });
-        assert_eq!(state.set_takes(Takes::read_0_1_0("photos")), None);
-        assert_eq!(state.set_layout("{name}".into()), Ok(None));
+        assert_eq!(
+            state.setting_destination(&Setting::Takes(Takes::read_0_1_0("photos"))),
+            Ok(None)
+        );
+        assert_eq!(
+            state.setting_destination(&Setting::Layout("{name}".into())),
+            Ok(None)
+        );
 
         // None of those may drop the job: it holds the only handle that can
         // stop the workers still reading the phone.
@@ -3100,7 +3177,7 @@ mod tests {
         state.folders.insert(phone_key("b"), "/tmp/b".into());
 
         assert_eq!(
-            state.choose_device("b".into()).folder,
+            state.choose_device("b".into()).folder.map(|(path, _)| path),
             Some("/tmp/b".into())
         );
         assert!(matches!(&state.folder, Folder::Opening(path) if path == Path::new("/tmp/b")));
@@ -3108,7 +3185,7 @@ mod tests {
         // Back to a: its folder again.
         state.folder_read(Path::new("/tmp/b"), Ok(folder(HashSet::new())));
         assert_eq!(
-            state.choose_device("a".into()).folder,
+            state.choose_device("a".into()).folder.map(|(path, _)| path),
             Some("/tmp/x".into())
         );
     }
@@ -3207,7 +3284,7 @@ mod tests {
 
         let Next { reading, folder } = state.choose_device("b".into());
         assert_eq!(reading.map(|(udid, _)| udid), Some("b".into()));
-        assert_eq!(folder, Some("/tmp/b".into()));
+        assert_eq!(folder.map(|(path, _)| path), Some("/tmp/b".into()));
         assert!(state.run.is_none());
     }
 
@@ -3217,7 +3294,7 @@ mod tests {
     fn a_second_read_of_the_open_folder_keeps_what_changed_since() {
         let mut state = state(vec![phone("a")]);
         open(&mut state, folder(HashSet::new()));
-        state.set_takes(Takes::read_0_1_0("photos"));
+        change_setting(&mut state, Setting::Takes(Takes::read_0_1_0("photos"))).unwrap();
 
         state.folder_read(Path::new("/tmp/x"), Ok(folder(HashSet::new())));
         assert_eq!(
@@ -3414,7 +3491,7 @@ mod tests {
         assert_eq!(on(&state), None);
 
         let next = state.choose_destination("/tmp/y".into());
-        assert_eq!(next.folder, Some("/tmp/y".into()));
+        assert_eq!(next.folder.map(|(path, _)| path), Some("/tmp/y".into()));
         assert!(next.reading.is_some());
         assert_eq!(on(&state), Some("b"));
         assert!(!reported(&state));
@@ -3522,7 +3599,10 @@ mod tests {
 
         state.folder_read(Path::new("/tmp/x"), Err("cannot read the folder".into()));
         assert_eq!(
-            state.choose_destination("/tmp/x".into()).folder,
+            state
+                .choose_destination("/tmp/x".into())
+                .folder
+                .map(|(path, _)| path),
             Some("/tmp/x".into())
         );
         assert!(matches!(state.folder, Folder::Opening(_)));
@@ -3545,7 +3625,7 @@ mod tests {
         let mut state = State::new(None, None, HashMap::new(), true);
         open(&mut state, folder(HashSet::new()));
         assert_eq!(
-            state.set_layout("{mtime:%Y}/{name}".into()),
+            change_setting(&mut state, Setting::Layout("{mtime:%Y}/{name}".into())),
             Ok(Some("/tmp/x".into()))
         );
         // Spelled as the window shows it, so a preset reads as that preset.
@@ -3560,7 +3640,7 @@ mod tests {
             folder(HashSet::from([key(&media("/DCIM/a", 1))])),
         );
         assert_eq!(
-            state.set_layout("{mtime:%Y}/{name}".into()),
+            change_setting(&mut state, Setting::Layout("{mtime:%Y}/{name}".into())),
             Err("Files here are already named this way.")
         );
         assert!(matches!(
@@ -3991,7 +4071,11 @@ mod tests {
         assert!(!state.shows("b", "/DCIM/100APPLE/IMG_0001.HEIC"));
         // A Hidden-album photo only to a folder that takes the album.
         assert!(!state.shows("a", &secret.path));
-        state.set_takes(Takes::EVERYTHING.with_hidden(true));
+        change_setting(
+            &mut state,
+            Setting::Takes(Takes::EVERYTHING.with_hidden(true)),
+        )
+        .unwrap();
         assert!(state.shows("a", &secret.path));
     }
 
@@ -4075,7 +4159,10 @@ mod tests {
         state.folder_read(Path::new("/tmp/last"), Ok(folder(HashSet::new())));
 
         assert_eq!(
-            state.heard(listed(vec![phone("a")])).folder,
+            state
+                .heard(listed(vec![phone("a")]))
+                .folder
+                .map(|(path, _)| path),
             Some("/tmp/old".into())
         );
     }
@@ -4146,6 +4233,17 @@ mod tests {
             network: false,
             settings: Settings::default(),
         }
+    }
+
+    fn change_setting(
+        state: &mut State,
+        setting: Setting,
+    ) -> Result<Option<PathBuf>, &'static str> {
+        let path = state.setting_destination(&setting)?;
+        if let Some(path) = &path {
+            state.apply_setting(path, setting);
+        }
+        Ok(path)
     }
 
     /// /tmp/x is chosen, and read with these facts.
