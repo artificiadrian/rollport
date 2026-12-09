@@ -240,6 +240,13 @@
     </span>
 {/snippet}
 
+<!-- Why a choice was not saved, under the row it belongs to. -->
+{#snippet refused(reason: string)}
+    <p class="px-4 pb-3 text-xs text-pretty text-tomato-11" role="alert">
+        {reason}
+    </p>
+{/snippet}
+
 <div class="divide-y divide-line">
     <!-- A row and the fields it opens are one group: no line between them. -->
     <div>
@@ -298,12 +305,7 @@
             {@render answer(named(folder.takes))}
         </Menu>
         {#if takesTrouble}
-            <p
-                class="px-4 pb-3 text-xs text-pretty text-tomato-11"
-                role="alert"
-            >
-                {takesTrouble}
-            </p>
+            {@render refused(takesTrouble)}
         {/if}
     </div>
 
@@ -403,12 +405,7 @@
                     </p>
                 </div>
             {:else if trouble}
-                <p
-                    class="px-4 pb-3 text-xs text-pretty text-tomato-11"
-                    role="alert"
-                >
-                    {trouble}
-                </p>
+                {@render refused(trouble)}
             {/if}
         </div>
     {/if}

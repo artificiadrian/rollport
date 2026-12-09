@@ -313,8 +313,9 @@ impl Library {
             .doing("cannot write to rollport-library.db")
     }
 
-    /// Keep a setting that another window has already saved to this library.
-    pub fn initialize_settings(&self, settings: &Settings) -> Result<(), String> {
+    /// Write the settings a new folder was given in memory, where the library
+    /// has none yet. One already there may be from another window, and stays.
+    pub fn seed_settings(&self, settings: &Settings) -> Result<(), String> {
         self.0
             .execute(
                 "INSERT OR IGNORE INTO settings VALUES ('kinds', ?1), ('layout', ?2)",
@@ -324,6 +325,8 @@ impl Library {
             .doing("cannot write to rollport-library.db")
     }
 
+    /// Write one setting down. The layout only while no file has been named
+    /// with it: the count is asked here, not of keys that may be old.
     pub fn write_setting(&self, setting: &Setting) -> Result<(), String> {
         match setting {
             Setting::Layout(layout) => {
@@ -524,8 +527,8 @@ mod tests {
             takes: Takes::read_0_1_0("photos"),
         };
 
-        library.initialize_settings(&first).unwrap();
-        library.initialize_settings(&Settings::default()).unwrap();
+        library.seed_settings(&first).unwrap();
+        library.seed_settings(&Settings::default()).unwrap();
         assert_eq!(
             library.setting("layout").unwrap().as_deref(),
             Some("{mtime:%Y}/{name}")

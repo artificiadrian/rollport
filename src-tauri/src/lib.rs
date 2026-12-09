@@ -220,9 +220,9 @@ fn follow(app: &AppHandle, Next { reading, folder }: Next) {
 /// Read a folder, and land what it says if we are still on it.
 async fn read(app: AppHandle, reading: FolderReading) {
     // Let a save finish before reading the destination again.
-    drop(SAVING_SETTING.lock().await);
+    drop(SAVING.lock().await);
     let read = facts(&app, &reading.0).await;
-    with(&app, |state| state.finish_folder_read(reading, read))
+    with(&app, |state| state.folder_read(reading, read))
 }
 
 /// What a folder holds, read without the lock. A panic is a broken folder,
@@ -288,16 +288,11 @@ const LOOK_AGAIN: std::time::Duration = std::time::Duration::from_secs(3);
 
 #[tauri::command]
 async fn start_import(app: AppHandle) {
-    let destination = peek(&app, |state| state.folder.path().map(PathBuf::from));
-    let saving = SAVING_SETTING.lock().await;
-    let import = with(&app, |state| {
-        if state.folder.path() == destination.as_deref() {
-            state.start_import()
-        } else {
-            None
-        }
-    });
+    // An import takes the settings a save in flight is about to change.
+    let saving = SAVING.lock().await;
+    let import = with(&app, |state| state.start_import());
     drop(saving);
+
     let Some(Import {
         udid,
         path,
@@ -617,13 +612,17 @@ async fn set_layout(layout: String, app: AppHandle) -> Result<(), String> {
     save_setting(&app, Setting::Layout(layout)).await
 }
 
-/// Save one choice before another edit or an import can use its result.
-static SAVING_SETTING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+/// Held while a setting is saved, so an import or a read of the folder never
+/// starts from a choice that is half on disk.
+static SAVING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
+/// Write a setting into the folder's rollport-library.db, then into the state.
+/// The window shows a choice only once it is saved.
 async fn save_setting(app: &AppHandle, setting: Setting) -> Result<(), String> {
+    // The folder the choice was made for, before waiting on another save.
     let destination = peek(app, |state| state.folder.path().map(PathBuf::from));
-    let _saving = SAVING_SETTING.lock().await;
-    let Some(path) = peek(app, |state| state.setting_destination(&setting))? else {
+    let _saving = SAVING.lock().await;
+    let Some(path) = peek(app, |state| state.folder_for(&setting))? else {
         return Ok(());
     };
     if Some(&path) != destination.as_ref() {
@@ -633,7 +632,7 @@ async fn save_setting(app: &AppHandle, setting: Setting) -> Result<(), String> {
     let setting = guarded(spawn_blocking({
         let path = path.clone();
         move || {
-            write_folder_setting(&path, &setting)?;
+            write_setting(&path, &setting)?;
             Ok::<_, String>(setting)
         }
     }))
@@ -644,28 +643,30 @@ async fn save_setting(app: &AppHandle, setting: Setting) -> Result<(), String> {
             &format!("cannot save the settings of {}: {reason}", path.display()),
         );
     })?;
-    with(app, |state| state.apply_setting(&path, setting));
+    with(app, |state| state.setting_saved(&path, setting));
     Ok(())
 }
 
-fn write_folder_setting(path: &Path, setting: &Setting) -> Result<(), String> {
+fn write_setting(path: &Path, setting: &Setting) -> Result<(), String> {
     let Some(library) = Library::open(path)? else {
         // The first import creates the library with the choices in memory.
         return Ok(());
     };
-    if matches!(setting, Setting::Layout(_)) {
-        // The importer has settled on its layout before it records the first file.
-        let _lock = match phone::lock_folder(path)? {
-            Some(Some(lock)) => lock,
+
+    // An import in another window reads the layout once and names every file
+    // with it, so the layout changes only while no import holds the folder.
+    let _lock = match setting {
+        Setting::Layout(_) => match phone::lock_folder(path)? {
+            Some(Some(lock)) => Some(lock),
             None => return Err("Another import is running. Try again when it finishes.".into()),
             Some(None) => {
                 return Err("This drive could not lock the folder to change file names.".into());
             }
-        };
-        library.write_setting(setting)
-    } else {
-        library.write_setting(setting)
-    }
+        },
+        Setting::Takes(_) => None,
+    };
+
+    library.write_setting(setting)
 }
 
 /// Look at the camera roll and the folder again, after a failure or a photo
@@ -1077,7 +1078,7 @@ pub fn run() {
                 remembered.folders,
                 check_updates,
             );
-            let folder = remembered.destination.map(|path| state.start_folder_read(path));
+            let folder = remembered.destination.map(|path| state.start_folder_reading(path));
             handle.manage(Current(Mutex::new(Held { state, sent: None })));
 
             #[cfg(target_os = "macos")]
@@ -1132,7 +1133,7 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::{Library, Remembered, Setting, Takes, phone, write_folder_setting};
+    use super::{Library, Remembered, Setting, Takes, phone, write_setting};
 
     #[test]
     fn a_layout_save_cannot_change_the_layout_during_an_import() {
@@ -1144,15 +1145,15 @@ mod tests {
             .unwrap();
         let import_lock = phone::lock_folder(&dir).unwrap().unwrap().unwrap();
         let new_layout = Setting::Layout("new_{name}".into());
-        assert!(write_folder_setting(&dir, &new_layout).is_err());
+        assert!(write_setting(&dir, &new_layout).is_err());
         assert_eq!(
             library.setting("layout").unwrap().as_deref(),
             Some("{name}")
         );
 
         drop(import_lock);
-        write_folder_setting(&dir, &new_layout).unwrap();
-        write_folder_setting(&dir, &Setting::Takes(Takes::read("photos"))).unwrap();
+        write_setting(&dir, &new_layout).unwrap();
+        write_setting(&dir, &Setting::Takes(Takes::read("photos"))).unwrap();
         assert_eq!(
             library.setting("layout").unwrap().as_deref(),
             Some("new_{name}")

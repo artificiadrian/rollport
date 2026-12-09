@@ -1058,7 +1058,9 @@ pub async fn copy_all(
             // not something we had written to. Files are named with the layout
             // it then holds: one that has imported keeps its own.
             let library = Library::create(&destination)?;
-            library.initialize_settings(&settings)?;
+            library.seed_settings(&settings)?;
+
+            sweep(&destination);
 
             let layout = library
                 .setting("layout")?
@@ -1210,8 +1212,6 @@ struct Tally<'a> {
     total_bytes: u64,
     /// What the files done weigh, whatever became of them.
     bytes: u64,
-    /// What was on disk already, and so never streams.
-    skipped: u64,
     /// The newest photo that landed, for the window's prints.
     latest: Option<Print>,
     landed: Vec<&'a Media>,
@@ -1236,7 +1236,6 @@ impl<'a> Tally<'a> {
             files_done: 0,
             total_bytes: files.iter().map(|file| file.size).sum(),
             bytes: 0,
-            skipped: 0,
             latest: None,
             landed: Vec::new(),
             lost: Lost::default(),
@@ -1300,10 +1299,8 @@ impl<'a> Tally<'a> {
             }
             // It was already on disk but the folder had never been told.
             // Recording it is what stops it being offered as new for ever.
-            Ok(Copied::Already) => {
-                self.skipped += file.size;
-                Ok(true)
-            }
+            // Its bytes streamed when they were compared.
+            Ok(Copied::Already) => Ok(true),
             Err(Failed::Folder(reason)) => Err(reason),
             // What fits is copied; the rest waits for space. Not a failure,
             // and not the end: the files in flight finish, and a smaller one
@@ -1325,7 +1322,7 @@ impl<'a> Tally<'a> {
 
     /// What is left to stream, after `arrived` bytes.
     fn left(&self, arrived: u64) -> u64 {
-        self.total_bytes.saturating_sub(arrived + self.skipped)
+        self.total_bytes.saturating_sub(arrived)
     }
 
     fn progress(&self, arrived: u64, eta: Option<u64>) -> Progress {
@@ -1333,7 +1330,7 @@ impl<'a> Tally<'a> {
             done: self.items_done,
             total: self.items,
             // A retried file streams twice; a failed one may never stream.
-            bytes: self.bytes.max(arrived + self.skipped).min(self.total_bytes),
+            bytes: self.bytes.max(arrived).min(self.total_bytes),
             total_bytes: self.total_bytes,
             eta,
             latest: self.latest.clone(),
@@ -1421,19 +1418,69 @@ fn worth_again(outcome: &Result<Copied, Failed>) -> bool {
     matches!(outcome, Err(Failed::File(_)))
 }
 
-/// How long a copy of the Photos database can sit in the app's temp folder.
+/// How long a scratch file, or a copy of the Photos database, sits untouched
+/// before it belongs to nobody. A copy writes to its file every fraction of a
+/// second, and a read that stalls longer than PATIENCE fails and takes its
+/// file with it.
 const ABANDONED: Duration = Duration::from_secs(10 * 60);
 
-/// Create a new file on the destination volume so landing it can use a rename.
-fn create_scratch(destination: &Path) -> std::io::Result<(PathBuf, fs::File)> {
+/// How a scratch file's name starts.
+const SCRATCH: &str = ".rollport-copy-";
+
+/// Whether a name is one `new_scratch` gives: the prefix, two numbers and
+/// .tmp. A layout may start a photo's name with the prefix too, and the sweep
+/// must never take a photo.
+fn is_scratch(name: &str) -> bool {
+    name.strip_prefix(SCRATCH)
+        .and_then(|rest| rest.strip_suffix(".tmp"))
+        .and_then(|rest| rest.split_once('-'))
+        .is_some_and(|(pid, count)| {
+            [pid, count]
+                .iter()
+                .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+        })
+}
+
+/// A file a copy is written to until it is whole: new, in the destination, so
+/// landing it is a rename on the same disk. Another worker may land a file
+/// on the same final name, and another window may copy into this folder, so
+/// the name holds this process and a count.
+fn new_scratch(destination: &Path) -> std::io::Result<(PathBuf, fs::File)> {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     loop {
         let next = NEXT.fetch_add(1, Ordering::Relaxed);
-        let path = destination.join(format!(".rollport-copy-{}-{next}.tmp", std::process::id()));
+        let name = format!("{SCRATCH}{}-{next}.tmp", std::process::id());
+        let path = destination.join(name);
         match fs::File::create_new(&path) {
             Ok(file) => return Ok((path, file)),
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
             Err(error) => return Err(error),
+        }
+    }
+}
+
+/// A run that was killed rather than stopped leaves its scratch files behind,
+/// and one of them can be four gigabytes. They are hidden, so nothing else
+/// will ever mention them. Only the abandoned ones go: another window may be
+/// importing into this folder, and a network drive may not honour the lock
+/// that would have kept it out.
+fn sweep(destination: &Path) {
+    let Ok(entries) = fs::read_dir(destination) else {
+        return;
+    };
+
+    for entry in entries.flatten() {
+        if !is_scratch(&entry.file_name().to_string_lossy()) {
+            continue;
+        }
+
+        // Asked of the file: on Windows the listing's time can be stale.
+        let abandoned = fs::metadata(entry.path())
+            .and_then(|meta| meta.modified())
+            .is_ok_and(|when| when.elapsed().is_ok_and(|age| age > ABANDONED));
+
+        if abandoned {
+            let _ = fs::remove_file(entry.path());
         }
     }
 }
@@ -1550,8 +1597,8 @@ pub async fn copy(afc: &mut AfcClient, file: &Media, job: &Job) -> Result<Copied
     // folders know their files by key.)
     let named_before = destination.join(render(layout, name, here(file.mtime).naive_local()));
 
-    if matches_phone(afc, &target, file, job).await?
-        || (named_before != target && matches_phone(afc, &named_before, file, job).await?)
+    if holds(afc, &target, file, job).await?
+        || (named_before != target && holds(afc, &named_before, file, job).await?)
     {
         return Ok(Copied::Already);
     }
@@ -1590,7 +1637,7 @@ pub async fn copy(afc: &mut AfcClient, file: &Media, job: &Job) -> Result<Copied
         }
     }
 
-    let (partial, sink) = create_scratch(destination).on_disk("cannot write the file")?;
+    let (partial, sink) = new_scratch(destination).on_disk("cannot write the file")?;
     let mut clean = Partial(Some(&partial));
     let sink = tokio::fs::File::from_std(sink);
 
@@ -1693,13 +1740,11 @@ pub async fn copy(afc: &mut AfcClient, file: &Media, job: &Job) -> Result<Copied
     }
 }
 
-async fn matches_phone(
-    afc: &mut AfcClient,
-    path: &Path,
-    file: &Media,
-    job: &Job,
-) -> Result<bool, Failed> {
-    if !matches_metadata(path, file) {
+/// Whether this file on disk is that one from the phone: the same bytes. An
+/// edit can keep its time and size while its bytes change, so only a file
+/// that `may_hold` it is read, and what is read counts as streamed.
+async fn holds(afc: &mut AfcClient, path: &Path, file: &Media, job: &Job) -> Result<bool, Failed> {
+    if !may_hold(path, file) {
         return Ok(false);
     }
     let Ok(mut local) = tokio::fs::File::open(path).await else {
@@ -1722,13 +1767,15 @@ async fn matches_phone(
             let bytes = within("cannot read the file", remote.read_n(CHUNK))
                 .await
                 .map_err(Failed::File)?;
+            job.streamed
+                .fetch_add(bytes.len() as u64, Ordering::Relaxed);
             if bytes.is_empty() {
-                return Ok(remaining == 0 && same_chunk(&mut local, &mut buffer, &bytes).await);
+                return Ok(remaining == 0 && next_is(&mut local, &mut buffer, &bytes).await);
             }
             let Some(left) = remaining.checked_sub(bytes.len() as u64) else {
                 return Ok(false);
             };
-            if !same_chunk(&mut local, &mut buffer, &bytes).await {
+            if !next_is(&mut local, &mut buffer, &bytes).await {
                 return Ok(false);
             }
             remaining = left;
@@ -1743,8 +1790,9 @@ async fn matches_phone(
     Ok(same)
 }
 
-/// Edits can keep both their capture time and their size after their bytes change.
-async fn same_chunk(local: &mut (impl AsyncRead + Unpin), buffer: &mut [u8], bytes: &[u8]) -> bool {
+/// Whether the file on disk goes on with these bytes; with none, whether it
+/// ends here.
+async fn next_is(local: &mut (impl AsyncRead + Unpin), buffer: &mut [u8], bytes: &[u8]) -> bool {
     if bytes.is_empty() {
         return matches!(local.read(&mut buffer[..1]).await, Ok(0));
     }
@@ -1752,8 +1800,10 @@ async fn same_chunk(local: &mut (impl AsyncRead + Unpin), buffer: &mut [u8], byt
     local.read_exact(local_bytes).await.is_ok() && local_bytes == bytes
 }
 
-/// Limit comparisons to plausible matches. FAT32 dates have two-second resolution.
-fn matches_metadata(path: &Path, file: &Media) -> bool {
+/// Whether this file on disk can be that one from the phone: the same size,
+/// and dated with either of its times to the second. FAT32 keeps a date in
+/// steps of two seconds, rounded down, so the even second below counts too.
+fn may_hold(path: &Path, file: &Media) -> bool {
     fs::metadata(path).is_ok_and(|on_disk| {
         on_disk.is_file()
             && on_disk.len() == file.size
@@ -3160,7 +3210,7 @@ mod tests {
         };
         let dated = |at: chrono::DateTime<chrono::FixedOffset>| {
             stamp(&path, at).unwrap();
-            matches_metadata(&path, &file)
+            may_hold(&path, &file)
         };
 
         assert!(dated(file.taken));
@@ -3179,7 +3229,7 @@ mod tests {
             ..file.clone()
         };
         stamp(&path, file.mtime.and_utc().fixed_offset()).unwrap();
-        assert!(matches_metadata(&path, &odd));
+        assert!(may_hold(&path, &odd));
         // Windows keeps it as 10:00:02.
         stamp(
             &path,
@@ -3188,7 +3238,7 @@ mod tests {
                 .fixed_offset(),
         )
         .unwrap();
-        assert!(matches_metadata(&path, &odd));
+        assert!(may_hold(&path, &odd));
 
         let _ = fs::remove_dir_all(&dir);
     }
@@ -3239,7 +3289,6 @@ mod tests {
         assert_eq!(tally.items_done, 1);
 
         assert!(!tally.land(&files[2], Ok(Copied::Already), false, record));
-        assert_eq!(tally.skipped, 1);
         assert!(!tally.land(&files[3], Err(Failed::Full), false, record));
         assert!(tally.full);
         assert!(!tally.land(
@@ -3333,25 +3382,34 @@ mod tests {
         assert!(matches!(written, Err(Failed::TooLarge)), "{written:?}");
     }
 
+    /// A killed run's leftovers go. A copy another window is still writing
+    /// stays, and so does a photo whose layout gives it a name like ours.
     #[test]
-    fn creating_scratch_files_leaves_existing_files_alone() {
+    fn the_sweep_takes_only_our_abandoned_scratch_files() {
         let dir = std::env::temp_dir().join(format!("rollport-sweep-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
 
-        let layout = ".DCIM_{name}.tmp";
+        let make = |age: Duration| {
+            let (path, file) = new_scratch(&dir).unwrap();
+            file.set_modified(SystemTime::now() - age).unwrap();
+            path
+        };
+        let dead = make(Duration::from_secs(3600));
+        let live = make(Duration::from_secs(5));
+        assert_ne!(dead, live);
+
+        let layout = ".rollport-copy-{name}.tmp";
         assert!(crate::state::check_layout(layout).is_ok());
         let photo = dir.join(render(layout, "IMG_0001.HEIC", when("2026-01-01 10:00:00")));
         fs::write(&photo, b"photo").unwrap();
         stamp(&photo, here(when("2026-01-01 10:00:00"))).unwrap();
-        let (first, file) = create_scratch(&dir).unwrap();
-        drop(file);
-        fs::write(&first, b"partial copy").unwrap();
-        let (second, file) = create_scratch(&dir).unwrap();
-        drop(file);
-        assert_ne!(first, second);
-        assert_eq!(fs::read(&first).unwrap(), b"partial copy");
-        assert_eq!(fs::read(&photo).unwrap(), b"photo");
+
+        sweep(&dir);
+
+        assert!(!dead.exists());
+        assert!(live.exists());
+        assert!(photo.exists());
 
         let _ = fs::remove_dir_all(&dir);
     }
@@ -3359,10 +3417,10 @@ mod tests {
     #[tokio::test(flavor = "current_thread")]
     async fn a_same_size_edit_is_already_copied_only_when_its_bytes_match() {
         let mut buffer = [0; 3];
-        assert!(!same_chunk(&mut b"old".as_slice(), &mut buffer, b"new").await);
+        assert!(!next_is(&mut b"old".as_slice(), &mut buffer, b"new").await);
         let mut matching = b"new".as_slice();
-        assert!(same_chunk(&mut matching, &mut buffer, b"new").await);
-        assert!(same_chunk(&mut matching, &mut buffer, b"").await);
-        assert!(!same_chunk(&mut b"more".as_slice(), &mut buffer, b"").await);
+        assert!(next_is(&mut matching, &mut buffer, b"new").await);
+        assert!(next_is(&mut matching, &mut buffer, b"").await);
+        assert!(!next_is(&mut b"more".as_slice(), &mut buffer, b"").await);
     }
 }
