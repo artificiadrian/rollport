@@ -8,7 +8,8 @@ on:
     branches: ["**"]
     tags: ["v*"]
   pull_request:
-  # Publishes the site again by hand, after the checks, when run on main.
+  # Publishes the site again, after the checks, when run on main: by hand, or
+  # by published.yml once a release is published.
   workflow_dispatch:
 
 permissions:

@@ -40,7 +40,10 @@ jobs:
       # With the system libraries Chromium needs on Ubuntu.
       - run: pnpm --dir site exec playwright install --with-deps chromium
 
+      # The download page asks GitHub for the newest release's version.
       - run: pnpm --dir site build
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
 
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:

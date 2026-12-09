@@ -15,6 +15,45 @@ export const site = {
     base: "/rollport",
 }
 
+let latest: Promise<string> | undefined
+
+/**
+ * The version of the newest published release, asked of GitHub once per
+ * build. The download buttons give that release's files, and package.json is
+ * raised before its draft is published, so it can name a version nobody can
+ * download yet. CI passes GITHUB_TOKEN, because runners share the limit on
+ * questions without one.
+ */
+export function latestVersion(): Promise<string> {
+    latest ??= (async () => {
+        const token = process.env.GITHUB_TOKEN
+        const response = await fetch(
+            repo.replace("github.com", "api.github.com/repos") +
+                "/releases/latest",
+            {
+                headers: {
+                    Accept: "application/vnd.github+json",
+                    ...(token && { Authorization: `Bearer ${token}` }),
+                },
+            },
+        )
+        if (!response.ok)
+            throw new Error(
+                `cannot ask GitHub for the newest release: ${response.status}`,
+            )
+        const release: unknown = await response.json()
+        if (
+            typeof release !== "object" ||
+            release === null ||
+            !("tag_name" in release) ||
+            typeof release.tag_name !== "string"
+        )
+            throw new Error("GitHub named no tag for the newest release")
+        return release.tag_name.replace(/^v/, "")
+    })()
+    return latest
+}
+
 /** What Rollport does: the home page and the share image say it. */
 export const sentence =
     "Copy new photos and videos from your iPhone to a folder on your computer, over USB. Nothing on the phone is deleted."
