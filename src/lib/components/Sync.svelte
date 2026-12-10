@@ -1,6 +1,6 @@
 <script lang="ts">
     import { convertFileSrc } from "@tauri-apps/api/core"
-    import { cubicOut, linear } from "svelte/easing"
+    import { linear } from "svelte/easing"
     import { Tween, prefersReducedMotion } from "svelte/motion"
     import { untrack } from "svelte"
     import { SvelteMap } from "svelte/reactivity"
@@ -366,23 +366,6 @@
 
     const still = $derived(prefersReducedMotion.current)
 
-    // On the ready screen, the count and the size run to their new values when
-    // Options change them. Arriving on the screen shows them at once: a count
-    // from the last screen's number would mean nothing.
-    const files = new Tween(0, { easing: cubicOut })
-    const bytes = new Tween(0, { easing: cubicOut })
-    let wasReady = false
-    $effect(() => {
-        if (view.screen !== "ready") {
-            wasReady = false
-            return
-        }
-        const duration = wasReady && !still ? 300 : 0
-        files.set(view.items, { duration })
-        bytes.set(view.bytes, { duration })
-        wasReady = true
-    })
-
     // While the camera roll is counted, the walk reports every hundred files.
     // The number runs up to each report over the time the last one took, so
     // it counts rather than jumps, and reaches it about when the next arrives.
@@ -722,9 +705,9 @@
                         {/each}
                     </div>
                     {#if view.screen === "ready"}
-                        <p class={hero}>{count(Math.round(files.current))}</p>
+                        <p class={hero}>{count(view.items)}</p>
                         <p class="mt-2 text-lg font-medium">
-                            {size(bytes.current)} to import
+                            {size(view.bytes)} to import
                         </p>
                         {#key view.details}
                             <p

@@ -311,8 +311,7 @@ export type Screen =
       }
     | {
           screen: "ready"
-          /// Numbers, not words: the window counts from one to the next when
-          /// Options change them.
+          /// Numbers, not words: the window says them in its own format.
           items: number
           bytes: number
           details: string
