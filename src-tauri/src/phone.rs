@@ -216,13 +216,25 @@ pub async fn walk(app: &AppHandle, udid: &str, ticket: u64) -> Result<Walked, Ne
         missed = unread;
     }
 
-    // How long each part took, so a slow reading can be told apart in a log.
+    // How long each part took, so a slow reading can be told apart in a log,
+    // and which files it found, so two readings of one phone can be compared.
+    let identity = {
+        let mut keys: Vec<_> = media
+            .iter()
+            .map(|file| (&file.path, file.size, file.mtime))
+            .collect();
+        keys.sort();
+        let mut hasher = std::hash::DefaultHasher::new();
+        std::hash::Hash::hash(&keys, &mut hasher);
+        std::hash::Hasher::finish(&hasher)
+    };
     crate::note(
         app,
         &format!(
-            "read {} files: the walk {:.1}s, Photos.sqlite {} MB in {:.1}s and {} tries, all {:.1}s, {missed} edits or originals unreadable",
+            "read {} files ({identity:016x}): the walk {:.1}s with {} readers, Photos.sqlite {} MB in {:.1}s and {} tries, all {:.1}s, {missed} edits or originals unreadable",
             media.len(),
             walking.as_secs_f64(),
+            readers(),
             copied.bytes >> 20,
             dating.as_secs_f64(),
             copied.tries,
@@ -376,15 +388,74 @@ async fn edits(afc: &mut AfcClient, original: &Media) -> Result<Vec<Media>, Faul
     Ok(found)
 }
 
+/// How many connections ask the phone about its files at once while the
+/// camera roll is read. ROLLPORT_READERS sets it while one and more are
+/// measured against each other on real phones.
+fn readers() -> usize {
+    std::env::var("ROLLPORT_READERS")
+        .ok()
+        .and_then(|n| n.parse().ok())
+        .filter(|n| (1..=8).contains(n))
+        .unwrap_or(1)
+}
+
+/// The camera roll's files and folders, as `walk_dcim` shares them out: each
+/// reader takes the next file not yet asked about.
+struct Reading {
+    paths: Vec<String>,
+    cursor: AtomicUsize,
+    /// Files asked about so far, by all readers: what the window counts.
+    found: AtomicUsize,
+    stop: AtomicBool,
+}
+
+/// Every photo and video in /DCIM, in the order the folders list them. The
+/// names come from one connection; asking for each file's size and date is
+/// a round trip per file, shared out over `readers()` connections.
 async fn walk_dcim(app: &AppHandle, udid: &str, ticket: u64) -> Result<Vec<Media>, Need> {
     let mut afc = files_of(udid).await?;
+    let reading = Arc::new(Reading {
+        paths: list_dcim(&mut afc).await?,
+        cursor: AtomicUsize::new(0),
+        found: AtomicUsize::new(0),
+        stop: AtomicBool::new(false),
+    });
 
-    let mut pending = vec!["/DCIM".to_string()];
+    let mut pool = JoinSet::new();
+    let mut first = Some(afc);
+    for _ in 0..readers() {
+        let afc = first.take();
+        let (reading, app, udid) = (reading.clone(), app.clone(), udid.to_string());
+        pool.spawn(async move { read_files(afc, &reading, &app, &udid, ticket).await });
+    }
+
     let mut media = Vec::new();
+    let mut failed = None;
+    while let Some(done) = pool.join_next().await {
+        let read = done.unwrap_or_else(|panic| {
+            Err(format!("a reader of the camera roll stopped unexpectedly: {panic}").into())
+        });
+        match read {
+            Ok(found) => media.extend(found),
+            Err(reason) => {
+                // One file unread is a camera roll that cannot be trusted.
+                reading.stop.store(true, Ordering::Relaxed);
+                failed.get_or_insert(reason);
+            }
+        }
+    }
+    if let Some(reason) = failed {
+        return Err(reason);
+    }
 
-    // A still, never a video: which .MOV is a Live Photo's clip, with no
-    // thumbnail of its own, is only known once the walk ends.
-    let mut latest = None;
+    media.sort_by_key(|(index, _)| *index);
+    Ok(media.into_iter().map(|(_, file)| file).collect())
+}
+
+/// The path of every photo and video under /DCIM, as its folders list them.
+async fn list_dcim(afc: &mut AfcClient) -> Result<Vec<String>, String> {
+    let mut pending = vec!["/DCIM".to_string()];
+    let mut paths = Vec::new();
 
     while let Some(directory) = pending.pop() {
         // Every folder under /DCIM has to be readable. Calling a listing
@@ -413,43 +484,78 @@ async fn walk_dcim(app: &AppHandle, udid: &str, ticket: u64) -> Result<Vec<Media
                 continue;
             };
 
-            if !MEDIA.contains(&extension.to_lowercase().as_str()) {
-                continue;
-            }
-
-            let info = within("cannot read the camera roll", afc.get_file_info(&path)).await?;
-
-            let file = Media {
-                kind: Kind::of(&path),
-                name: name.clone(),
-                path,
-                size: info.size as u64,
-                mtime: info.modified,
-                taken: here(info.modified),
-                // Only Photos' record says; `settle` reads it.
-                hidden: false,
-            };
-
-            if file.kind != Kind::Video {
-                latest = Some(file.path.clone());
-            }
-
-            media.push(file);
-
-            // Nobody waits for this walk any more: another phone was chosen,
-            // or somebody looked again. Every question it asks slows the walk
-            // that replaced it.
-            if media.len() % 100 == 0
-                && !with(app, |state| {
-                    state.roll_seen(ticket, media.len(), latest.clone())
-                })
-            {
-                return Err("nobody is waiting for this walk".to_string().into());
+            if MEDIA.contains(&extension.to_lowercase().as_str()) {
+                paths.push(path);
             }
         }
     }
 
-    Ok(media)
+    Ok(paths)
+}
+
+/// One reader's share of the camera roll: each file it took, with where it
+/// is in the list. A reader that cannot open a connection of its own leaves
+/// its share to the others; the first is handed the one that listed.
+async fn read_files(
+    afc: Option<AfcClient>,
+    reading: &Reading,
+    app: &AppHandle,
+    udid: &str,
+    ticket: u64,
+) -> Result<Vec<(usize, Media)>, Need> {
+    let mut afc = match afc {
+        Some(afc) => afc,
+        None => match files_of(udid).await {
+            Ok(afc) => afc,
+            Err(_) => return Ok(Vec::new()),
+        },
+    };
+
+    let mut found = Vec::new();
+    // A still, never a video: which .MOV is a Live Photo's clip, with no
+    // thumbnail of its own, is only known once the walk ends.
+    let mut latest = None;
+
+    while !reading.stop.load(Ordering::Relaxed) {
+        let index = reading.cursor.fetch_add(1, Ordering::Relaxed);
+        let Some(path) = reading.paths.get(index) else {
+            break;
+        };
+
+        let info = within("cannot read the camera roll", afc.get_file_info(path)).await?;
+        let name = path
+            .rsplit_once('/')
+            .map_or(path.as_str(), |(_, name)| name);
+
+        let file = Media {
+            kind: Kind::of(path),
+            name: name.to_string(),
+            path: path.clone(),
+            size: info.size as u64,
+            mtime: info.modified,
+            taken: here(info.modified),
+            // Only Photos' record says; `settle` reads it.
+            hidden: false,
+        };
+
+        if file.kind != Kind::Video {
+            latest = Some(file.path.clone());
+        }
+
+        found.push((index, file));
+
+        // Nobody waits for this walk any more: another phone was chosen,
+        // or somebody looked again. Every question it asks slows the walk
+        // that replaced it.
+        let seen = reading.found.fetch_add(1, Ordering::Relaxed) + 1;
+        if seen.is_multiple_of(100)
+            && !with(app, |state| state.roll_seen(ticket, seen, latest.clone()))
+        {
+            return Err("nobody is waiting for this walk".to_string().into());
+        }
+    }
+
+    Ok(found)
 }
 
 /// What the Photos app knows about one file in /DCIM.
