@@ -1241,7 +1241,7 @@ pub async fn copy_all(
     // arrive, not one that was never there.
     while let Some(joined) = pool.join_next().await {
         // After Stop, that is idevice's debug assert on a phone that went
-        // away mid-close (see `Lost::add`).
+        // away mid-close (see `Tally::lose`).
         if joined.is_err() {
             tally.crashed(job.stopped());
         }
@@ -1303,7 +1303,10 @@ struct Tally<'a> {
     /// The newest photo that landed, for the window's prints.
     latest: Option<Print>,
     landed: Vec<&'a Media>,
-    lost: Lost,
+    /// The files that did not arrive, by name, with what each said. Which
+    /// file, and what it said, is the difference between one bad photo and a
+    /// phone that locked halfway through.
+    lost: Vec<(String, String)>,
     full: bool,
     /// Why the run is over before its end, once the folder has said. The
     /// workers are stopped by the flag, between chunks, and drained: aborting
@@ -1324,7 +1327,7 @@ impl<'a> Tally<'a> {
             bytes: 0,
             latest: None,
             landed: Vec::new(),
-            lost: Lost::default(),
+            lost: Vec::new(),
             full: false,
             fatal: None,
         }
@@ -1354,8 +1357,17 @@ impl<'a> Tally<'a> {
 
     /// A worker panicked before it said which file.
     fn crashed(&mut self, stopped: bool) {
-        self.lost
-            .add("", "the copy stopped unexpectedly".into(), stopped);
+        self.lose("", "the copy stopped unexpectedly".into(), stopped);
+    }
+
+    /// One file that did not arrive. After Stop it is not lost: the stop
+    /// broke it off, the phone still has all of it, and the folder takes it
+    /// next time. Nor after a broken folder, which raises the stop flag too
+    /// and is said once, as the run's end.
+    fn lose(&mut self, name: &str, reason: String, stopped: bool) {
+        if !stopped {
+            self.lost.push((name.to_string(), reason));
+        }
     }
 
     /// Counts one file's outcome. Answers whether to record the file, or
@@ -1402,7 +1414,7 @@ impl<'a> Tally<'a> {
             // One file, not the end of the run. The rest of the camera roll
             // is still worth copying, and the folder offers this one again.
             Err(failed) => {
-                self.lost.add(&file.name, failed.reason(), stopped);
+                self.lose(&file.name, failed.reason(), stopped);
                 Ok(false)
             }
         }
@@ -1438,32 +1450,10 @@ impl<'a> Tally<'a> {
             udid: udid.to_string(),
             // One unreadable file is not a reason to abandon the other nine
             // thousand, so what it was is reported at the end of the run.
-            trouble: self.lost.trouble(),
+            trouble: (!self.lost.is_empty()).then_some(Trouble(self.lost)),
             // Written by whoever started the run, who knows what it ran on.
             details: String::new(),
         }
-    }
-}
-
-/// The files that did not arrive, by name, with what each said. Which file,
-/// and what it said, is the difference between one bad photo and a phone that
-/// locked halfway through.
-#[derive(Default)]
-struct Lost(Vec<(String, String)>);
-
-impl Lost {
-    /// One file that did not arrive. After Stop it is not lost: the stop
-    /// broke it off, the phone still has all of it, and the folder takes it
-    /// next time. Nor after a broken folder, which raises the stop flag too
-    /// and is said once, as the run's end.
-    fn add(&mut self, name: &str, reason: String, stopped: bool) {
-        if !stopped {
-            self.0.push((name.to_string(), reason));
-        }
-    }
-
-    fn trouble(self) -> Option<Trouble> {
-        (!self.0.is_empty()).then_some(Trouble(self.0))
     }
 }
 
@@ -2420,12 +2410,12 @@ mod tests {
 
     #[test]
     fn a_file_is_lost_only_while_the_run_goes_on() {
-        let mut lost = Lost::default();
-        lost.add("IMG_0001.HEIC", "timed out".into(), false);
-        lost.add("IMG_0002.HEIC", "gone".into(), false);
-        lost.add("IMG_0003.HEIC", "stopped".into(), true);
+        let mut lost = Tally::new(&[]);
+        lost.lose("IMG_0001.HEIC", "timed out".into(), false);
+        lost.lose("IMG_0002.HEIC", "gone".into(), false);
+        lost.lose("IMG_0003.HEIC", "stopped".into(), true);
 
-        let trouble = lost.trouble().expect("two were lost");
+        let trouble = lost.report("", 0, false).trouble.expect("two were lost");
         assert_eq!(
             trouble.0,
             [
@@ -2434,9 +2424,9 @@ mod tests {
             ]
         );
 
-        let mut stopped = Lost::default();
-        stopped.add("a file", "the copy stopped unexpectedly".into(), true);
-        assert!(stopped.trouble().is_none());
+        let mut stopped = Tally::new(&[]);
+        stopped.crashed(true);
+        assert!(stopped.report("", 0, true).trouble.is_none());
     }
 
     /// Learned on real phones; each answer is a different thing to tell the
