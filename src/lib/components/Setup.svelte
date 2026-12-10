@@ -81,4 +81,4 @@
     </div>
 </div>
 
-<Footer variant="help" {updates} />
+<Footer {updates} />

@@ -16,18 +16,10 @@
     // help, the update check, and a newer Rollport when one is out.
     let props: {
         updates: Updates
-    } & (
-        | {
-              /// A bar: what the run is doing, or the way into Options.
-              variant: "status"
-              children: Snippet
-          }
-        | {
-              /// Only the menu, in the corner where the status bar has it; no
-              /// bar, since there is nothing else to hold.
-              variant: "help"
-          }
-    ) = $props()
+        /// A bar: what the run is doing, or the way into Options. Without
+        /// it, only the menu, in the corner where the bar has it.
+        children?: Snippet
+    } = $props()
 
     // Set by Rust in the script it injects, so the menu needs no answer.
     const version =
@@ -53,13 +45,11 @@
 </script>
 
 <footer
-    class="flex h-12 shrink-0 items-center pr-3 {props.variant === 'status'
+    class="flex h-12 shrink-0 items-center pr-3 {props.children
         ? 'justify-between gap-2 border-t border-line bg-subtle pl-4 text-xs text-muted'
         : 'justify-end'}"
 >
-    {#if props.variant === "status"}
-        {@render props.children()}
-    {/if}
+    {@render props.children?.()}
     <DropdownMenu.Root>
         <!-- The help, the update check, and the version. A 28 px target;
              -mr-1 keeps the cog where the help circle was. A dot on it says
@@ -82,9 +72,7 @@
                 <span
                     class={[
                         "absolute top-1 right-1 size-2 rounded-full bg-ink ring-2",
-                        props.variant === "status"
-                            ? "ring-subtle"
-                            : "ring-canvas",
+                        props.children ? "ring-subtle" : "ring-canvas",
                     ]}
                 ></span>
             {/if}
