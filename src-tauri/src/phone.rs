@@ -1223,7 +1223,7 @@ pub async fn copy_all(
             }
 
             // The last announcement waits for no clock.
-            if tally.files_done < job.files.len() {
+            if !tally.files_left.is_empty() {
                 continue;
             }
         }
@@ -1291,12 +1291,12 @@ async fn fetch(afc: &mut Option<AfcClient>, file: &Media, job: &Job) -> Result<C
 
 /// What a run has done, counted as each file's outcome lands.
 struct Tally<'a> {
-    /// Photos and videos as `Batch::items` counts them, each done once its
-    /// last file is.
+    /// Photos and videos as `Batch::items` counts them.
     items: usize,
-    items_done: usize,
+    /// How many files of each of them have still to report, by
+    /// `Media::owner`. One is done once it is gone from here, and the run
+    /// once this is empty.
     files_left: HashMap<String, usize>,
-    files_done: usize,
     total_bytes: u64,
     /// What the files done weigh, whatever became of them.
     bytes: u64,
@@ -1319,9 +1319,7 @@ impl<'a> Tally<'a> {
         }
         Tally {
             items: files_left.len(),
-            items_done: 0,
             files_left,
-            files_done: 0,
             total_bytes: files.iter().map(|file| file.size).sum(),
             bytes: 0,
             latest: None,
@@ -1368,10 +1366,12 @@ impl<'a> Tally<'a> {
         outcome: Result<Copied, Failed>,
         stopped: bool,
     ) -> Result<bool, String> {
-        self.files_done += 1;
-        if let Some(left) = self.files_left.get_mut(&file.owner()) {
+        let owner = file.owner();
+        if let Some(left) = self.files_left.get_mut(&owner) {
             *left -= 1;
-            self.items_done += usize::from(*left == 0);
+            if *left == 0 {
+                self.files_left.remove(&owner);
+            }
         }
         self.bytes += file.size;
 
@@ -1415,7 +1415,7 @@ impl<'a> Tally<'a> {
 
     fn progress(&self, arrived: u64, eta: Option<u64>) -> Progress {
         Progress {
-            done: self.items_done,
+            done: self.items - self.files_left.len(),
             total: self.items,
             // A retried file streams twice; a failed one may never stream.
             bytes: self.bytes.max(arrived).min(self.total_bytes),
@@ -3452,7 +3452,7 @@ mod tests {
             tally.latest.as_ref().map(|print| print.path.as_str()),
             Some("/DCIM/100APPLE/IMG_0001.HEIC")
         );
-        assert_eq!(tally.items_done, 1);
+        assert_eq!(tally.progress(0, None).done, 1);
 
         assert!(!tally.land(&files[2], Ok(Copied::Already), false, record));
         assert!(!tally.land(&files[3], Err(Failed::Full), false, record));
@@ -3464,7 +3464,7 @@ mod tests {
             record
         ));
         assert!(!tally.land(&files[5], Err(Failed::Stopped), true, record));
-        assert_eq!(tally.files_done, 6);
+        assert!(tally.files_left.is_empty());
         assert_eq!(
             *recorded.borrow(),
             ["IMG_0001.HEIC", "IMG_0001.MOV", "IMG_0002.HEIC"]
