@@ -43,5 +43,5 @@ body:
     id: rollport
     attributes:
       label: Rollport version
-      description: On a Mac, in Rollport → About Rollport. Elsewhere, hold the pointer over the ? at the bottom right of the window.
+      description: On a Mac, in Rollport → About Rollport. Elsewhere, click the cog at the bottom right of the window; the first line of its menu says Rollport and the version.
       placeholder: 0.1.0
