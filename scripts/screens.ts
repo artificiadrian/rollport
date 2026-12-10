@@ -889,6 +889,18 @@ const STATES: State[] = [
         },
     ),
     state(
+        "options-saved-pattern",
+        "A pattern of your own, saved, with the name Rust gives an example",
+        {
+            folder: imported({
+                frozen: false,
+                layout: "{taken:%m}/{taken:%Y}/{name}",
+                example: "09/2026/IMG_0001.HEIC",
+            }),
+        },
+        { act: options },
+    ),
+    state(
         "options-refused-pattern",
         "Rust refuses the pattern and says why",
         {

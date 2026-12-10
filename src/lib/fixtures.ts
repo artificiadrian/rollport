@@ -2,6 +2,7 @@
 // The site's demo keeps its own: it runs without imports.
 import {
     EVERYTHING,
+    LAYOUTS,
     type Counts,
     type Device,
     type Flow,
@@ -29,20 +30,27 @@ export const listed = (chosen: Device, ...more: Device[]): Flow["source"] => ({
 export const waiting = (need: Need) =>
     listed({ state: "waiting", udid: iphone.udid, need })
 
-/// A folder that has been read, with these changes.
+/// A folder that has been read, with these changes. A preset layout comes
+/// with its example; a pattern of your own brings its own.
 export const folder = (
     changes: Partial<Extract<Folder, { folder: "known" }>> = {},
-): Extract<Folder, { folder: "known" }> => ({
-    folder: "known",
-    path: "~/Pictures/iPhone",
-    frozen: false,
-    lastImport: null,
-    free: 500e9,
-    network: false,
-    layout: "{name}",
-    takes: EVERYTHING,
-    ...changes,
-})
+): Extract<Folder, { folder: "known" }> => {
+    const layout = changes.layout ?? "{name}"
+    return {
+        folder: "known",
+        path: "~/Pictures/iPhone",
+        frozen: false,
+        lastImport: null,
+        free: 500e9,
+        network: false,
+        layout,
+        example:
+            LAYOUTS.find((option) => option.layout === layout)?.example ??
+            "IMG_0001.HEIC",
+        takes: EVERYTHING,
+        ...changes,
+    }
+}
 
 export const kinds = (photos: number, videos = 0, liveVideos = 0): Counts => ({
     photos,

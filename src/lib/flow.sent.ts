@@ -173,6 +173,7 @@ export const SENT = [
   },
   {
     "folder": {
+      "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
       "free": 18446744073709551615,
       "frozen": false,
@@ -322,6 +323,7 @@ export const SENT = [
   },
   {
     "folder": {
+      "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
       "free": 18446744073709551615,
       "frozen": false,
@@ -471,6 +473,7 @@ export const SENT = [
   },
   {
     "folder": {
+      "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
       "free": 18446744073709551615,
       "frozen": false,
@@ -621,6 +624,7 @@ export const SENT = [
   },
   {
     "folder": {
+      "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
       "free": 18446744073709551615,
       "frozen": false,
@@ -813,6 +817,7 @@ export const SENT = [
   },
   {
     "folder": {
+      "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
       "free": 18446744073709551615,
       "frozen": false,
@@ -894,6 +899,7 @@ export const SENT = [
   },
   {
     "folder": {
+      "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
       "free": 18446744073709551615,
       "frozen": false,
@@ -974,6 +980,7 @@ export const SENT = [
   },
   {
     "folder": {
+      "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
       "free": 18446744073709551615,
       "frozen": false,
@@ -1056,6 +1063,7 @@ export const SENT = [
   },
   {
     "folder": {
+      "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
       "free": 18446744073709551615,
       "frozen": false,
@@ -1173,6 +1181,7 @@ export const SENT = [
   },
   {
     "folder": {
+      "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
       "free": 18446744073709551615,
       "frozen": true,
@@ -1305,6 +1314,7 @@ export const SENT = [
   },
   {
     "folder": {
+      "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
       "free": 18446744073709551615,
       "frozen": false,
@@ -1382,6 +1392,7 @@ export const SENT = [
   },
   {
     "folder": {
+      "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
       "free": 18446744073709551615,
       "frozen": false,
@@ -1538,6 +1549,7 @@ export const SENT = [
   },
   {
     "folder": {
+      "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
       "free": 18446744073709551615,
       "frozen": false,
@@ -1693,6 +1705,7 @@ export const SENT = [
   },
   {
     "folder": {
+      "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
       "free": 18446744073709551615,
       "frozen": false,
@@ -1851,6 +1864,7 @@ export const SENT = [
   },
   {
     "folder": {
+      "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
       "free": 18446744073709551615,
       "frozen": false,
@@ -2011,6 +2025,7 @@ export const SENT = [
   },
   {
     "folder": {
+      "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
       "free": 18446744073709551615,
       "frozen": false,
@@ -2169,6 +2184,7 @@ export const SENT = [
   },
   {
     "folder": {
+      "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
       "free": 18446744073709551615,
       "frozen": false,
@@ -2328,6 +2344,7 @@ export const SENT = [
   },
   {
     "folder": {
+      "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
       "free": 18446744073709551615,
       "frozen": false,
@@ -2487,6 +2504,7 @@ export const SENT = [
   },
   {
     "folder": {
+      "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
       "free": 18446744073709551615,
       "frozen": false,
@@ -2580,6 +2598,7 @@ export const SENT = [
   },
   {
     "folder": {
+      "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
       "free": 18446744073709551615,
       "frozen": false,
@@ -2657,6 +2676,7 @@ export const SENT = [
   },
   {
     "folder": {
+      "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
       "free": 18446744073709551615,
       "frozen": false,
@@ -2820,6 +2840,7 @@ export const SENT = [
   },
   {
     "folder": {
+      "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
       "free": 18446744073709551615,
       "frozen": false,
@@ -2980,6 +3001,7 @@ export const SENT = [
   },
   {
     "folder": {
+      "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
       "free": 18446744073709551615,
       "frozen": false,
@@ -3139,6 +3161,7 @@ export const SENT = [
   },
   {
     "folder": {
+      "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
       "free": 18446744073709551615,
       "frozen": false,
@@ -3307,6 +3330,7 @@ export const SENT = [
   },
   {
     "folder": {
+      "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
       "free": 18446744073709551615,
       "frozen": false,
@@ -3479,6 +3503,7 @@ export const SENT = [
   },
   {
     "folder": {
+      "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
       "free": 18446744073709551615,
       "frozen": false,
@@ -3651,6 +3676,7 @@ export const SENT = [
   },
   {
     "folder": {
+      "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
       "free": 18446744073709551615,
       "frozen": false,
@@ -3823,6 +3849,7 @@ export const SENT = [
   },
   {
     "folder": {
+      "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
       "free": 18446744073709551615,
       "frozen": false,
@@ -3995,6 +4022,7 @@ export const SENT = [
   },
   {
     "folder": {
+      "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
       "free": 18446744073709551615,
       "frozen": false,
@@ -4167,6 +4195,7 @@ export const SENT = [
   },
   {
     "folder": {
+      "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
       "free": 18446744073709551615,
       "frozen": false,
@@ -4340,6 +4369,7 @@ export const SENT = [
   },
   {
     "folder": {
+      "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
       "free": 18446744073709551615,
       "frozen": false,

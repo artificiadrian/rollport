@@ -111,6 +111,10 @@
     let trouble = $state("")
     let takesTrouble = $state("")
 
+    /// The field holds a pattern not yet sent, so the folder's example is of
+    /// the one before it.
+    let editing = $state(false)
+
     /// The named layout the folder uses, if it is one of ours.
     const preset = $derived(
         LAYOUTS.find((option) => option.layout === folder.layout),
@@ -136,6 +140,7 @@
 
     function commit(next: string) {
         const pattern = next.trim()
+        editing = false
 
         // Nothing typed: the preset still in force is the answer.
         if (!pattern) {
@@ -368,11 +373,23 @@
                         value={folder.layout}
                         aria-label="Naming pattern"
                         aria-invalid={trouble ? "true" : undefined}
-                        aria-describedby="{id}-help"
-                        oninput={() => (trouble = "")}
+                        aria-describedby="{id}-example {id}-help"
+                        oninput={() => {
+                            trouble = ""
+                            editing = true
+                        }}
                         onchange={(event) => commit(event.currentTarget.value)}
                         class="{input} relative w-full font-mono text-xs"
                     />
+                    <!-- Rust names the example, as it will name the files. -->
+                    {#if !trouble && !editing}
+                        <p id="{id}-example" class="mt-2 text-xs break-all">
+                            <span class="text-muted">For example</span>
+                            <span class="font-mono select-text">
+                                {folder.example}
+                            </span>
+                        </p>
+                    {/if}
                     <p
                         id="{id}-help"
                         class="mt-2 text-xs text-pretty {trouble

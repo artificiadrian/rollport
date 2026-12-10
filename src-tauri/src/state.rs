@@ -1133,6 +1133,9 @@ pub enum FolderView {
         network: bool,
         /// What it names files with.
         layout: String,
+        /// What the layout names a photo, so a pattern of your own shows
+        /// what it does before the first import freezes it.
+        example: String,
         takes: Takes,
     },
 }
@@ -2255,6 +2258,7 @@ impl State {
                 free: facts.free,
                 network: facts.network,
                 layout: facts.settings.layout.clone(),
+                example: render(&facts.settings.layout, "IMG_0001.HEIC", specimen()),
                 takes: facts.settings.takes,
             },
         }
@@ -3724,6 +3728,31 @@ mod tests {
 
         state.land_folder(Path::new("/tmp/x"), Ok(folder(HashSet::new())));
         assert!(matches!(&state.folder, Folder::Opening(path) if path == Path::new("/tmp/y")));
+    }
+
+    /// A month and year the wrong way round show in the example before the
+    /// first import freezes them.
+    #[test]
+    fn a_folder_shows_what_its_layout_names_a_photo() {
+        let mut state = State::new(None, None, HashMap::new(), true);
+        open(&mut state, folder(HashSet::new()));
+        let example = |state: &State| match state.view().folder {
+            FolderView::Known { example, .. } => example,
+            _ => panic!("the folder is read"),
+        };
+
+        change_setting(
+            &mut state,
+            Setting::Layout("{taken:%Y}/{taken:%m}/{name}".into()),
+        )
+        .unwrap();
+        assert_eq!(example(&state), "2026/09/IMG_0001.HEIC");
+        change_setting(
+            &mut state,
+            Setting::Layout("{taken:%m}/{taken:%Y}/{name}".into()),
+        )
+        .unwrap();
+        assert_eq!(example(&state), "09/2026/IMG_0001.HEIC");
     }
 
     /// The files already in the folder were named with its layout; a new one

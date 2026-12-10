@@ -117,6 +117,8 @@ export type Folder =
           free: number
           network: boolean
           layout: string
+          /// What the layout names IMG_0001.HEIC, taken on 2 September 2026.
+          example: string
           /// What it takes in: each kind, and the Hidden album.
           takes: Takes
       }
