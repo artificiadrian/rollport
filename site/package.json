@@ -10,7 +10,6 @@
         "dev": "node scripts/demo.ts && astro dev",
         "build": "node scripts/demo.ts && astro build",
         "preview": "astro preview",
-        "capture": "node shots/capture.ts",
         "astro": "astro",
         "check": "astro check"
     },

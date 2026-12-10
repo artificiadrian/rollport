@@ -17,9 +17,10 @@ Run these in `site/`.
 pnpm dev       # build the demo, then serve the site at localhost:4321
 pnpm build     # build the demo, then the site, into dist/
 pnpm check     # type check, including demo/tauri.ts against the app
-pnpm capture   # take the link preview image, public/og.png, while pnpm dev runs
 ```
 
-`pnpm capture` needs Playwright's Chromium: `pnpm exec playwright install chromium`.
+`pnpm dev` and `pnpm build` need Playwright's Chromium, which draws the demo's
+pictures and the link preview image, `public/og.png`:
+`pnpm exec playwright install chromium`.
 
 Links and the version number are in `src/site.ts`.
