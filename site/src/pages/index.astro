@@ -22,9 +22,9 @@ const firstPhoto = "sunset.svg"
          the free room, the downloads at the bottom. Clipped sideways: the glow
          reaches past the column, and past narrow screens. -->
     <div class="flex h-[calc(100svh-var(--spacing-header))] flex-col overflow-x-clip">
-        <!-- The frame's height for each unit of width: the app's height (its
-             "height" message, script below) over its 400 px width, plus the
-             title bar in Window.astro (7, 8, 10 cqi). -->
+        <!-- The frame's height for each unit of width: the app's height (the
+             live frame's in Window.astro) over its 400 px width, plus the
+             title bar there (7, 8, 10 cqi). -->
         <main class="wrap flex min-h-0 flex-1 flex-col items-center text-center @container [--app-height:560] [--bar:0.07] [--frame:calc(var(--app-height)/400+var(--bar))] windows:[--bar:0.08] linux:[--bar:0.1]">
             <div class="flex w-full flex-1 flex-col items-center justify-center-safe py-4 short:py-0">
                 <!-- The only part that gives way on a short screen: its full
@@ -106,7 +106,6 @@ const firstPhoto = "sunset.svg"
         const live = document.querySelector<HTMLIFrameElement>(
             'iframe[data-demo="live"]',
         )
-        const main = document.querySelector("main")
         const glows = [...document.querySelectorAll<HTMLElement>("[data-glow]")]
         let front = 0
         let shown = glows[0]?.querySelector("img")?.src.split("/").pop()
@@ -131,12 +130,6 @@ const firstPhoto = "sunset.svg"
         addEventListener("message", (event: MessageEvent<DemoMessage>) => {
             if (event.source !== live?.contentWindow) return
             if (event.data?.rollport === "photo") showPhoto(event.data.name)
-            // A taller app (Options open) makes the window narrower, so it still fits.
-            if (event.data?.rollport === "height")
-                main?.style.setProperty(
-                    "--app-height",
-                    String(event.data.height),
-                )
         })
     </script>
 </Page>

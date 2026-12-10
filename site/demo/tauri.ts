@@ -38,10 +38,8 @@ function kinds(photos: number, videos: number): Counts {
 }
 
 /** What the demo tells the page around it. */
-export type DemoMessage =
-    | { rollport: "height"; height: number }
-    /** The photo in front, which the app tints its window with: a file in demo/photos/. */
-    | { rollport: "photo"; name: string }
+/** The photo in front, which the app tints its window with: a file in demo/photos/. */
+export type DemoMessage = { rollport: "photo"; name: string }
 
 type Listener = (event: { event: string; id: number; payload: Flow }) => void
 
@@ -448,13 +446,6 @@ function demo() {
                 if (args["event"] === "flow")
                     listeners.push(args["handler"] as number)
                 return next++
-            },
-            "plugin:window|set_size": (args) => {
-                const value = args["value"] as { size: { height: number } }
-                tell({
-                    rollport: "height",
-                    height: Math.round(value.size.height),
-                })
             },
         }
 

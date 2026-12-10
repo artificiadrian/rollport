@@ -129,9 +129,7 @@ const frames = live
 </figure>
 
 <script>
-    import type { DemoMessage } from "../../demo/tauri"
-
-    // The app: drawn at the frame's width, and as tall as it asks its window to be.
+    // The app, drawn at the frame's width.
     for (const frame of document.querySelectorAll<HTMLIFrameElement>(
         "iframe[data-demo]",
     )) {
@@ -140,12 +138,5 @@ const frames = live
         new ResizeObserver(() => {
             frame.style.transform = `scale(${wrapper.clientWidth / 400})`
         }).observe(wrapper)
-        addEventListener("message", (event: MessageEvent<DemoMessage>) => {
-            if (event.source !== frame.contentWindow) return
-            if (event.data.rollport === "height") {
-                frame.height = String(event.data.height)
-                wrapper.style.aspectRatio = `400 / ${event.data.height}`
-            }
-        })
     }
 </script>
