@@ -54,15 +54,7 @@ pub fn read_folder(path: &Path) -> Result<FolderFacts, String> {
     Ok(FolderFacts {
         keys,
         last,
-        settings: Settings {
-            layout: library
-                .setting("layout")?
-                .map_or_else(default_layout, |layout| shown(&layout)),
-            takes: match library.setting("kinds")? {
-                Some(kinds) => Takes::read(&kinds),
-                None => Takes::read_0_1_0(&library.setting("takes")?.unwrap_or_default()),
-            },
-        },
+        settings: library.settings()?,
         ..plain
     })
 }
@@ -301,6 +293,21 @@ impl Library {
             })
             .optional()
             .doing("cannot read rollport-library.db")
+    }
+
+    /// What the folder takes and how it names files, as written down. One
+    /// never written is the built-in default, and a folder from before
+    /// `kinds` keeps the answer 0.1.0 wrote under `takes`.
+    pub fn settings(&self) -> Result<Settings, String> {
+        Ok(Settings {
+            layout: self
+                .setting("layout")?
+                .map_or_else(default_layout, |layout| shown(&layout)),
+            takes: match self.setting("kinds")? {
+                Some(kinds) => Takes::read(&kinds),
+                None => Takes::read_0_1_0(&self.setting("takes")?.unwrap_or_default()),
+            },
+        })
     }
 
     fn set(&self, key: &str, value: &str) -> Result<(), String> {

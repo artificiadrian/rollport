@@ -219,8 +219,10 @@ fn follow(app: &AppHandle, Next { reading, folder }: Next) {
 
 /// Read a folder, and land what it says if we are still on it.
 async fn read(app: AppHandle, reading: FolderReading) {
-    // Let a save finish before reading the destination again.
-    drop(SAVING.lock().await);
+    // No save in between: the read of a folder that has taken files says
+    // what its settings are, and one that saw them before a save would put
+    // the old choice back.
+    let _saving = SAVING.lock().await;
     let read = facts(&app, &reading.0).await;
     with(&app, |state| state.folder_read(reading, read))
 }

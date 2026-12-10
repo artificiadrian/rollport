@@ -1055,18 +1055,17 @@ pub async fn copy_all(
 
             // The one moment a rollport-library.db is brought into being, if it is not
             // there yet. Until now the folder was somewhere you had chosen,
-            // not something we had written to. Files are named with the layout
-            // it then holds: one that has imported keeps its own.
+            // not something we had written to. Files are named and taken as
+            // it then says: one that has imported keeps its own, and another
+            // window may have changed what it takes since this one read it.
             let library = Library::create(&destination)?;
             library.seed_settings(&settings)?;
 
             sweep(&destination);
 
-            let layout = library
-                .setting("layout")?
-                .unwrap_or_else(crate::state::default_layout);
+            let saved = library.settings()?;
 
-            Ok::<_, String>(Some((library, layout, lock)))
+            Ok::<_, String>(Some((library, saved, lock)))
         }
     })
     .await
@@ -1074,10 +1073,20 @@ pub async fn copy_all(
 
     // Claim until the copy returns, and let go by the system if the app dies.
     // None: another import holds the folder, and this one waits for it.
-    let Some((library, layout, _lock)) = opened? else {
+    let Some((library, saved, _lock)) = opened? else {
         return Ok(Report::ended(udid, End::Busy));
     };
-    let job = Arc::new(Job::new(udid, destination, &layout, media, cancel.clone()));
+    let media = media
+        .into_iter()
+        .filter(|file| saved.takes.takes(file))
+        .collect();
+    let job = Arc::new(Job::new(
+        udid,
+        destination,
+        &saved.layout,
+        media,
+        cancel.clone(),
+    ));
     let mut tally = Tally::new(&job.files);
     let started = Instant::now();
     let mut time_left = TimeLeft::default();

@@ -2031,10 +2031,7 @@ impl State {
         }
 
         self.run = Some(Run::Finished(report));
-        if self.folder.path() == Some(path) {
-            self.folder = Folder::Opening(path.to_path_buf());
-            self.land_folder(path, read);
-        }
+        self.land_folder(path, read);
         self.then(None)
     }
 
@@ -2051,11 +2048,13 @@ impl State {
 
     /// A read of a folder ended: the one being opened, or the one we are on,
     /// read again after a copy or Check again. An answer about a folder we have
-    /// left says nothing about the one we are on. Read again, the folder keeps
-    /// the settings in memory, which a folder not yet imported into does not
-    /// hold, and a late read would otherwise put back the ones changed since.
+    /// left says nothing about the one we are on. A folder that has taken
+    /// nothing holds the person's settings only in memory, which its read
+    /// does not know, so they stay, also after an import that failed before
+    /// its first file. Once it has taken files, rollport-library.db holds them,
+    /// and the read wins: another window may have changed them.
     fn land_folder(&mut self, path: &Path, read: Result<FolderFacts, String>) {
-        let settings = match &self.folder {
+        let unsaved = match &self.folder {
             Folder::Opening(on) if on == path => None,
             Folder::Known { path: on, facts } if on == path => Some(facts.settings.clone()),
             _ => return,
@@ -2066,7 +2065,10 @@ impl State {
             Ok(facts) => Folder::Known {
                 path,
                 facts: FolderFacts {
-                    settings: settings.unwrap_or(facts.settings.clone()),
+                    settings: match unsaved {
+                        Some(settings) if facts.keys.is_empty() => settings,
+                        _ => facts.settings.clone(),
+                    },
                     ..facts
                 },
             },
@@ -2714,6 +2716,48 @@ mod tests {
         ));
     }
 
+    /// A first import that failed before its first file, as when another
+    /// import held the folder, wrote no settings. A retry names the files
+    /// as the person chose.
+    #[test]
+    fn a_first_import_that_failed_keeps_the_settings_the_person_set() {
+        let mut state = state(vec![phone("a")]);
+        open(&mut state, folder(HashSet::new()));
+        change_setting(&mut state, Setting::Layout("{name}".into())).unwrap();
+        read(&mut state, vec![media("/DCIM/a.JPG", 1)]);
+        assert!(state.start_import().is_some());
+
+        state.copied(
+            Report::ended("a", End::Busy),
+            "",
+            Path::new("/tmp/x"),
+            Ok(folder(HashSet::new())),
+        );
+        assert_eq!(state.folder.facts().unwrap().settings.layout, "{name}");
+    }
+
+    /// Once a folder has taken files, its rollport-library.db holds the
+    /// settings, and another window may have changed them: its read wins.
+    #[test]
+    fn a_folder_that_has_taken_files_says_what_it_takes() {
+        let taken = HashSet::from([key(&media("/DCIM/a.JPG", 1))]);
+        let mut state = state(vec![phone("a")]);
+        open(&mut state, takes_hidden());
+        change_setting(
+            &mut state,
+            Setting::Takes(Takes::EVERYTHING.with_hidden(true)),
+        )
+        .unwrap();
+
+        state.rescan();
+        state.land_folder(Path::new("/tmp/x"), Ok(folder(taken)));
+        read(&mut state, roll_with_a_hidden_photo());
+
+        let import = state.start_import().expect("the copy should start");
+        let paths: Vec<&str> = import.media.iter().map(|file| file.path.as_str()).collect();
+        assert_eq!(paths, ["/DCIM/100APPLE/IMG_0001.HEIC"]);
+    }
+
     #[test]
     fn only_the_newest_folder_read_for_a_path_can_land() {
         let mut state = state(vec![phone("a")]);
@@ -2736,7 +2780,7 @@ mod tests {
         state.folder_read(earlier, Err("older read failed".into()));
         assert!(state.folder.facts().is_some());
 
-        let mut refreshed = folder(HashSet::new());
+        let mut refreshed = folder(HashSet::from([key(&media("/DCIM/a.JPG", 1))]));
         refreshed.settings.layout = "{name}".into();
         state.copied(finished(), "", Path::new("/tmp/x"), Ok(refreshed));
         assert_eq!(state.folder.facts().unwrap().settings.layout, "{name}");
