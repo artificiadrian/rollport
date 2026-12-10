@@ -130,7 +130,7 @@ function demo() {
         ]
         return ranges.map((range) => ({
             range,
-            items: wanted(range, takes).items,
+            items: fresh(range, takes).items,
         }))
     }
 
@@ -181,12 +181,40 @@ function demo() {
     /** How many of the new files a stopped import already copied. */
     let copied = 0
 
+    /** What is new now for a range and kinds, less what a stopped import copied. */
+    function fresh(range: Range, takes: Takes): Batch {
+        const batch = wanted(range, takes)
+        return left(batch, Math.min(copied, batch.files))
+    }
+
+    /** The kinds the visitor chose, or all of them before there is a folder. */
+    function takes(): Takes {
+        return flow.folder.folder === "known" ? flow.folder.takes : EVERYTHING
+    }
+
     /** What is new now, for the range and kinds the visitor chose. */
     function current(): Batch {
-        const takes =
-            flow.folder.folder === "known" ? flow.folder.takes : EVERYTHING
-        const batch = wanted(flow.range, takes)
-        return left(batch, Math.min(copied, batch.files))
+        return fresh(flow.range, takes())
+    }
+
+    /**
+     * The camera roll as read with `batch` new, and both menus in Options
+     * counted for what the visitor chose, as done_view in state.rs: the dates
+     * for the kinds, and the kinds for the range, whatever the folder takes.
+     */
+    function read(batch: Batch): Pick<Flow, "roll" | "presets"> {
+        return {
+            roll: {
+                roll: "done",
+                all: ALL,
+                new: batch,
+                undated: false,
+                missed: 0,
+                hidden: 0,
+                counts: fresh(flow.range, EVERYTHING).kinds,
+            },
+            presets: presets(takes()),
+        }
     }
 
     const ready: Flow = {
@@ -281,18 +309,7 @@ function demo() {
         return {
             ...flow,
             // As Rust: the folder now holds what landed, so less is new.
-            roll: {
-                roll: "done",
-                all: ALL,
-                new: left(batch, imported),
-                undated: false,
-                missed: 0,
-                hidden: 0,
-                counts: kinds(PHOTOS, VIDEOS),
-            },
-            presets: presets(
-                flow.folder.folder === "known" ? flow.folder.takes : EVERYTHING,
-            ),
+            ...read(left(batch, imported)),
             run: {
                 run: "finished",
                 imported,
@@ -388,23 +405,7 @@ function demo() {
     function rescan() {
         play(COUNT_MS, 80, counting, () => {
             flow = { ...ready, range: flow.range, folder: withSettings(ready) }
-            publish({
-                ...flow,
-                roll: {
-                    roll: "done",
-                    all: ALL,
-                    new: current(),
-                    undated: false,
-                    missed: 0,
-                    hidden: 0,
-                    counts: kinds(PHOTOS, VIDEOS),
-                },
-                presets: presets(
-                    flow.folder.folder === "known"
-                        ? flow.folder.takes
-                        : EVERYTHING,
-                ),
-            })
+            publish({ ...flow, ...read(current()) })
         })
     }
 
@@ -425,11 +426,11 @@ function demo() {
         if (auto && resting) later(IDLE_MS, startImport)
     }
 
-    /** The roll's new files again, for what the visitor chose; not mid-import. */
+    /** The roll's new files and both menus again, for what the visitor chose; not mid-import. */
     function recount() {
         if (flow.run?.run === "copying" || flow.roll?.roll !== "done")
             return publish(flow)
-        publish({ ...flow, run: null, roll: { ...flow.roll, new: current() } })
+        publish({ ...flow, run: null, ...read(current()) })
     }
 
     /** The suggested folder, then the camera roll read into it. */
