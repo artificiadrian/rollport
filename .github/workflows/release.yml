@@ -93,7 +93,8 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           # The pushed tag, so the files land on its release even if the
-          # version in tauri.conf.json was not raised to match.
+          # version in tauri.conf.json was not raised to match; the check job
+          # then fails, since the app would offer itself as that version.
           tagName: ${{ github.ref_name }}
           releaseName: Rollport ${{ github.ref_name }}
           releaseBody: Download the file for your system below. The builds are not signed yet; see the README for how to open them.
@@ -103,7 +104,9 @@ jobs:
           uploadPlainBinary: ${{ matrix.plain || false }}
 
   # Fails if a system is missing from latest.json, which two builds ending
-  # at once can cause. It writes nothing; run the missing build again.
+  # at once can cause, or if its version is not the tag's, which means
+  # tauri.conf.json was not raised. It writes nothing; run the missing build
+  # again, or raise the version and tag again.
   check:
     name: Check latest.json
     needs: build
@@ -121,3 +124,6 @@ jobs:
           jq -e '.platforms | has("darwin-aarch64") and has("darwin-x86_64")
             and has("windows-x86_64") and has("linux-x86_64")' latest.json ||
             { echo "::error::latest.json is missing a system. Run its build again."; exit 1; }
+          # Tags are v0.3.2; the manifest's version may or may not carry the v.
+          jq -e --arg tag "${TAG#v}" '(.version | ltrimstr("v")) == $tag' latest.json ||
+            { echo "::error::latest.json says version $(jq -r .version latest.json), but the tag is $TAG. Raise the version in tauri.conf.json and package.json to match, then tag again."; exit 1; }
