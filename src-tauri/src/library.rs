@@ -158,9 +158,31 @@ fn on_network(path: &Path) -> bool {
     }
 }
 
-#[cfg(not(any(target_os = "macos", windows)))]
-fn on_network(_: &Path) -> bool {
-    false
+/// The same question on Linux, by the file system the folder is on: NFS, or
+/// SMB through any of the kernel's three drivers. A share the desktop mounts
+/// through FUSE (gvfs) looks like any other FUSE disk here.
+#[cfg(target_os = "linux")]
+fn on_network(path: &Path) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+
+    // From linux/magic.h. libc names only the first two.
+    const NFS: u32 = 0x6969;
+    const SMB: u32 = 0x517b;
+    const SMB2: u32 = 0xfe53_4d42;
+    const CIFS: u32 = 0xff53_4d42;
+
+    let Ok(path) = std::ffi::CString::new(path.as_os_str().as_bytes()) else {
+        return false;
+    };
+    let mut info = std::mem::MaybeUninit::<libc::statfs>::uninit();
+
+    // SAFETY: `path` ends in NUL, and `info` is read only after statfs filled it.
+    // The type is a signed word whose width differs by architecture; the
+    // magic numbers are its low 32 bits.
+    unsafe {
+        libc::statfs(path.as_ptr(), info.as_mut_ptr()) == 0
+            && [NFS, SMB, SMB2, CIFS].contains(&(info.assume_init().f_type as u32))
+    }
 }
 
 pub struct Library(rusqlite::Connection);
@@ -204,8 +226,16 @@ impl Library {
         // WAL needs memory shared between the processes that open the file,
         // which a network file system does not give. The mode is kept in the
         // file, so a library moved onto a share is switched back on open.
-        let mode = if on_network(folder) { "DELETE" } else { "WAL" };
-        let _ = db.pragma_update(None, "journal_mode", mode);
+        // SQLite keeps WAL while another computer has the file open in it,
+        // and the two would then write past each other. A mode that cannot be
+        // set at all, as in a folder only to be read, changes nothing.
+        let network = on_network(folder);
+        let mode = if network { "DELETE" } else { "WAL" };
+        let set =
+            db.pragma_update_and_check(None, "journal_mode", mode, |row| row.get::<_, String>(0));
+        if network && set.is_ok_and(|now| now.eq_ignore_ascii_case("wal")) {
+            return Err("rollport-library.db is open on another computer. Quit Rollport there, then try again.".into());
+        }
 
         let version: i64 = db
             .pragma_query_value(None, "user_version", |row| row.get(0))

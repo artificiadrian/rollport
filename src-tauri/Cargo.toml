@@ -32,8 +32,8 @@ fs4 = "1.1.1"
 percent-encoding = "2.3.2"
 tauri-plugin-updater = "2.14.1"
 
-# Whether a folder sits on a network drive: statfs on macOS, the drive type on Windows.
-[target.'cfg(target_os = "macos")'.dependencies]
+# Whether a folder sits on a network drive: statfs on macOS and Linux, the drive type on Windows.
+[target.'cfg(unix)'.dependencies]
 libc = "0.2.189"
 
 [target.'cfg(windows)'.dependencies]
