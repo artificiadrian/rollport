@@ -391,8 +391,15 @@ pub enum Roll {
         /// every file is dated by when it was written on the phone, and
         /// Recently Deleted is not known.
         undated: Option<String>,
+        /// Edits and iCloud originals Photos lists that could not be read.
+        /// They are still on the phone, and a later reading may get them.
+        missed: usize,
     },
 }
+
+/// What a walk of the camera roll found: its files, why they are undated
+/// if they are, and how many edits and iCloud originals it could not read.
+pub type Walked = (Vec<Media>, Option<String>, usize);
 
 /// What a copy needs, taken under the lock when it starts.
 pub struct Import {
@@ -1152,6 +1159,9 @@ pub enum RollView {
         new: Batch,
         /// The files are dated by when they were written on the phone.
         undated: bool,
+        /// Edits and iCloud originals that could not be read: Up to date
+        /// cannot be said while they may be on the phone.
+        missed: usize,
         /// New files of each kind in the range, whatever the folder takes:
         /// what each choice under Media types would add. Edits are counted
         /// with their photo.
@@ -1755,20 +1765,21 @@ impl State {
         true
     }
 
-    /// A walk ended, with the camera roll and why it is undated, if it is.
+    /// A walk ended, with the camera roll, why it is undated if it is, and
+    /// what it missed.
     /// Answers whether to try again.
-    pub fn roll_read(
-        &mut self,
-        ticket: u64,
-        result: Result<(Vec<Media>, Option<String>), Need>,
-    ) -> bool {
+    pub fn roll_read(&mut self, ticket: u64, result: Result<Walked, Need>) -> bool {
         let Some(roll) = self.reading(ticket) else {
             return false;
         };
 
         match result {
-            Ok((media, undated)) => {
-                *roll = Roll::Done { media, undated };
+            Ok((media, undated, missed)) => {
+                *roll = Roll::Done {
+                    media,
+                    undated,
+                    missed,
+                };
 
                 // The window is about the next run now, unless the report is
                 // of this phone and left some: then its Continue is that run.
@@ -1828,7 +1839,7 @@ impl State {
             Some(Roll::Reading { announced, .. }) => {
                 hidden && announced.iter().any(|file| file == path)
             }
-            Some(Roll::Done { media, undated }) => {
+            Some(Roll::Done { media, undated, .. }) => {
                 (hidden || undated.is_none())
                     && media
                         .iter()
@@ -1924,7 +1935,7 @@ impl State {
 
         let (
             Some(Device::Ready { udid, version, .. }),
-            Some(Roll::Done { media, undated }),
+            Some(Roll::Done { media, undated, .. }),
             Folder::Known { path, facts },
         ) = (
             self.phone
@@ -2119,9 +2130,13 @@ impl State {
                 }),
                 None,
             ),
-            Some(Roll::Done { media, undated }) => {
+            Some(Roll::Done {
+                media,
+                undated,
+                missed,
+            }) => {
                 let fresh = self.fresh(media);
-                let view = self.done_view(media, undated.is_some(), &fresh, today);
+                let view = self.done_view(media, undated.is_some(), *missed, &fresh, today);
                 (Some(view), Some(fresh))
             }
         };
@@ -2182,6 +2197,7 @@ impl State {
         &self,
         media: &[Media],
         undated: bool,
+        missed: usize,
         fresh: &[&Media],
         today: chrono::NaiveDate,
     ) -> RollView {
@@ -2204,6 +2220,7 @@ impl State {
                 fresh.iter().copied().filter(|file| inside(file, takes)),
             )),
             undated,
+            missed,
             counts: counts(
                 fresh
                     .iter()
@@ -2795,6 +2812,7 @@ mod tests {
             Ok((
                 vec![media("/DCIM/a.JPG", 1)],
                 Some("Photos could not be read".into()),
+                0,
             )),
         );
         state.run = Some(Run::Finished(finished()));
@@ -2840,7 +2858,7 @@ mod tests {
     /// The reading that is waited for lands with this camera roll.
     fn read(state: &mut State, media: Vec<Media>) {
         let ticket = ticket(state);
-        state.roll_read(ticket, Ok((media, None)));
+        state.roll_read(ticket, Ok((media, None, 0)));
     }
 
     fn on(state: &State) -> Option<&str> {
@@ -2948,7 +2966,7 @@ mod tests {
 
             assert!(!state.roll_seen(old, 100, None));
             assert!(!state.roll_read(old, Err(Need::Unlock)));
-            assert!(!state.roll_read(old, Ok((Vec::new(), None))));
+            assert!(!state.roll_read(old, Ok((Vec::new(), None, 0))));
             assert!(!matches!(state.view().roll, Some(RollView::Done { .. })));
             assert!(state.reading(ticket(&state)).is_some());
         }
@@ -3947,7 +3965,7 @@ mod tests {
         let mut blocked = state(vec![phone("a")]);
         open(&mut blocked, folder(HashSet::new()));
         let at = ticket(&blocked);
-        blocked.roll_read(at, Ok((roll(), Some("Photos.sqlite is missing".into()))));
+        blocked.roll_read(at, Ok((roll(), Some("Photos.sqlite is missing".into()), 0)));
         samples.push(blocked);
 
         // Up to date, in a folder that has imported, between two days.
@@ -3972,8 +3990,14 @@ mod tests {
         let mut undated = state(vec![phone("a")]);
         open(&mut undated, takes_hidden());
         let at = ticket(&undated);
-        undated.roll_read(at, Ok((roll(), Some("Photos.sqlite is missing".into()))));
+        undated.roll_read(at, Ok((roll(), Some("Photos.sqlite is missing".into()), 0)));
         samples.push(undated);
+
+        let mut missed = state(vec![phone("a")]);
+        open(&mut missed, folder(HashSet::new()));
+        let at = ticket(&missed);
+        missed.roll_read(at, Ok((roll(), None, 2)));
+        samples.push(missed);
 
         let mut offered = ready(None);
         offered.found("9.9.9".into(), true);
@@ -4432,6 +4456,7 @@ mod tests {
                 Ok((
                     vec![media("/DCIM/100APPLE/IMG_0001.HEIC", 1)],
                     Some("Photos.sqlite: cannot open it".into()),
+                    0,
                 )),
             );
             state

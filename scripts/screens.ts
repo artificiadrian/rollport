@@ -87,6 +87,7 @@ const done = (
         newest: fresh ? newest : [],
     },
     undated: false,
+    missed: 0,
     counts: {
         photos: Math.floor(fresh / 2),
         livePhotos: Math.floor(fresh / 4),
@@ -479,6 +480,17 @@ const STATES: State[] = [
         {
             folder: imported({ takes: [...EVERYTHING, "hidden"] }),
             roll: { ...done(4210, 312), undated: true },
+        },
+    ),
+    state("ready-missed", "Two edits could not be read", {
+        roll: { ...done(4210, 312), missed: 2 },
+    }),
+    state(
+        "current-unseen",
+        "Nothing new, but Photos could not be read: not Up to date",
+        {
+            folder: imported({ takes: [...EVERYTHING, "hidden"] }),
+            roll: { ...done(4210, 0), undated: true },
         },
     ),
     state(

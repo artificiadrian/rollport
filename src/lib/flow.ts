@@ -45,6 +45,9 @@ export type Roll =
           /// The files are dated by when they were written on the phone:
           /// Photos' record could not be read.
           undated: boolean
+          /// Edits and iCloud originals that could not be read. They may
+          /// still be on the phone.
+          missed: number
           /// New files of each kind in the range, whatever the folder takes.
           /// Edits are counted with their photo.
           counts: Counts
@@ -770,6 +773,19 @@ export function screen(flow: Flow): Screen {
         !folder.takes.includes("hidden") &&
         roll.new.files > 0
 
+    // A reading that could not see everything cannot say everything is here:
+    // people delete from the iPhone once it says so. Without Photos, edits and
+    // iCloud originals are not looked for, and a screenshot is a photo.
+    const unseen =
+        roll?.roll !== "done"
+            ? null
+            : roll.undated
+              ? "Rollport could not read Photos on the iPhone."
+              : roll.missed > 0
+                ? `${count(roll.missed)} ${roll.missed === 1 ? "edit or iCloud original" : "edits or iCloud originals"} could not be read.`
+                : null
+    const nothingNew = roll?.roll === "done" && roll.new.files === 0
+
     // What the last run did outranks what the cable is doing now: pulling the
     // cable is the first thing anybody does once a copy finishes.
     if (run?.run === "finished")
@@ -779,7 +795,11 @@ export function screen(flow: Flow): Screen {
             roll,
             folder.free,
             installing(flow),
-            hiddenUnknown,
+            hiddenUnknown
+                ? "Cannot tell which photos are hidden."
+                : nothingNew && unseen
+                  ? "Check again before you delete anything from the iPhone."
+                  : null,
         )
 
     if (need) return { screen: "prompt", said: need }
@@ -832,6 +852,23 @@ export function screen(flow: Flow): Screen {
             },
         }
 
+    if (nothingNew && unseen)
+        return {
+            screen: "prompt",
+            said: {
+                art: "trouble",
+                ...(roll.undated && {
+                    links: troubleshooting("photos-unread"),
+                }),
+                title: "Cannot tell if everything is here",
+                detail: `${unseen} Check again before you delete anything from the iPhone.`,
+                reason: "",
+                status: null,
+                // Rust refuses to look again while an update installs.
+                ...(!installing(flow) && { again: true as const }),
+            },
+        }
+
     if (roll.new.files === 0) {
         const last = folder.lastImport
 
@@ -873,12 +910,14 @@ export function screen(flow: Flow): Screen {
                       text: "Could not read Photos: files are dated as saved, and Recently Deleted comes along.",
                       again: true,
                   }
-                : folder.network
-                  ? {
-                        tone: "note",
-                        text: "On a network drive, a dropped connection stops the import. You can go on later.",
-                    }
-                  : null,
+                : unseen
+                  ? { tone: "note", text: unseen, again: true }
+                  : folder.network
+                    ? {
+                          tone: "note",
+                          text: "On a network drive, a dropped connection stops the import. You can go on later.",
+                      }
+                    : null,
     }
 }
 
@@ -931,13 +970,14 @@ function installing(flow: Flow) {
 
 /// What the last run did: a short title, then what happened and what it
 /// cost, then what is left or what went wrong; and the one thing to do next.
+/// `doubt` is why the camera roll must be read again before anything else.
 function report(
     run: Report,
     source: Source,
     roll: Roll | null,
     free: number,
     blocked: boolean,
-    hiddenUnknown: boolean,
+    doubt: string | null,
 ): Extract<Screen, { screen: "done" }> {
     const { imported, trouble, bytes, seconds } = run
     const left = roll?.roll === "done" ? roll.new.items : null
@@ -949,11 +989,8 @@ function report(
     const cost = imported > 0 ? `${size(bytes)} in ${elapsed(seconds)}. ` : ""
 
     const after =
-        hiddenUnknown && chosen?.state === "ready"
-            ? ({
-                  next: "rescan",
-                  after: "Cannot tell which photos are hidden.",
-              } as const)
+        doubt && chosen?.state === "ready"
+            ? ({ next: "rescan", after: doubt } as const)
             : following(chosen, left, failed, unfinished, imported > 0)
     // Rust refuses both while an update installs.
     const next = {

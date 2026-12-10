@@ -40,11 +40,17 @@ const phone = iphone
 const ready = listed(phone)
 const missing: Source = { source: "missing" }
 
-const read = (fresh: number, bytes?: number, undated = false): Roll => ({
+const read = (
+    fresh: number,
+    bytes?: number,
+    undated = false,
+    missed = 0,
+): Roll => ({
     roll: "done",
     all: batch(fresh + 100),
     new: batch(fresh, bytes),
     undated,
+    missed,
     counts: kinds(fresh),
     hidden: 0,
 })
@@ -95,6 +101,14 @@ describe("the report's button and the line under it", () => {
                 roll: read(3, 300, true),
             }),
             { next: "rescan", after: "Cannot tell which photos are hidden." },
+        ],
+        [
+            "nothing left, but edits could not be read: look again first",
+            flow({ run: finished(), roll: read(0, 0, false, 2) }),
+            {
+                next: "rescan",
+                after: "Check again before you delete anything from the iPhone.",
+            },
         ],
         [
             "a stopped run waits for the count, with Continue shown",
@@ -538,6 +552,34 @@ describe("which screen wins", () => {
         const shown = screen(flow({ roll: read(3, undefined, true) }))
         assert.ok(shown.screen === "prompt")
         assert.match(shown.said.title, /hidden/)
+    })
+
+    test("nothing new, but Photos unread: never Up to date", () => {
+        const shown = screen(
+            flow({
+                roll: read(0, 0, true),
+                folder: { ...known, takes: ["screenshots", "hidden"] },
+            }),
+        )
+        assert.ok(shown.screen === "prompt")
+        assert.equal(shown.said.title, "Cannot tell if everything is here")
+        assert.equal(shown.said.again, true)
+    })
+
+    test("nothing new, but edits unread: never Up to date", () => {
+        const shown = screen(flow({ roll: read(0, 0, false, 1) }))
+        assert.ok(shown.screen === "prompt")
+        assert.match(shown.said.detail, /^1 edit or iCloud original could not/)
+    })
+
+    test("edits that could not be read are said under Import", () => {
+        const shown = screen(flow({ roll: read(3, undefined, false, 2) }))
+        assert.ok(shown.screen === "ready")
+        assert.equal(
+            shown.warning?.text,
+            "2 edits or iCloud originals could not be read.",
+        )
+        assert.equal(shown.warning?.again, true)
     })
 
     test("nothing new and never imported: no last import is named", () => {

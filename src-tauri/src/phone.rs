@@ -33,7 +33,7 @@ use crate::{
     said,
     state::{
         Batch, Device, Devices, End, Kind, MUTATIONS, Media, Need, Print, Progress, Report,
-        Settings, Trouble, check_name, extension, here, portable, render, stem,
+        Settings, Trouble, Walked, check_name, extension, here, portable, render, stem,
     },
     with,
 };
@@ -147,12 +147,9 @@ pub async fn thumbnail(udid: &str, path: &str) -> Result<Vec<u8>, String> {
 /// keeps under /PhotoData, with what each weighs and when it was taken.
 /// Photos' own record is read over a second connection while the walk runs:
 /// the walk waits on round trips, the copy of the database on bandwidth.
-/// Also why the files are undated, when Photos' record could not be read.
-pub async fn walk(
-    app: &AppHandle,
-    udid: &str,
-    ticket: u64,
-) -> Result<(Vec<Media>, Option<String>), Need> {
+/// Also why the files are undated, when Photos' record could not be read, and
+/// how many edits and originals it lists could not be read.
+pub async fn walk(app: &AppHandle, udid: &str, ticket: u64) -> Result<Walked, Need> {
     // A walk that failed or was replaced has no use for the dates, and the
     // database is hundreds of megabytes on the same cable.
     let failed = AtomicBool::new(false);
@@ -201,29 +198,29 @@ pub async fn walk(
     mark_live_videos(&mut media);
 
     // Edits and iCloud's originals are files of their own outside /DCIM.
-    // Without them the import still stands, and a later one takes them.
-    let mut skipped = 0;
+    // Without them the import still stands, and a later one takes them; the
+    // window says how many it missed, so it never calls the folder up to date.
+    let mut missed = 0;
     if let Ok(known) = &known {
-        match beside(udid, &media, known, &wanted).await {
-            Ok((_, missed)) if missed > 0 && locked().await => return Err(Need::Unlock),
-            Ok((found, missed)) => {
-                media.extend(found);
-                skipped = missed;
-            }
-            Err(Need::Unlock) => return Err(Need::Unlock),
-            Err(_) if locked().await => return Err(Need::Unlock),
-            Err(reason) => crate::note(
+        let (found, unread, why) = beside(udid, &media, known, &wanted).await?;
+        if unread > 0 && locked().await {
+            return Err(Need::Unlock);
+        }
+        if let Some(reason) = why {
+            crate::note(
                 app,
                 &format!("cannot read the edits or iCloud's originals: {reason}"),
-            ),
+            );
         }
+        media.extend(found);
+        missed = unread;
     }
 
     // How long each part took, so a slow reading can be told apart in a log.
     crate::note(
         app,
         &format!(
-            "read {} files: the walk {:.1}s, Photos.sqlite {} MB in {:.1}s and {} tries, all {:.1}s, {skipped} edits or originals unreadable",
+            "read {} files: the walk {:.1}s, Photos.sqlite {} MB in {:.1}s and {} tries, all {:.1}s, {missed} edits or originals unreadable",
             media.len(),
             walking.as_secs_f64(),
             copied.bytes >> 20,
@@ -233,7 +230,7 @@ pub async fn walk(
         ),
     );
 
-    Ok((media, undated))
+    Ok((media, undated, missed))
 }
 
 /// What `call` answers, or None when the file or folder is not on the phone.
@@ -254,13 +251,14 @@ async fn if_there<T>(
 /// Photos' render of each edited file, and the originals iCloud keeps on the
 /// phone, as far as they are there yet: Photos lists an edit before it is
 /// rendered, and an original before its file has arrived. Also how many could
-/// not be read: one that will not answer is left out, not every one.
+/// not be read, and why, when the phone stopped answering: what was found by
+/// then stands, and the rest go unasked. Only a locked phone is an error.
 async fn beside(
     udid: &str,
     media: &[Media],
     known: &HashMap<String, Known>,
     wanted: &(dyn Fn() -> bool + Sync),
-) -> Result<(Vec<Media>, usize), Need> {
+) -> Result<(Vec<Media>, usize, Option<String>), Need> {
     let edited: Vec<&Media> = media
         .iter()
         .filter(|file| {
@@ -274,29 +272,36 @@ async fn beside(
         .iter()
         .filter(|(_, known)| matches!(known, Known::Kept { .. }))
         .collect();
-    if edited.is_empty() && kept.is_empty() {
-        return Ok((Vec::new(), 0));
+    // Those not yet answered.
+    let mut left = edited.len() + kept.len();
+    if left == 0 {
+        return Ok((Vec::new(), 0, None));
     }
 
-    let mut afc = files_of(udid).await?;
+    let mut afc = match files_of(udid).await {
+        Ok(afc) => afc,
+        Err(Need::Unlock) => return Err(Need::Unlock),
+        Err(reason) => return Ok((Vec::new(), left, Some(reason.to_string()))),
+    };
     let mut found = Vec::new();
     let mut skipped = 0;
 
     for original in edited {
         if !wanted() {
-            return Ok((Vec::new(), 0));
+            return Ok((Vec::new(), 0, None));
         }
         match edits(&mut afc, original).await {
             Ok(edits) => found.extend(edits),
             Err(Fault::Refused(_)) => skipped += 1,
-            // Every later question would wait as long, or fail the same way.
-            Err(fault) => return Err(fault.into()),
+            // Every later question would wait as long.
+            Err(Fault::Silent(reason)) => return Ok((found, skipped + left, Some(reason))),
         }
+        left -= 1;
     }
 
     for (path, known) in kept {
         if !wanted() {
-            return Ok((Vec::new(), 0));
+            return Ok((Vec::new(), 0, None));
         }
         let Known::Kept {
             taken,
@@ -320,11 +325,12 @@ async fn beside(
             }),
             Ok(None) => {}
             Err(Fault::Refused(_)) => skipped += 1,
-            Err(fault) => return Err(fault.into()),
+            Err(Fault::Silent(reason)) => return Ok((found, skipped + left, Some(reason))),
         }
+        left -= 1;
     }
 
-    Ok((found, skipped))
+    Ok((found, skipped, None))
 }
 
 /// Photos' render of one edited file: FullSizeRender.jpg, .heic or .mov,
