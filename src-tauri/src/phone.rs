@@ -1005,6 +1005,12 @@ pub struct Job {
     /// The disk refused a file for its size: FAT32 holds none over 4 GB, so
     /// a later one that large stays on the phone without being fetched.
     too_large: AtomicBool,
+    /// The files of each photo that has more than one, by `Media::owner`: a
+    /// Live Photo's still and clip, a photo and its edits.
+    partners: HashMap<String, Vec<usize>>,
+    /// The suffix each such photo's files are named with, once one of them
+    /// has a name.
+    suffixes: Mutex<HashMap<String, usize>>,
 }
 
 impl Job {
@@ -1015,6 +1021,12 @@ impl Job {
         files: Vec<Media>,
         cancel: Arc<AtomicBool>,
     ) -> Job {
+        let mut partners: HashMap<String, Vec<usize>> = HashMap::new();
+        for (index, file) in files.iter().enumerate() {
+            partners.entry(file.owner()).or_default().push(index);
+        }
+        partners.retain(|_, files| files.len() > 1);
+
         Job {
             udid: udid.to_string(),
             destination: destination.to_path_buf(),
@@ -1025,11 +1037,61 @@ impl Job {
             streamed: AtomicU64::new(0),
             held: Mutex::new(0),
             too_large: AtomicBool::new(false),
+            partners,
+            suffixes: Mutex::default(),
         }
     }
 
     fn stopped(&self) -> bool {
         self.cancel.load(Ordering::Relaxed)
+    }
+
+    /// A name for this file that nothing else has taken, as `claim` finds
+    /// one, with the suffix of the other files of its photo: other apps take
+    /// a still and its clip for a pair only while their names match. The
+    /// first of them to get a name takes the first suffix free for them all.
+    fn claim(&self, file: &Media, target: PathBuf) -> Result<PathBuf, Failed> {
+        let owner = file.owner();
+        let Some(partners) = self.partners.get(&owner) else {
+            return claim(target);
+        };
+
+        // Picked and taken in one step: two photos that want the same names
+        // would otherwise each take half of them.
+        let mut suffixes = self.suffixes.lock().unwrap_or_else(|e| e.into_inner());
+
+        if let Some(&n) = suffixes.get(&owner) {
+            // Something outside this run took it since: the file lands apart
+            // from its pair rather than not at all.
+            return match take(suffixed(&target, n))? {
+                Some(name) => Ok(name),
+                None => claim(target),
+            };
+        }
+
+        let others: Vec<(PathBuf, &Media)> = partners
+            .iter()
+            .map(|&index| &self.files[index])
+            .filter(|other| other.path != file.path)
+            .map(|other| {
+                let rendered = render(&self.layout, &other.name, other.taken.naive_local());
+                (self.destination.join(rendered), other)
+            })
+            .collect();
+
+        for n in 0.. {
+            // A partner from an earlier run, already on disk, is no obstacle.
+            let free = others.iter().all(|(name, other)| {
+                let name = suffixed(name, n);
+                !name.exists() || may_hold(&name, other)
+            });
+            if free && let Some(name) = take(suffixed(&target, n))? {
+                suffixes.insert(owner, n);
+                return Ok(name);
+            }
+        }
+
+        unreachable!()
     }
 }
 
@@ -1727,7 +1789,7 @@ pub async fn copy(afc: &mut AfcClient, file: &Media, job: &Job) -> Result<Copied
     }
 
     // Only a whole file gets the real name.
-    let target = claim(target)?;
+    let target = job.claim(file, target)?;
 
     // A rename refused for a moment, as Windows does while a scanner has the
     // file open, is tried again here, so the file is not fetched again; one
@@ -1896,45 +1958,48 @@ impl Drop for Claim<'_> {
     }
 }
 
-/// A name nothing else has taken, suffixed _1, _2 and so on. Taken by making
-/// the file, not by finding the name free: two workers asking the same question
-/// a moment apart both hear yes, and the second one lands on the first one's
-/// photo. Creating it is the question and the answer in one step.
+/// A name nothing else has taken, suffixed _1, _2 and so on.
 pub fn claim(target: PathBuf) -> Result<PathBuf, Failed> {
-    let stem = target
-        .file_stem()
-        .unwrap_or_default()
-        .to_string_lossy()
-        .into_owned();
-    let extension = target.extension().map(|e| e.to_string_lossy().into_owned());
-
     for n in 0.. {
-        let candidate = match n {
-            0 => target.clone(),
-            n => {
-                let mut name = format!("{stem}_{n}");
-
-                if let Some(extension) = &extension {
-                    name.push('.');
-                    name.push_str(extension);
-                }
-
-                target.with_file_name(name)
-            }
-        };
-
-        match fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&candidate)
-        {
-            Ok(_) => return Ok(candidate),
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(e) => return Err(e).on_disk("cannot write the file"),
+        if let Some(name) = take(suffixed(&target, n))? {
+            return Ok(name);
         }
     }
 
     unreachable!()
+}
+
+/// The name, or None when something else has it. Taken by making the file,
+/// not by finding the name free: two workers asking the same question a
+/// moment apart both hear yes, and the second one lands on the first one's
+/// photo. Creating it is the question and the answer in one step.
+fn take(name: PathBuf) -> Result<Option<PathBuf>, Failed> {
+    match fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&name)
+    {
+        Ok(_) => Ok(Some(name)),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(None),
+        Err(e) => Err(e).on_disk("cannot write the file"),
+    }
+}
+
+/// The name with `_n` before its extension: the n-th to want it. The first
+/// keeps it as it is.
+fn suffixed(target: &Path, n: usize) -> PathBuf {
+    if n == 0 {
+        return target.to_path_buf();
+    }
+
+    let mut name = target.file_stem().unwrap_or_default().to_os_string();
+    name.push(format!("_{n}"));
+    if let Some(extension) = target.extension() {
+        name.push(".");
+        name.push(extension);
+    }
+
+    target.with_file_name(name)
 }
 
 pub const RETRY: Duration = Duration::from_secs(1);
@@ -2508,6 +2573,81 @@ mod tests {
             claim(dir.join(wanted)).unwrap();
             assert_eq!(claim(dir.join(wanted)).unwrap(), dir.join(second));
         }
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// A Live Photo's still and clip keep one name, whichever of the two
+    /// finds its own taken, also when two Live Photos of one name arrive in
+    /// the same run (the camera starts again at IMG_0001 after IMG_9999).
+    #[test]
+    fn a_live_photo_keeps_one_name_when_one_is_taken() {
+        let dir = std::env::temp_dir().join(format!("rollport-pair-{}", std::process::id()));
+        let named = |job: &Job, file: &Media| {
+            let name = job.claim(file, dir.join(&file.name)).unwrap();
+            name.file_name().unwrap().to_string_lossy().into_owned()
+        };
+        let pair = |folder: &str| {
+            [
+                tallied("IMG_0001.HEIC", Kind::LivePhoto),
+                tallied("IMG_0001.MOV", Kind::LiveVideo),
+            ]
+            .map(|file| Media {
+                path: file.path.replace("100APPLE", folder),
+                ..file
+            })
+        };
+
+        for (taken, first) in [("IMG_0001.MOV", 0), ("IMG_0001.HEIC", 1)] {
+            let _ = fs::remove_dir_all(&dir);
+            fs::create_dir_all(&dir).unwrap();
+            // Something else, of another size.
+            fs::write(dir.join(taken), [0; 7]).unwrap();
+
+            let files = pair("100APPLE");
+            let job = Job::new("", &dir, "{name}", files.to_vec(), Arc::default());
+            let second = 1 - first;
+            assert_eq!(
+                named(&job, &files[first]),
+                files[first].name.replace(".", "_1.")
+            );
+            assert_eq!(
+                named(&job, &files[second]),
+                files[second].name.replace(".", "_1.")
+            );
+        }
+
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let [a_still, a_clip] = pair("100APPLE");
+        let [b_still, b_clip] = pair("110APPLE");
+        let all = vec![
+            a_still.clone(),
+            a_clip.clone(),
+            b_still.clone(),
+            b_clip.clone(),
+        ];
+        let job = Job::new("", &dir, "{name}", all, Arc::default());
+        assert_eq!(named(&job, &a_still), "IMG_0001.HEIC");
+        assert_eq!(named(&job, &b_clip), "IMG_0001_1.MOV");
+        assert_eq!(named(&job, &a_clip), "IMG_0001.MOV");
+        assert_eq!(named(&job, &b_still), "IMG_0001_1.HEIC");
+
+        // The still is already in the folder from a run that was not
+        // recorded: the clip lands beside it.
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let [still, clip] = pair("100APPLE");
+        fs::write(dir.join(&still.name), [0; 1]).unwrap();
+        stamp(&dir.join(&still.name), still.taken).unwrap();
+        let job = Job::new(
+            "",
+            &dir,
+            "{name}",
+            vec![still, clip.clone()],
+            Arc::default(),
+        );
+        assert_eq!(named(&job, &clip), "IMG_0001.MOV");
 
         let _ = fs::remove_dir_all(&dir);
     }
