@@ -674,6 +674,14 @@ pub fn read_photos(path: &Path) -> rusqlite::Result<HashMap<String, Known>> {
         table = "ZGENERICASSET";
         asset = columns(table)?;
     }
+    // Except which photos are hidden: read as empty, every hidden photo would
+    // be imported into a folder that leaves the Hidden album on the iPhone.
+    // Unread, Photos says nothing, and the window asks before importing.
+    if !asset.contains("ZHIDDEN") {
+        return Err(rusqlite::Error::InvalidColumnName(format!(
+            "{table}.ZHIDDEN"
+        )));
+    }
     let extra = columns("ZADDITIONALASSETATTRIBUTES")?;
     let joined = extra.contains("ZASSET");
 
@@ -2772,7 +2780,8 @@ mod tests {
                  (7, 'DCIM/100APPLE', 'IMG_0007.HEIC', 810000000, 0, 'b', 2, 0, 0),
                  (8, 'DCIM/100APPLE', 'IMG_0008.MP4', 810000000, 0, NULL, 0, 103, 0);
              INSERT INTO ZADDITIONALASSETATTRIBUTES VALUES
-                 (1, 1, 32400), (2, 2, 3600), (3, 3, NULL), (4, 4, 3600);",
+                 (1, 1, 32400), (2, 2, 3600), (3, 3, NULL), (4, 4, 3600);
+             ALTER TABLE ZASSET ADD COLUMN ZHIDDEN INTEGER;",
         )
         .unwrap();
         path
@@ -2794,7 +2803,8 @@ mod tests {
                  ZFILENAME VARCHAR, ZDATECREATED TIMESTAMP);
              CREATE TABLE ZADDITIONALASSETATTRIBUTES (Z_PK INTEGER PRIMARY KEY,
                  ZASSET INTEGER, ZTIMEZONEOFFSET INTEGER);
-             INSERT INTO ZASSET VALUES (1, 'DCIM/100APPLE', 'IMG_0001.HEIC', 810000000);",
+             INSERT INTO ZASSET VALUES (1, 'DCIM/100APPLE', 'IMG_0001.HEIC', 810000000);
+             ALTER TABLE ZASSET ADD COLUMN ZHIDDEN INTEGER;",
         )
         .unwrap();
         // As the phone has them: the database and its -wal, no -shm.
@@ -2887,6 +2897,30 @@ mod tests {
 
     /// Before iOS 14 the table was ZGENERICASSET, and an old database lacks
     /// columns a new one has. What it has is still read.
+    /// Read as empty, a missing Hidden column would import every hidden photo
+    /// into a folder that leaves them on the iPhone.
+    #[test]
+    fn photos_without_a_hidden_column_is_not_read() {
+        let dir =
+            std::env::temp_dir().join(format!("rollport-unhidden-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("Photos.sqlite");
+        rusqlite::Connection::open(&path)
+            .unwrap()
+            .execute_batch(
+                "CREATE TABLE ZGENERICASSET (Z_PK INTEGER PRIMARY KEY, ZDIRECTORY VARCHAR,
+                     ZFILENAME VARCHAR, ZDATECREATED TIMESTAMP);
+                 INSERT INTO ZGENERICASSET VALUES
+                     (1, 'DCIM/100APPLE', 'IMG_0001.HEIC', 810000000);",
+            )
+            .unwrap();
+
+        let read = read_photos(&path);
+        let _ = fs::remove_dir_all(&dir);
+        assert!(read.is_err());
+    }
+
     #[test]
     fn an_older_iphones_photos_still_dates_its_files() {
         let dir = std::env::temp_dir().join(format!("rollport-old-test-{}", std::process::id()));
@@ -2900,7 +2934,8 @@ mod tests {
                      ZFILENAME VARCHAR, ZDATECREATED TIMESTAMP, ZKINDSUBTYPE INTEGER,
                      ZHASADJUSTMENTS INTEGER);
                  INSERT INTO ZGENERICASSET VALUES
-                     (1, 'DCIM/100APPLE', 'IMG_0001.PNG', 810000000, 10, 1);",
+                     (1, 'DCIM/100APPLE', 'IMG_0001.PNG', 810000000, 10, 1);
+                 ALTER TABLE ZGENERICASSET ADD COLUMN ZHIDDEN INTEGER;",
             )
             .unwrap();
 
@@ -2942,7 +2977,8 @@ mod tests {
                      (3, 'PhotoData/CPLAssets/group7', 'E5F6.JPG', 810000000, 0),
                      (4, 'PhotoData/Sync/100SYNCD', 'IMG_0001.JPG', 810000000, 1);
                  INSERT INTO ZADDITIONALASSETATTRIBUTES VALUES
-                     (1, 1, 'IMG_1234.JPG'), (2, 2, NULL);",
+                     (1, 1, 'IMG_1234.JPG'), (2, 2, NULL);
+                 ALTER TABLE ZASSET ADD COLUMN ZHIDDEN INTEGER;",
             )
             .unwrap();
 
@@ -2982,7 +3018,8 @@ mod tests {
                      (4, 'PhotoData/CPLAssets/group1', 'D4.JPG', 810000000, 1);
                  INSERT INTO ZADDITIONALASSETATTRIBUTES VALUES
                      (1, 1, 'what?.jpg'), (2, 2, '2024:05:01 party.jpg'),
-                     (3, 3, '../../outside.jpg'), (4, 4, '...');",
+                     (3, 3, '../../outside.jpg'), (4, 4, '...');
+                 ALTER TABLE ZASSET ADD COLUMN ZHIDDEN INTEGER;",
             )
             .unwrap();
 
