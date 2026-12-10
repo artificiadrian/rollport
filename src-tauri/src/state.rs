@@ -1608,6 +1608,13 @@ impl State {
     /// yet: then the folder in use is everybody's.
     /// Answers the folder to read.
     fn take(&mut self, udid: String) -> Option<PathBuf> {
+        // A range belongs to one run, and another phone is another run: a
+        // range set for the last one would leave this one's photos behind.
+        // Only the report of this phone carries it on, into its Continue.
+        if !matches!(&self.run, Some(Run::Finished(report)) if report.udid == udid) {
+            self.range = Range::Everything;
+        }
+
         let key = phone_key(&udid);
         // A folder chosen by hand a moment ago is this phone's from now on.
         if std::mem::take(&mut self.picked)
@@ -2643,6 +2650,31 @@ mod tests {
         assert!(
             matches!(state.range, Range::Between { from, to } if from == day(4) && to == day(11))
         );
+    }
+
+    /// A range belongs to one run: another phone starts at Any date, and the
+    /// Continue of a run that left some goes on with it.
+    #[test]
+    fn a_range_stays_with_its_run() {
+        // The days of the photo `start` copies.
+        let day = |d| chrono::NaiveDate::from_ymd_opt(2026, 9, d).unwrap();
+        let week = Range::Between {
+            from: day(1),
+            to: day(7),
+        };
+
+        let mut switched = state(vec![phone("a"), phone("b")]);
+        open(&mut switched, folder(HashSet::new()));
+        switched.set_range(week);
+        switched.choose_device("b".into());
+        assert!(switched.range == Range::Everything);
+
+        let mut replugged = state(vec![phone("a")]);
+        replugged.set_range(week);
+        pulled(&mut replugged, End::Stopped);
+        replugged.heard(listed(vec![phone("a")]));
+        assert_eq!(on(&replugged), Some("a"));
+        assert!(replugged.range == week);
     }
 
     /// A run that ended changed what is new. What was new before it would
