@@ -1005,12 +1005,20 @@ pub struct Job {
     /// The disk refused a file for its size: FAT32 holds none over 4 GB, so
     /// a later one that large stays on the phone without being fetched.
     too_large: AtomicBool,
-    /// The files of each photo that has more than one, by `Media::owner`: a
-    /// Live Photo's still and clip, a photo and its edits.
-    partners: HashMap<String, Vec<usize>>,
-    /// The suffix each such photo's files are named with, once one of them
-    /// has a name.
-    suffixes: Mutex<HashMap<String, usize>>,
+    /// Each photo with more than one file, by `Media::owner`: a Live
+    /// Photo's still and clip, a photo and its edits. One lock for all of
+    /// them: two photos that want the same names would otherwise each take
+    /// half of them.
+    photos: Mutex<HashMap<String, Photo>>,
+}
+
+/// The files of one photo in a run, and the suffix they are named with once
+/// one of them has a name: other apps take a still and its clip for a pair
+/// only while their names match.
+struct Photo {
+    /// Where they are in `Job::files`.
+    files: Vec<usize>,
+    suffix: Option<usize>,
 }
 
 impl Job {
@@ -1021,11 +1029,18 @@ impl Job {
         files: Vec<Media>,
         cancel: Arc<AtomicBool>,
     ) -> Job {
-        let mut partners: HashMap<String, Vec<usize>> = HashMap::new();
+        let mut photos: HashMap<String, Photo> = HashMap::new();
         for (index, file) in files.iter().enumerate() {
-            partners.entry(file.owner()).or_default().push(index);
+            photos
+                .entry(file.owner())
+                .or_insert(Photo {
+                    files: Vec::new(),
+                    suffix: None,
+                })
+                .files
+                .push(index);
         }
-        partners.retain(|_, files| files.len() > 1);
+        photos.retain(|_, photo| photo.files.len() > 1);
 
         Job {
             udid: udid.to_string(),
@@ -1037,8 +1052,7 @@ impl Job {
             streamed: AtomicU64::new(0),
             held: Mutex::new(0),
             too_large: AtomicBool::new(false),
-            partners,
-            suffixes: Mutex::default(),
+            photos: Mutex::new(photos),
         }
     }
 
@@ -1047,20 +1061,16 @@ impl Job {
     }
 
     /// A name for this file that nothing else has taken, as `claim` finds
-    /// one, with the suffix of the other files of its photo: other apps take
-    /// a still and its clip for a pair only while their names match. The
-    /// first of them to get a name takes the first suffix free for them all.
+    /// one, with the suffix of the other files of its photo. The first of
+    /// them to get a name takes the first suffix free for them all.
     fn claim(&self, file: &Media, target: PathBuf) -> Result<PathBuf, Failed> {
-        let owner = file.owner();
-        let Some(partners) = self.partners.get(&owner) else {
+        let mut photos = self.photos.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(photo) = photos.get_mut(&file.owner()) else {
+            drop(photos);
             return claim(target);
         };
 
-        // Picked and taken in one step: two photos that want the same names
-        // would otherwise each take half of them.
-        let mut suffixes = self.suffixes.lock().unwrap_or_else(|e| e.into_inner());
-
-        if let Some(&n) = suffixes.get(&owner) {
+        if let Some(n) = photo.suffix {
             // Something outside this run took it since: the file lands apart
             // from its pair rather than not at all.
             return match take(suffixed(&target, n))? {
@@ -1069,7 +1079,8 @@ impl Job {
             };
         }
 
-        let others: Vec<(PathBuf, &Media)> = partners
+        let others: Vec<(PathBuf, &Media)> = photo
+            .files
             .iter()
             .map(|&index| &self.files[index])
             .filter(|other| other.path != file.path)
@@ -1086,7 +1097,7 @@ impl Job {
                 !name.exists() || may_hold(&name, other)
             });
             if free && let Some(name) = take(suffixed(&target, n))? {
-                suffixes.insert(owner, n);
+                photo.suffix = Some(n);
                 return Ok(name);
             }
         }
