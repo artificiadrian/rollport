@@ -98,24 +98,59 @@ function demo() {
     const DAY = 86_400_000
     const SPAN = 210
 
-    /** The share of the new days a range reaches, as Rust counts by day. */
-    function reach(range: Range): number {
+    // Before them, already in the folder: 4,210 more over the six years before.
+    const OLDER_PHOTOS = 4034
+    const OLDER_VIDEOS = 176
+    const OLDER_BYTES = 11.7 * GB
+    const OLDER_TOTAL = OLDER_PHOTOS + OLDER_VIDEOS
+    const OLDER_SPAN = 6 * 365
+
+    /**
+     * The share of the days from `newer` to `older` days ago that a range
+     * reaches, as Rust counts by day.
+     */
+    function reach(range: Range, newer: number, older: number): number {
         if (range.range === "everything") return 1
-        if (range.range === "last") return Math.min(range.days / SPAN, 1)
         const today = Date.now()
-        const from = Math.max(Date.parse(range.from), today - SPAN * DAY)
-        const to = Math.min(Date.parse(range.to) + DAY, today)
-        return Math.max(to - from, 0) / (SPAN * DAY)
+        const [from, to] =
+            range.range === "last"
+                ? [today - range.days * DAY, today]
+                : [Date.parse(range.from), Date.parse(range.to) + DAY]
+        const start = Math.max(from, today - older * DAY)
+        const end = Math.min(to, today - newer * DAY)
+        return Math.max(end - start, 0) / ((older - newer) * DAY)
     }
 
-    /** Everything the folder takes in: what the camera roll holds. */
-    const ALL: Batch = {
-        files: 4522,
-        items: 4522,
-        bytes: 15.8e9,
-        kinds: kinds(4522 - 190, 190),
-        edits: 0,
-        newest: ["sunset", "lake", "city"].map(print),
+    /**
+     * Everything the camera roll holds for a range and kinds, new or already
+     * in the folder: what Up to date counts.
+     */
+    function whole(range: Range, takes: Takes): Batch {
+        const fresh = wanted(range, takes)
+        const share = reach(range, SPAN, SPAN + OLDER_SPAN)
+        const photos = takes.includes("photos")
+            ? Math.round(OLDER_PHOTOS * share)
+            : 0
+        const videos = takes.includes("videos")
+            ? Math.round(OLDER_VIDEOS * share)
+            : 0
+        const older = photos + videos
+        return {
+            files: fresh.files + older,
+            items: fresh.items + older,
+            bytes: fresh.bytes + (OLDER_BYTES * older) / OLDER_TOTAL,
+            kinds: kinds(
+                fresh.kinds.photos + photos,
+                fresh.kinds.videos + videos,
+            ),
+            edits: 0,
+            newest:
+                fresh.files > 0
+                    ? fresh.newest
+                    : older > 0
+                      ? ["forest", "beach", "dunes"].map(print)
+                      : [],
+        }
     }
 
     /** The date ranges Options offers, with what each brings (PRESETS in state.rs). */
@@ -134,7 +169,7 @@ function demo() {
 
     /** What is new for a range and a choice of kinds (Takes in state.rs). */
     function wanted(range: Range, takes: Takes): Batch {
-        const share = reach(range)
+        const share = reach(range, 0, SPAN)
         const photos = takes.includes("photos") ? Math.round(PHOTOS * share) : 0
         const videos = takes.includes("videos") ? Math.round(VIDEOS * share) : 0
         const files = photos + videos
@@ -176,10 +211,10 @@ function demo() {
         }
     }
 
-    /** How many of the new files a stopped import already copied. */
+    /** How many of the new files imports have copied since the demo refilled the roll. */
     let copied = 0
 
-    /** What is new now for a range and kinds, less what a stopped import copied. */
+    /** What is new now for a range and kinds, less what imports copied. */
     function fresh(range: Range, takes: Takes): Batch {
         const batch = wanted(range, takes)
         return left(batch, Math.min(copied, batch.files))
@@ -204,7 +239,7 @@ function demo() {
         return {
             roll: {
                 roll: "done",
-                all: ALL,
+                all: whole(flow.range, takes()),
                 new: batch,
                 undated: false,
                 missed: 0,
@@ -230,7 +265,7 @@ function demo() {
         },
         roll: {
             roll: "done",
-            all: ALL,
+            all: whole({ range: "everything" }, EVERYTHING),
             new: wanted({ range: "everything" }, EVERYTHING),
             undated: false,
             missed: 0,
@@ -306,8 +341,16 @@ function demo() {
     function finished(imported: number, stopped: boolean, batch: Batch): Flow {
         return {
             ...flow,
-            // As Rust: the folder now holds what landed, so less is new.
+            // As Rust: the folder now holds what landed, so less is new, and
+            // it last took something now.
             ...read(left(batch, imported)),
+            folder:
+                flow.folder.folder === "known" && imported > 0
+                    ? {
+                          ...flow.folder,
+                          lastImport: Math.floor(Date.now() / 1000),
+                      }
+                    : flow.folder,
             run: {
                 run: "finished",
                 imported,
@@ -392,12 +435,21 @@ function demo() {
             100,
             (share) => ({ ...flow, run: copying(share, batch) }),
             () => {
-                // All of it is in the folder: the demo's next look finds 312 new again.
-                copied = 0
+                copied += batch.files
                 publish(finished(batch.files, false, batch))
-                if (auto) later(REST_MS, rescan)
+                if (auto) later(REST_MS, refill)
             },
         )
+    }
+
+    /**
+     * The demo's own next look, after an import it started by itself: the
+     * 312 are new again, so it always has an import to show. A visitor's
+     * Check again finds what the app would.
+     */
+    function refill() {
+        copied = 0
+        rescan()
     }
 
     function rescan() {
@@ -415,6 +467,7 @@ function demo() {
             ...base.folder,
             takes: flow.folder.takes,
             layout: flow.folder.layout,
+            lastImport: flow.folder.lastImport,
         }
     }
 
