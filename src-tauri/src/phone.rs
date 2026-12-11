@@ -1559,6 +1559,7 @@ impl<'a> Tally<'a> {
             // thousand, so what it was is reported at the end of the run.
             trouble: (!self.lost.is_empty()).then_some(Trouble(self.lost)),
             // Written by whoever started the run, who knows what it ran on.
+            name: String::new(),
             details: String::new(),
         }
     }

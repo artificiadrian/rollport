@@ -17,6 +17,7 @@ import {
     since,
     size,
     type Batch,
+    type Device,
     type Takes,
     type Need,
     type Flow,
@@ -37,6 +38,8 @@ const batch = (files: number, bytes = files * 1e6): Batch => ({
     newest: [],
 })
 const phone = iphone
+/// Another phone, ready while a report waits for the first.
+const work: Device = { ...iphone, udid: "00008030-000B", name: "Work iPhone" }
 const ready = listed(phone)
 const missing: Source = { source: "missing" }
 
@@ -81,6 +84,7 @@ const finished = (changes: Partial<Report> = {}): Flow["run"] =>
         end: "done",
         newest: [],
         udid: phone.udid,
+        name: phone.name,
         details: "",
         ...changes,
     }) as Flow["run"]
@@ -147,15 +151,18 @@ describe("the report's button and the line under it", () => {
         [
             "the cable came out and the phone is gone",
             flow({ run: finished({ end: "unplugged" }), source: missing }),
-            { next: "later", after: "Connect the iPhone again to continue." },
+            {
+                next: "later",
+                after: "Connect Anna’s iPhone again to continue.",
+            },
         ],
         [
             "the cable came out and another phone is there",
             flow({
                 run: finished({ end: "unplugged" }),
-                source: { source: "listed", devices: [phone], chosen: null },
+                source: { source: "listed", devices: [work], chosen: null },
             }),
-            { next: "later", after: "Connect the iPhone again to continue." },
+            { next: "later", after: "Connect Anna’s iPhone to continue, or" },
         ],
         [
             "back, but locked",
@@ -189,7 +196,10 @@ describe("the report's button and the line under it", () => {
         [
             "a stopped run, its phone gone",
             flow({ run: finished({ end: "stopped" }), source: missing }),
-            { next: "later", after: "Connect the iPhone again to continue." },
+            {
+                next: "later",
+                after: "Connect Anna’s iPhone again to continue.",
+            },
         ],
         [
             "a run that did all of it, back but its files cannot be read yet",
@@ -237,6 +247,23 @@ describe("the report's title, badge and words", () => {
         )
         assert.equal(shown.title, "Stopped after 140")
         assert.equal(shown.badge, "trouble")
+    })
+
+    test("a report waiting for its phone offers another that is ready", () => {
+        const shown = done(
+            flow({
+                run: finished({ end: "unplugged" }),
+                source: { source: "listed", devices: [work], chosen: null },
+            }),
+        )
+        assert.deepEqual(shown.other, { udid: work.udid, name: "Work iPhone" })
+    })
+
+    test("a report offers no phone while its own is away", () => {
+        const shown = done(
+            flow({ run: finished({ end: "unplugged" }), source: missing }),
+        )
+        assert.equal(shown.other, null)
     })
 
     test("a full disk before the first file", () => {

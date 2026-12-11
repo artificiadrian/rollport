@@ -909,6 +909,7 @@ impl Report {
             trouble: None,
             newest: Vec::new(),
             udid: udid.to_string(),
+            name: String::new(),
             details: String::new(),
         }
     }
@@ -947,6 +948,10 @@ pub enum Run {
         progress: Progress,
         #[serde(skip)]
         cancel: Arc<AtomicBool>,
+        /// The phone's name, for the report: the phone may have left by the
+        /// time the report lands.
+        #[serde(skip)]
+        name: String,
     },
     Finished(Report),
 }
@@ -971,6 +976,9 @@ pub struct Report {
     /// The phone it copied from. Its Continue is only for that phone, and its
     /// prints are that phone's.
     pub udid: String,
+    /// That phone's name, so a report waiting for it can ask for it by name
+    /// once it has left.
+    pub name: String,
 }
 
 /// What a run's details start with: what ran, on what, and where the dates
@@ -1937,7 +1945,11 @@ impl State {
         }
 
         let (
-            Some(Device::Ready { udid, version, .. }),
+            Some(Device::Ready {
+                udid,
+                version,
+                name,
+            }),
             Some(Roll::Done { media, undated, .. }),
             Folder::Known { path, facts },
         ) = (
@@ -1978,6 +1990,7 @@ impl State {
             media,
             about: about(version, undated.as_deref()),
         };
+        let name = name.clone();
 
         // The phone imports into this folder from now on.
         self.folders
@@ -1997,6 +2010,7 @@ impl State {
                 latest: None,
             },
             cancel: import.cancel.clone(),
+            name,
         });
 
         Some(import)
@@ -2030,14 +2044,19 @@ impl State {
                 End::Done => report.trouble.is_some(),
                 _ => false,
             };
+        let name = match &self.run {
+            Some(Run::Copying { name, .. }) => name.clone(),
+            _ => String::new(),
+        };
         let report = if unplugged {
             Report {
                 end: End::Unplugged,
                 trouble: None,
+                name,
                 ..report
             }
         } else {
-            report
+            Report { name, ..report }
         }
         .described(about);
 
@@ -2839,6 +2858,28 @@ mod tests {
         assert_eq!(state.folder.facts().unwrap().settings.layout, "{name}");
     }
 
+    /// A report waiting for its phone asks for it by name, and the phone
+    /// has left by then: the name comes from when the copy started.
+    #[test]
+    fn a_report_names_the_phone_it_copied_from_after_it_left() {
+        let mut state = state(vec![phone("a")]);
+        open(&mut state, folder(HashSet::new()));
+        read(&mut state, vec![media("/DCIM/a.JPG", 1)]);
+        assert!(state.start_import().is_some());
+        state.heard(Devices::Listed(Vec::new()));
+
+        let stopped = Report {
+            end: End::Stopped,
+            ..finished()
+        };
+        state.copied(stopped, "", Path::new("/tmp/x"), Ok(folder(HashSet::new())));
+        let Some(Run::Finished(report)) = &state.run else {
+            panic!("the report should land");
+        };
+        assert!(matches!(report.end, End::Unplugged));
+        assert_eq!(report.name, "iPhone");
+    }
+
     #[test]
     fn an_import_refused_for_unknown_hidden_photos_keeps_the_report() {
         let mut state = state(vec![phone("a")]);
@@ -2917,6 +2958,7 @@ mod tests {
             trouble: None,
             newest: Vec::new(),
             udid: "a".into(),
+            name: String::new(),
             details: String::new(),
         }
     }

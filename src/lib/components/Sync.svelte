@@ -911,7 +911,22 @@
                     aria-hidden="true"
                 />
             {/if}
-            {view.after}
+            <span>
+                {view.after}
+                {#if view.other}
+                    {@const other = view.other}
+                    <!-- Picking it in the phone pill does the same: the report
+                         gives way, and its phone's files wait in the folder. -->
+                    <button
+                        type="button"
+                        onclick={() =>
+                            tell("choose_device", { udid: other.udid })}
+                        class="rounded underline decoration-faint underline-offset-2 transition-colors hover:text-ink hover:decoration-current"
+                    >
+                        use {other.name}
+                    </button>.
+                {/if}
+            </span>
         </span>
     {:else}
         <button

@@ -1369,6 +1369,7 @@ export const SENT = [
       "details": "Ended: done\nImported: 12\nNot copied: 0\n",
       "end": "done",
       "imported": 12,
+      "name": "iPhone",
       "newest": [
         {
           "edit": false,
@@ -2564,6 +2565,7 @@ export const SENT = [
       "details": "Ended: done\nImported: 10\nNot copied: 2\n  a file: the copy stopped unexpectedly\n  IMG_0002.MOV: timed out\n",
       "end": "done",
       "imported": 10,
+      "name": "iPhone",
       "newest": [],
       "run": "finished",
       "seconds": 1,
@@ -3466,6 +3468,7 @@ export const SENT = [
       "details": "Ended: done\nImported: 12\nNot copied: 0\n",
       "end": "done",
       "imported": 12,
+      "name": "iPhone",
       "newest": [
         {
           "edit": false,
@@ -3639,6 +3642,7 @@ export const SENT = [
       "details": "Ended: stopped\nImported: 12\nNot copied: 0\n",
       "end": "stopped",
       "imported": 12,
+      "name": "iPhone",
       "newest": [
         {
           "edit": false,
@@ -3812,6 +3816,7 @@ export const SENT = [
       "details": "Ended: the disk was full\nImported: 12\nNot copied: 0\n",
       "end": "full",
       "imported": 12,
+      "name": "iPhone",
       "newest": [
         {
           "edit": false,
@@ -3985,6 +3990,7 @@ export const SENT = [
       "details": "Ended: the iPhone was unplugged\nImported: 12\nNot copied: 0\n",
       "end": "unplugged",
       "imported": 12,
+      "name": "iPhone",
       "newest": [
         {
           "edit": false,
@@ -4158,6 +4164,7 @@ export const SENT = [
       "details": "Ended: another import was writing into the folder\nImported: 0\nNot copied: 0\n",
       "end": "busy",
       "imported": 0,
+      "name": "iPhone",
       "newest": [
         {
           "edit": false,
@@ -4331,6 +4338,7 @@ export const SENT = [
       "details": "Ended: failed: the disk went away\nImported: 12\nNot copied: 0\n",
       "end": "failed",
       "imported": 12,
+      "name": "iPhone",
       "newest": [
         {
           "edit": false,
@@ -4429,6 +4437,7 @@ export const SENT = [
       "details": "Ended: done\nImported: 12\nNot copied: 1\n  IMG_0001.HEIC: the file vanished\n",
       "end": "done",
       "imported": 12,
+      "name": "iPhone",
       "newest": [],
       "run": "finished",
       "seconds": 1,

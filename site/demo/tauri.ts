@@ -363,6 +363,7 @@ function demo() {
                 trouble: null,
                 newest: imported ? batch.newest : [],
                 udid: chosen.udid,
+                name: chosen.name,
                 details: `Rollport on the web, iPhone with iOS ${chosen.version}\nImported: ${imported}\n`,
             },
         }

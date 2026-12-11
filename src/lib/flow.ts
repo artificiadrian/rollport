@@ -70,6 +70,8 @@ export type Report = {
     newest: Print[]
     /// The phone it copied from: the prints are that phone's.
     udid: string
+    /// That phone's name, to ask for it once it has left.
+    name: string
     /// What it did, as text to paste into a report of a problem.
     details: string
 } & (
@@ -357,6 +359,9 @@ export type Screen =
           button: "Import" | "Continue"
           /// What to do now, under the buttons.
           after: string
+          /// Another iPhone, ready while the report waits for its own: the
+          /// line under the buttons offers it after `after`.
+          other: { udid: string; name: string } | null
           /// Help with what went wrong.
           links: Link[]
       }
@@ -989,10 +994,27 @@ function report(
     const unfinished = run.end !== "done" || trouble !== null
     const cost = imported > 0 ? `${size(bytes)} in ${elapsed(seconds)}. ` : ""
 
+    // The report's phone is not here, and another is: the window offers it.
+    const ready =
+        unfinished && !chosen && source.source === "listed"
+            ? source.devices.find(
+                  (device) =>
+                      device.state === "ready" && device.udid !== run.udid,
+              )
+            : undefined
+    const other = ready?.state === "ready" ? ready : null
     const after =
         doubt && chosen?.state === "ready"
             ? ({ next: "rescan", after: doubt } as const)
-            : following(chosen, left, failed, unfinished, imported > 0)
+            : following(
+                  chosen,
+                  left,
+                  failed,
+                  unfinished,
+                  imported > 0,
+                  run.name || "the iPhone",
+                  other !== null,
+              )
     // Rust refuses both while an update installs.
     const next = {
         ...after,
@@ -1004,6 +1026,7 @@ function report(
                 ? null
                 : after.next,
         button: imported > 0 ? "Continue" : "Import",
+        other: other && { udid: other.udid, name: other.name },
     } as const
 
     if (run.end === "busy") {
@@ -1129,13 +1152,17 @@ function report(
     }
 }
 
-/// The report's button, and the line under it.
+/// The report's button, and the line under it. `phone` names the report's
+/// phone; with `another` ready in its place, the line leads to the offer of
+/// it.
 function following(
     chosen: Device | null,
     left: number | null,
     failed: Need | null,
     unfinished: boolean,
     copied: boolean,
+    phone: string,
+    another: boolean,
 ): Pick<Extract<Screen, { screen: "done" }>, "next" | "after"> {
     // After a run that copied nothing, the Import button says it all.
     const goOn = copied ? "Press Continue to import what is left." : ""
@@ -1170,7 +1197,9 @@ function following(
             after:
                 chosen?.state === "waiting"
                     ? GO_ON[chosen.need.need]
-                    : "Connect the iPhone again to continue.",
+                    : another
+                      ? `Connect ${phone} to continue, or`
+                      : `Connect ${phone} again to continue.`,
         }
 
     return {
