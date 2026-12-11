@@ -27,7 +27,8 @@ const shortcuts = [
     <div class="max-w-(--container-text)">
         <h1 class="text-3xl font-semibold">Using Rollport</h1>
         <p class="mt-4 text-lg text-muted text-pretty">
-            What you can change, and what happens on the next import.
+            This page covers what you can change in Rollport, and what happens
+            during an import and the next one.
         </p>
     </div>
 
@@ -37,50 +38,53 @@ const shortcuts = [
         alt="Rollport with Options open: date taken, media types, and file names"
     >
         <p>
-            Open <b>Options</b> at the bottom of the window. Each choice takes
-            effect at once, and the number to import changes with it. Press{" "}
-            <Kbd>Esc</Kbd> or click outside to close Options.
+            Click <b>Options</b> at the bottom of the window. Each choice
+            applies right away, and the number of photos to import changes to
+            match. To close Options, press <Kbd>Esc</Kbd> or click outside it.
         </p>
         <ul>
             <li>
-                <b>Date taken</b>: <b>Any date</b>, <b>Last 7 days</b>,{" "}
-                <b>Last 30 days</b>, <b>Last 12 months</b>, or{" "}
-                <b>Between two dates</b>, each with the number of new photos and
-                videos it brings. <b>Last 7 days</b> is today and the six days
-                before it, and both dates of <b>Between two dates</b> are
-                included. The date range is not saved: Rollport starts at{" "}
-                <b>Any date</b> each time you open it or switch to another
-                iPhone, so a forgotten range never leaves photos behind.
+                <b>Date taken</b> offers <b>Any date</b>, <b>Last 7 days</b>,{" "}
+                <b>Last 30 days</b>, <b>Last 12 months</b>, and{" "}
+                <b>Between two dates</b>. Each one shows how many new photos and
+                videos it would import. <b>Last 7 days</b> means today and the
+                six days before it. <b>Between two dates</b> includes both of
+                the dates you pick. Rollport does not save the date range: it
+                goes back to <b>Any date</b> each time you open Rollport or
+                switch to another iPhone, so a range you forgot about never
+                leaves photos behind.
             </li>
             <li>
-                <b>Media types</b>: tick the kinds to import: <b>Photos</b>,{" "}
-                <b>Live Photos</b>, <b>Videos</b>, <b>Screenshots</b> and{" "}
-                <b>Screen recordings</b>, each with how many new ones of that
-                kind there are. <b>With their videos</b>, under{" "}
-                <b>Live Photos</b>, also imports the short video of each Live
-                Photo. <b>Hidden album</b> also imports the photos and videos
-                you hid in the Photos app; without it they stay on the iPhone
-                and Rollport does not show them. This choice is saved with the
-                folder, and you can change it at any time.
+                <b>Media types</b> is where you tick the kinds of files to
+                import: <b>Photos</b>, <b>Live Photos</b>, <b>Videos</b>,{" "}
+                <b>Screenshots</b>, and <b>Screen recordings</b>. Each kind
+                shows how many new ones there are. Tick <b>With their videos</b>
+                , under <b>Live Photos</b>, to also import the short video of
+                each Live Photo. Tick <b>Hidden album</b> to also import the
+                photos and videos you hid in the Photos app. Without it, hidden
+                photos stay on the iPhone and Rollport does not show them. The
+                folder saves this choice, and you can change it at any time.
             </li>
             <li>
-                <b>File names</b>: saved with the folder, and set for good at
-                its first import. See{" "}
+                <b>File names</b> sets how the files in the folder are named.
+                The folder saves this choice, and it cannot change after the
+                folder's first import. See{" "}
                 <a href="#file-names">How files are named</a>.
             </li>
         </ul>
         <p>
             A new folder starts with <b>Any date</b>, <b>All media</b> without
             the Hidden album, and <b>Date and time in the name</b>. A folder
-            that dcimport, the earlier command-line tool, imported into starts
-            with the names dcimport gave, so the files already there are found.
+            that dcimport, the earlier command-line tool, imported into keeps
+            the names dcimport gave, so Rollport recognizes the files that are
+            already there.
         </p>
     </HelpSection>
 
     <HelpSection id="file-names">
         <p>
-            Until a folder's first import, you can choose how its files are
-            named:
+            Until a folder's first import, you can choose how Rollport names its
+            files:
         </p>
         <ul>
             <li>
@@ -99,45 +103,53 @@ const shortcuts = [
             </li>
         </ul>
         <p>
-            After the first import, the folder keeps that naming, so all its
-            files are named the same way. Options then shows the naming with a
-            lock.
+            After the first import, the folder keeps that naming for good, so
+            all its files are named the same way. From then on, Options shows
+            the naming with a lock.
         </p>
         <p>
-            The date in a name is the date the Photos app shows for the photo,
-            in the time zone where it was taken. The file's modified date, and
-            its created date on a Mac or Windows, are set to it too. If Rollport
-            cannot read Photos on the iPhone, it says so before the import, with
-            a button to try again. If you import anyway, each file is dated by
-            when it was saved on the iPhone, and photos in Recently Deleted come
-            along. A folder that leaves the Hidden album on the iPhone cannot
-            import until Photos can be read, or until you tick{" "}
-            <b>Hidden album</b> in <b>Options</b>. If two files would get the
-            same name, the second gets <code>_1</code> before its extension, the
-            next <code>_2</code>, and so on.
+            The date in a file name is the date the Photos app shows for the
+            photo, in the time zone where the photo was taken. Rollport also
+            sets the file's modified date to it, and on a Mac or Windows the
+            file's created date too.
         </p>
         <p>
-            A photo or video you edited in Photos comes twice: the original, and
-            the edit with an E in its name, such as <code>IMG_E2739.JPG</code>.
-            Photos in <b>Recently Deleted</b>, and the frames of a burst you did
-            not keep, are not imported while Photos can be read. A photo you
-            took a few seconds ago may not be finished on the iPhone yet. It
-            comes with the next import.
+            If Rollport cannot read the Photos library on the iPhone, it says so
+            before the import, with a button to try again. If you import anyway,
+            each file is dated by when it was saved on the iPhone, and photos in
+            Recently Deleted are imported too. A folder that leaves the Hidden
+            album on the iPhone cannot import until Rollport can read the Photos
+            library, or until you tick <b>Hidden album</b> in <b>Options</b>.
         </p>
         <p>
-            To write a pattern of your own, choose <b>A pattern of your own</b>{" "}
-            and type it, then press <Kbd>Enter</Kbd>:
+            If two files would get the same name, Rollport adds <code>_1</code>{" "}
+            before the second file's extension, <code>_2</code> before the
+            third's, and so on.
+        </p>
+        <p>
+            For a photo or video you edited in Photos, Rollport imports two
+            files: the original, and the edited version, which has an E in its
+            name, such as <code>IMG_E2739.JPG</code>. Rollport does not import
+            photos in <b>Recently Deleted</b>, or the frames of a burst that you
+            did not keep, as long as it can read the Photos library. A photo you
+            took a few seconds ago may not be finished on the iPhone yet. If so,
+            the next import picks it up.
+        </p>
+        <p>
+            To write a pattern of your own, choose <b>A pattern of your own</b>,
+            type the pattern, and press <Kbd>Enter</Kbd>. A pattern can hold
+            these parts:
         </p>
         <ul>
             <li>
                 <code>{"{name}"}</code> is the iPhone's name for the file, with
                 its extension, such as <code>IMG_0001.HEIC</code>. Every pattern
-                needs it.
+                needs <code>{"{name}"}</code>.
             </li>
             <li>
                 <code>{"{taken:%Y-%m-%d}"}</code> is the date the photo was
-                taken. Between the colon and the brace, <code>%Y</code> is the
-                year, <code>%m</code> the month, <code>%d</code> the day,{" "}
+                taken. Between the colon and the closing brace, <code>%Y</code>{" "}
+                is the year, <code>%m</code> the month, <code>%d</code> the day,{" "}
                 <code>%H</code> the hour, <code>%M</code> the minute, and{" "}
                 <code>%S</code> the second.
             </li>
@@ -145,17 +157,22 @@ const shortcuts = [
                 <code>/</code> starts a subfolder. Rollport creates the
                 subfolders it needs.
             </li>
-            <li>Any other text is used as it is.</li>
+            <li>Rollport keeps any other text exactly as you typed it.</li>
         </ul>
         <p>
-            For example, <code>{"{taken:%Y}/{taken:%m-%d}_{name}"}</code> gives{" "}
-            <code>2026/09-02_IMG_0001.HEIC</code>. Rollport says at once when a
-            pattern cannot work, for example when it has no{" "}
+            For example, <code>{"{taken:%Y}/{taken:%m-%d}_{name}"}</code> names
+            a photo <code>2026/09-02_IMG_0001.HEIC</code>. Under the pattern,
+            Rollport shows an example name like this for the pattern you
+            entered.
+        </p>
+        <p>
+            When you press <Kbd>Enter</Kbd>, Rollport checks the pattern and
+            says why it cannot work, if it cannot: for example when it has no{" "}
             <code>{"{name}"}</code>, or when it uses characters that Windows
-            does not allow in file names. Rollport does not allow those
-            characters on a Mac or Linux either, so the folder still works if
-            you move it to Windows. An empty pattern goes back to the naming you
-            had before.
+            does not allow in file names. Rollport refuses those characters on a
+            Mac and on Linux too, so the folder still works if you move it to
+            Windows. If you clear the pattern and press <Kbd>Enter</Kbd>, the
+            folder keeps the naming it had before.
         </p>
     </HelpSection>
 
@@ -165,28 +182,31 @@ const shortcuts = [
         alt="Rollport is 63 percent done, with about a minute left"
     >
         <p>
-            Rollport shows the photos as they are copied, how many photos and
-            videos are done, the amount of data left, and the time left.
+            During an import, Rollport shows the photos as it copies them, how
+            many photos and videos are done, how much data is left, and about
+            how long the rest will take.
         </p>
         <p>
-            You can click <b>Stop</b> at any time: what is already copied stays
-            in the folder, and the next import continues from there. A partly
-            copied file is removed and copied again next time.
+            You can click <b>Stop</b> at any time. The files Rollport already
+            copied stay in the folder, and the next import continues from there.
+            Rollport removes a file it had only partly copied, and copies that
+            file again next time.
         </p>
         <p>
-            If you unplug the iPhone during an import, the import stops in the
-            same way. Plug it in again and click <b>Continue</b>.
+            If you unplug the iPhone during an import, the import stops the same
+            way. To go on, plug the iPhone in again and click <b>Continue</b>.
         </p>
         <p>
-            Rollport tries each file three times. A file that still cannot be
-            copied does not stop the import: Rollport names it at the end, and
-            the next import tries it again.
+            Rollport tries to copy each file up to three times. If a file still
+            cannot be copied, the import goes on without it. At the end,
+            Rollport names the files it could not copy, and the next import
+            tries them again.
         </p>
         <p>
             While an import runs, you cannot change the iPhone, the folder, or
-            Options. Only one import at a time can copy into a folder, even from
-            another computer. The exception is a network drive that does not
-            support file locking.
+            Options. Only one import at a time can copy into a folder, even when
+            the other import runs on another computer. The exception is a
+            network drive that does not support file locking.
         </p>
     </HelpSection>
 
@@ -197,7 +217,8 @@ const shortcuts = [
     >
         <p>
             When the import is done, Rollport says what it copied, and you can
-            unplug the iPhone. Below that, it shows the next step:
+            unplug the iPhone. Below that message, Rollport offers the next
+            step:
         </p>
         <ul>
             <li>
@@ -205,7 +226,7 @@ const shortcuts = [
                 the iPhone was unplugged.
             </li>
             <li>
-                <b>Check again</b> looks for photos you took since.
+                <b>Check again</b> looks for photos you took since the import.
             </li>
             <li>
                 <b>Show in Finder</b> (Mac), <b>Show in Explorer</b> (Windows),
@@ -213,42 +234,46 @@ const shortcuts = [
             </li>
         </ul>
         <p>
-            Next time, connect the iPhone and click <b>Import</b>: only what is
-            new is copied. When there is nothing new, Rollport says{" "}
-            <b>Up to date</b> and when the last import was.
+            The next time, connect the iPhone and click <b>Import</b>. Rollport
+            copies only the photos and videos that are new since the last
+            import. When there is nothing new, Rollport says <b>Up to date</b>{" "}
+            and when the last import was.
         </p>
         <p>
-            The folder records what it already has in{" "}
-            <code>rollport-library.db</code>. Do not delete this file. While it
-            is there, you can move and rename the photos in the folder. Without
-            it, Rollport recognizes a file only if it has the same size and date
-            and is still where the default naming (date and time in the name)
-            would put it. It copies everything else again.
+            The folder records what it already has in a file named{" "}
+            <code>rollport-library.db</code>. Do not delete this file. While the
+            file is there, you can move and rename the photos in the folder.
+            Without the file, Rollport recognizes a photo only if it has the
+            same size and date and is still where the default naming (date and
+            time in the name) would put it. Rollport copies every other photo
+            again.
         </p>
         <p>
-            Rollport never deletes anything on the iPhone. To free up space
-            there, delete the photos yourself once they are in the folder.
+            Rollport never deletes anything on the iPhone. To free up space on
+            the iPhone, delete the photos yourself once they are in the folder.
         </p>
     </HelpSection>
 
     <HelpSection id="folders">
         <p>
             To use another folder, click the folder name at the top of the
-            window, or drop a folder anywhere on the window. Rollport uses it at
-            once.
+            window, or drop a folder anywhere on the window. Rollport switches
+            to that folder right away.
         </p>
         <p>
             You can import into as many folders as you like. Each folder keeps
-            its own record, so each one gets only what it does not have yet.
+            its own record, so each folder gets only the photos it does not have
+            yet.
         </p>
         <p>
-            Rollport remembers each iPhone's folder: when you connect an iPhone,
-            it opens the folder last chosen for it. A folder you choose while no
-            iPhone is connected becomes the folder of the next iPhone you
-            connect. An iPhone Rollport has not seen before is offered the
-            folder in use: click <b>Use this folder</b>, or choose another. With
-            more than one iPhone connected, click the iPhone's name at the top
-            of the window to choose one.
+            Rollport remembers a folder for each iPhone. When you connect an
+            iPhone, Rollport opens the folder you last chose for that iPhone. A
+            folder you choose while no iPhone is connected becomes the folder of
+            the next iPhone you connect. When you connect an iPhone that
+            Rollport has not seen before, Rollport offers the folder that is
+            open: click <b>Use this folder</b>, or choose another folder. When
+            more than one iPhone is connected, click the iPhone's name at the
+            top of the window to choose which one to import from.
         </p>
     </HelpSection>
 
@@ -294,56 +319,57 @@ const shortcuts = [
         </div>
         <p>
             Rollport remembers the window size you choose. The cog at the bottom
-            right opens a menu with this help, the version of Rollport you have,
-            and <b>Check for updates automatically</b>.
+            right of the window opens a menu with this help, the version of
+            Rollport you have, and <b>Check for updates automatically</b>.
         </p>
     </HelpSection>
 
     <HelpSection id="updates">
         <p>
             When Rollport opens, it asks GitHub whether a newer version is out.
-            If one is, a dot appears on the cog at the bottom right, and its
-            menu offers <b>Update</b>. Click it and keep the menu open to see
-            the download. Rollport then quits, installs the new version, and
-            opens again. Your folders, what they already hold, and your settings
-            stay as they are.
+            If there is one, a dot appears on the cog at the bottom right, and
+            the cog's menu offers <b>Update</b>. Click <b>Update</b>, and keep
+            the menu open if you want to watch the download. Rollport then
+            quits, installs the new version, and opens again. Your folders, the
+            photos in them, and your settings stay as they are.
         </p>
         <p>
             Rollport does not update during an import. The update waits in the
             menu until the import is done. On Windows, the installer shows a
-            small window while it works. With the <code>.deb</code> or{" "}
-            <code>.rpm</code> on Linux, Rollport asks for your password, as
-            installing it did.
+            small window while it works. If you installed the <code>.deb</code>{" "}
+            or <code>.rpm</code> on Linux, Rollport asks for your password, just
+            as the first install did.
         </p>
         <p>
-            Some copies cannot update themselves: the portable{" "}
+            Some copies of Rollport cannot update themselves: the portable{" "}
             <code>Rollport.exe</code> on Windows, and a Mac copy opened from the{" "}
-            <code>.dmg</code> instead of from Applications. They offer{" "}
+            <code>.dmg</code> instead of from Applications. These copies offer{" "}
             <b>Download</b> instead, which opens the download page. Install the
             new version over the old one.
         </p>
         <p>
-            Untick <b>Check for updates automatically</b> in the cog menu and
-            Rollport no longer asks. Tick it again and it looks at once.
+            To stop Rollport from checking for updates, untick{" "}
+            <b>Check for updates automatically</b> in the cog menu. If you tick
+            it again, Rollport checks right away.
         </p>
     </HelpSection>
 
     <HelpSection id="remembered">
         <p>
-            Rollport remembers the folder you used last, so it opens there next
-            time. It also remembers which folder each iPhone imports into, how
-            large you made the window, and whether to check for updates. It does
-            not keep your iPhone's name.
+            Rollport remembers the folder you used last, and opens that folder
+            the next time you start it. Rollport also remembers which folder
+            each iPhone imports into, how large you made the window, and whether
+            to check for updates. Rollport does not keep your iPhone's name.
         </p>
         <p>
             Each folder records which photos it already has and how its files
             are named. You can move the folder to another disk or computer, and
-            the next import continues from there.
+            the next import into it continues where the last one ended.
         </p>
         <p>
             This record is the file <code>rollport-library.db</code> in the
-            folder. Do not delete it, or any other file whose name starts with{" "}
-            <code>rollport</code> or <code>.rollport</code>.
+            folder. Do not delete that file, or any other file whose name starts
+            with <code>rollport</code> or <code>.rollport</code>.
         </p>
     </HelpSection>
 </Help>
