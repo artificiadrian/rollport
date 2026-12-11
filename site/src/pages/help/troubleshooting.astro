@@ -16,8 +16,8 @@ import { site } from "../../site"
 
     <HelpSection question id="mac-cannot-open">
         <p>
-            Apple has not notarized Rollport yet, so macOS blocks it the first
-            time you open it. Close the message. Then open{" "}
+            Apple has not notarized Rollport yet, so macOS blocks Rollport the
+            first time you open it. Close the message. Then open{" "}
             <b>System Settings</b> › <b>Privacy &amp; Security</b> and click{" "}
             <b>Open Anyway</b>.
         </p>
@@ -26,22 +26,24 @@ import { site } from "../../site"
     <HelpSection question id="windows-protected">
         <p>
             Rollport is not signed yet, so Microsoft Defender SmartScreen warns
-            about it. Click <b>More info</b>, then <b>Run anyway</b>.
+            you before it opens. Click <b>More info</b>, then <b>Run anyway</b>.
         </p>
     </HelpSection>
 
     <HelpSection question id="windows-apple-devices">
         <p>
-            Windows needs Apple's USB driver to see the iPhone. Install Apple
-            Devices from the Microsoft Store, or iTunes. Then connect the iPhone
-            again. <a href={site.appleDevices}>Get Apple Devices</a>
+            Windows needs Apple's USB driver before it can see an iPhone. To get
+            the driver, install Apple Devices from the Microsoft Store, or
+            install iTunes. Then connect the iPhone again.{" "}
+            <a href={site.appleDevices}>Get Apple Devices</a>
         </p>
     </HelpSection>
 
     <HelpSection question id="linux-usbmuxd">
         <p>
-            Rollport reaches the iPhone through <code>usbmuxd</code>. Install it
-            with your package manager, then connect the iPhone again:
+            Rollport talks to the iPhone through <code>usbmuxd</code>, a small
+            system service. Install <code>usbmuxd</code> with your package
+            manager, then connect the iPhone again:
         </p>
         <CommandList
             items={[
@@ -53,40 +55,43 @@ import { site } from "../../site"
             ]}
         />
         <p>
-            usbmuxd starts when an iPhone is plugged in and stops when the last
-            one is unplugged, so until then Rollport asks you to connect the
-            iPhone. If Rollport says <b>Cannot see iPhones</b> while the iPhone
-            is plugged in, usbmuxd did not start or stopped answering. Restart
-            it:
+            <code>usbmuxd</code> starts when you plug in an iPhone, and stops
+            when you unplug the last one. Until an iPhone is plugged in,
+            Rollport asks you to connect one. If Rollport says{" "}
+            <b>Cannot see iPhones</b> while the iPhone is plugged in,{" "}
+            <code>usbmuxd</code> did not start or stopped answering. To restart
+            it, run:
         </p>
         <Command>sudo systemctl restart usbmuxd</Command>
         <p>
-            If your usbmuxd listens somewhere else than{" "}
+            If your <code>usbmuxd</code> listens somewhere other than{" "}
             <code>/var/run/usbmuxd</code>, set{" "}
-            <code>USBMUXD_SOCKET_ADDRESS</code> to its socket path or{" "}
+            <code>USBMUXD_SOCKET_ADDRESS</code> to its socket path or to{" "}
             <code>host:port</code>.
         </p>
     </HelpSection>
 
     <HelpSection question id="nothing-happens">
         <p>
-            Unlock the iPhone. The first time, tap <b>Trust</b> if it is your
-            own computer, then enter your passcode. If Rollport still does not
-            see it, try another cable or another USB port.
+            Unlock the iPhone. The first time you connect it, the iPhone asks
+            whether to trust this computer: tap <b>Trust</b> if it is your own
+            computer, then enter your passcode. If Rollport still does not see
+            the iPhone, try another cable or another USB port.
         </p>
         <p>
             If Rollport says <b>Cannot see iPhones</b> while the iPhone is
-            plugged in, unplug it and plug it in again. If that does not help,
-            restart the Mac.
+            plugged in, unplug the iPhone and plug it in again. If that does not
+            help, restart the Mac.
         </p>
     </HelpSection>
 
     <HelpSection question id="trust-refused">
         <p>
-            <b>Don't Trust</b> was tapped on the iPhone, so it does not ask
-            again for now. Unplug the iPhone and plug it in again. When it asks
-            whether to trust this computer, tap <b>Trust</b> if it is your own
-            computer, then enter your passcode.
+            Someone tapped <b>Don't Trust</b> on the iPhone, so the iPhone will
+            not ask about this computer again for now. Unplug the iPhone and
+            plug it in again. When the iPhone asks whether to trust this
+            computer, tap <b>Trust</b> if it is your own computer, then enter
+            your passcode.
         </p>
         <p>
             If the iPhone does not ask again, open <b>Settings</b> ›{" "}
@@ -97,33 +102,35 @@ import { site } from "../../site"
 
     <HelpSection question id="cannot-connect">
         <p>
-            The iPhone is plugged in, but it did not answer as expected. The red
-            text under the message says what went wrong. Unplug the iPhone,
-            unlock it, and plug it in again. Rollport keeps trying every few
-            seconds. If that does not help, restart the computer and the iPhone.
+            The iPhone is plugged in, but it did not answer Rollport as
+            expected. The red text under the message says what went wrong.
+            Unplug the iPhone, unlock it, and plug it in again. Meanwhile,
+            Rollport tries again every few seconds. If that does not help,
+            restart the computer and the iPhone.
         </p>
     </HelpSection>
 
     <HelpSection question id="camera-roll">
         <p>
-            The iPhone stopped answering while Rollport read its photos. The red
-            text says why. Unplug the iPhone and plug it in again. Rollport
-            tries again every few seconds. If that does not help, restart the
-            iPhone.
+            The iPhone stopped answering while Rollport was reading its photos.
+            The red text under the message says why. Unplug the iPhone and plug
+            it in again. Meanwhile, Rollport tries again every few seconds. If
+            that does not help, restart the iPhone.
         </p>
     </HelpSection>
 
     <HelpSection question id="photos-unread">
         <p>
-            Rollport reads the iPhone's Photos library to learn which photos are
-            in the Hidden album and when each was taken. When it cannot, it does
-            not know which photos are hidden, so a folder that leaves the Hidden
-            album on the iPhone cannot import. You can:
+            Rollport reads the Photos library on the iPhone to learn which
+            photos are in the Hidden album and when each photo was taken. When
+            Rollport cannot read the library, it cannot tell which photos are
+            hidden, so a folder that leaves the Hidden album on the iPhone
+            cannot import. You can do one of two things:
         </p>
         <ul>
             <li>
-                Click <b>Check again</b>. If it keeps failing, unplug the iPhone
-                and plug it in again first.
+                Click <b>Check again</b>. If the check keeps failing, unplug the
+                iPhone and plug it in again first.
             </li>
             <li>
                 Tick <b>Hidden album</b> in <b>Options</b> to import every
@@ -131,117 +138,121 @@ import { site } from "../../site"
             </li>
         </ul>
         <p>
-            A folder that takes the Hidden album can import without Photos. Each
-            file is then dated by when it was saved on the iPhone, and photos in
-            Recently Deleted come along too.
+            A folder that takes the Hidden album can import without the Photos
+            library. Each file is then dated by when it was saved on the iPhone,
+            and photos in Recently Deleted are imported too.
         </p>
     </HelpSection>
 
     <HelpSection question id="folder-unusable">
         <p>
-            Rollport cannot open or write to the folder. The red text says why.
-            Common reasons:
+            Rollport cannot open the folder or write to it. The red text under
+            the message says why. These are the common reasons:
         </p>
         <ul>
             <li>
-                The folder was moved, renamed, or deleted, or the disk it is on
-                is not connected.
+                The folder was moved, renamed, or deleted, or the disk the
+                folder is on is not connected.
             </li>
             <li>You do not have permission to write to the folder.</li>
             <li>
-                The folder stopped responding, which happens with network drives
-                and sleeping disks.
+                The folder stopped responding. This happens with network drives
+                and with disks that went to sleep.
             </li>
             <li>
-                <code>rollport-library.db</code> in the folder is damaged.
+                The file <code>rollport-library.db</code> in the folder is
+                damaged.
             </li>
         </ul>
         <p>
-            Connect the disk or fix the folder, then choose it again, or choose
-            another folder.
+            Connect the disk or fix the folder, then choose the folder again. Or
+            choose another folder.
         </p>
     </HelpSection>
 
     <HelpSection question id="not-enough-space">
         <p>
             Rollport always leaves 2 GB free on the disk, so the computer keeps
-            working. Before an import, it tells you when everything will not fit
-            and how much to free up. You can also choose a shorter date range or
-            fewer media types in <b>Options</b>.
+            working. Before an import, Rollport tells you when the photos will
+            not all fit, and how much space to free up. You can also choose a
+            shorter date range or fewer media types in <b>Options</b>.
         </p>
         <p>
             If the disk fills up during an import, Rollport copies what fits and
-            says how much space the rest needs. Free up space, then click{" "}
-            <b>Continue</b>.
+            says how much space the rest needs. Free up that much space, then
+            click <b>Continue</b>.
         </p>
     </HelpSection>
 
     <HelpSection question id="not-copied">
         <p>
-            Rollport tries each file three times. When a file still cannot be
-            copied, Rollport goes on with the others, then names the file that
-            failed. The file stays on the iPhone, and the next import tries it
-            again.
+            Rollport tries to copy each file up to three times. When a file
+            still cannot be copied, Rollport goes on with the other files, and
+            names the failed file at the end. The file stays on the iPhone, and
+            the next import tries it again.
         </p>
         <p>
-            When the import itself fails, for example because the folder cannot
-            be written to, Rollport says <b>Import failed</b>. Everything
-            imported before that stays in the folder. The red text says what
-            went wrong.
+            When the whole import fails, for example because Rollport cannot
+            write to the folder, Rollport says <b>Import failed</b>. Everything
+            imported before the failure stays in the folder. The red text under
+            the message says what went wrong.
         </p>
     </HelpSection>
 
     <HelpSection question id="counts">
         <p>
-            Before an import, Rollport counts photos and videos as the Photos
-            app does: a Live Photo with its video is one, and an edit belongs to
-            its photo. An edit or a Live Photo video whose photo the folder
-            already has counts as one of its own. In the folder, each is a file
-            of its own, and an edited Live Photo is two: the edited photo and
-            the edited video. So Finder or Explorer counts more files. The line
-            below the number says how many files the folder gets.
+            Before an import, Rollport counts photos and videos the way the
+            Photos app does: a Live Photo and its video count as one, and an
+            edited photo counts with its original. An edit or a Live Photo video
+            counts on its own when the folder already has its photo. In the
+            folder, though, each of these is a separate file, and an edited Live
+            Photo adds two more files: the edited photo and the edited video. So
+            Finder or Explorer counts more files than Rollport shows. The line
+            under the number says how many files the folder will get.
         </p>
         <p>
-            With <b>Optimize iPhone Storage</b> on, the iPhone also moves
-            originals to iCloud and back over time, so the number Rollport sees
-            can change from one day to the next. See{" "}
+            When <b>Optimize iPhone Storage</b> is on, the iPhone also moves
+            originals to iCloud and back over time, so the number Rollport
+            counts can change from one day to the next. See{" "}
             <a href="#icloud">Photos kept in iCloud are missing</a>.
         </p>
     </HelpSection>
 
     <HelpSection question id="icloud">
         <p>
-            With <b>Optimize iPhone Storage</b> on, the iPhone keeps only a
-            small copy of many photos and videos, and the original is in iCloud.
-            Rollport imports what is on the iPhone, so it does not see these
-            originals. It can say that all photos are already here while some
-            are missing. Originals that the iPhone does keep, such as photos
-            from your other devices, are imported under the name they had there.
+            When <b>Optimize iPhone Storage</b> is on, the iPhone keeps only a
+            small copy of many photos and videos, and the originals stay in
+            iCloud. Rollport imports only what is on the iPhone, so it does not
+            see those originals. Rollport may then say that all photos are
+            already in the folder while some are missing. Originals that the
+            iPhone does keep, such as photos from your other devices, are
+            imported under the name they had on that device.
         </p>
         <p>
-            To import them, open <b>Settings</b> on the iPhone, tap your name,
-            then <b>iCloud</b> and <b>Photos</b>, and choose{" "}
+            To import the missing originals, open <b>Settings</b> on the iPhone,
+            tap your name, then <b>iCloud</b> and <b>Photos</b>, and choose{" "}
             <b>Download and Keep Originals</b>. The iPhone needs enough free
-            space for them. When it has downloaded them, import again.
+            space for the originals. When the iPhone has downloaded them, import
+            again.
         </p>
     </HelpSection>
 
     <HelpSection question id="folder-busy">
         <p>
             Only one import at a time can write into a folder, so two imports
-            never mix up its record. Rollport is already importing into this
-            folder, on this computer or another one. Wait until it is done, then
-            import again.
+            never mix up the folder's record. Rollport is already importing into
+            this folder, on this computer or on another one. Wait until that
+            import is done, then import again.
         </p>
     </HelpSection>
 
     <HelpSection question id="network-drive">
         <p>
             Rollport can import into a folder on a network drive, but if the
-            connection drops, the import stops. What is already copied stays
-            there. Once the drive is back, choose the folder again if Rollport
-            asks, and import the rest. A folder on an internal or external disk
-            is more reliable.
+            connection drops, the import stops. The files Rollport already
+            copied stay in the folder. Once the drive is back, choose the folder
+            again if Rollport asks, and import the rest. A folder on an internal
+            or external disk is more reliable.
         </p>
     </HelpSection>
 
@@ -249,22 +260,22 @@ import { site } from "../../site"
         <p>
             Some graphics drivers do not work with WebKitGTK, which draws
             Rollport's window. With the NVIDIA driver, Rollport sets{" "}
-            <code>__NV_DISABLE_EXPLICIT_SYNC=1</code> itself, which stops the
-            crash on Wayland ("Error 71") and keeps the GPU drawing. A value you
-            set yourself wins, so <code>__NV_DISABLE_EXPLICIT_SYNC=0</code>{" "}
+            <code>__NV_DISABLE_EXPLICIT_SYNC=1</code> itself. That setting stops
+            the crash on Wayland ("Error 71") and keeps the GPU drawing. A value
+            you set yourself wins, so <code>__NV_DISABLE_EXPLICIT_SYNC=0</code>{" "}
             turns this off. The AppImage changes screens without animation,
-            because its older WebKitGTK crashes on it.
+            because the older WebKitGTK inside it crashes on animations.
         </p>
         <p>
-            If the window still opens empty, or closes again at once, start
-            Rollport from a terminal with these commands, one at a time, until
-            one works. They draw without the GPU, so screens change without
-            animation:
+            If the window still opens empty, or closes again right away, start
+            Rollport from a terminal with each of these commands in turn, until
+            one of them works. These commands draw the window without the GPU,
+            so screens change without animation:
         </p>
         <Command>WEBKIT_DISABLE_DMABUF_RENDERER=1 rollport</Command>
         <Command>WEBKIT_DISABLE_COMPOSITING_MODE=1 rollport</Command>
         <p>
-            With the AppImage, run it from its folder instead of{" "}
+            If you use the AppImage, run the AppImage from its folder instead of{" "}
             <code>rollport</code>, for example:
         </p>
         <Command>WEBKIT_DISABLE_DMABUF_RENDERER=1 ./Rollport.AppImage</Command>
@@ -278,41 +289,44 @@ import { site } from "../../site"
     <HelpSection question id="windows-heic">
         <p>
             The iPhone saves photos as HEIC and videos as HEVC, and Rollport
-            copies them as they are. Windows needs two extensions from the
-            Microsoft Store to open them:{" "}
+            copies the files unchanged. To open them, Windows needs two
+            extensions from the Microsoft Store:{" "}
             <a href={site.heif}>HEIF Image Extensions</a> (free) and{" "}
             <a href={site.hevc}>HEVC Video Extensions</a> (paid). The photos
-            need both.
+            need both extensions.
         </p>
         <p>
-            To take new photos as JPEG instead, open <b>Settings</b> ›{" "}
-            <b>Camera</b> › <b>Formats</b> on the iPhone and choose{" "}
-            <b>Most Compatible</b>. Photos you already took stay HEIC.
+            To have the iPhone take new photos as JPEG instead, open{" "}
+            <b>Settings</b> › <b>Camera</b> › <b>Formats</b> on the iPhone and
+            choose <b>Most Compatible</b>. Photos you already took stay HEIC.
         </p>
     </HelpSection>
 
     <HelpSection question id="update-failed">
         <p>
-            When the download fails, the cog menu says why, such as{" "}
+            When the download of an update fails, the cog menu says why, such as{" "}
             <b>No connection</b>, and offers <b>Try again</b>. Check the
-            internet connection, then click it.
+            internet connection, then click <b>Try again</b>.
         </p>
         <p>
-            When the install fails, the menu says <b>Could not install</b> and
-            offers <b>Download</b>, which opens the download page. Quit
+            When the install fails, the cog menu says <b>Could not install</b>{" "}
+            and offers <b>Download</b>, which opens the download page. Quit
             Rollport, then install the new version over the old one. Your
             folders and settings stay as they are.
         </p>
         <p>
-            On a Mac, Rollport can update itself only from the Applications
-            folder. If the menu offers <b>Download</b> straight away, drag
-            Rollport from the <code>.dmg</code> to Applications and open it from
-            there.
+            On a Mac, Rollport can update itself only when it runs from the
+            Applications folder. If the menu offers <b>Download</b> straight
+            away, drag Rollport from the <code>.dmg</code> to Applications, and
+            open Rollport from there.
         </p>
     </HelpSection>
 
     <HelpSection question id="forget">
-        <p>Quit Rollport, then delete its settings folder:</p>
+        <p>
+            To make Rollport forget, quit Rollport, then delete its settings
+            folder:
+        </p>
         <CommandList
             items={[
                 {
@@ -331,18 +345,18 @@ import { site } from "../../site"
             ]}
         />
         <p>
-            That folder holds only the folder you used last, the folder of each
-            iPhone, the window size, and whether to check for updates. Your
-            photos and folders are not touched. The next time you open Rollport,
-            it starts as if newly installed.
+            The settings folder holds only the folder you used last, the folder
+            of each iPhone, the window size, and whether to check for updates.
+            Deleting it does not touch your photos or your photo folders. The
+            next time you open Rollport, it starts as if newly installed.
         </p>
     </HelpSection>
 
     <HelpSection question id="something-else">
         <p>
             Tell us what happened, which system you use (Mac, Windows, or
-            Linux), and your iPhone model. After an import, click{" "}
-            <b>Copy details</b> under the report and paste the text too.
+            Linux), and your iPhone model. If it happened during an import,
+            click <b>Copy details</b> under the report and paste that text too.
             Rollport also keeps a log, <code>rollport.log</code>, in this
             folder:
         </p>
