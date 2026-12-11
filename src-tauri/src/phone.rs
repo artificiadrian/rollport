@@ -3432,11 +3432,13 @@ mod tests {
         assert!(matches!(again, Ok(Copied::Already)));
 
         // A folder 0.1.0 filled: the file under the name and date of when it
-        // was written on the phone.
+        // was written on the phone. Its own bytes, because only the same
+        // bytes count as already there.
+        let bytes = fs::read(&target).unwrap();
         fs::remove_dir_all(&dir).unwrap();
         let before = dir.join(render(layout, &file.name, here(file.mtime).naive_local()));
         fs::create_dir_all(before.parent().unwrap()).unwrap();
-        fs::write(&before, vec![0; file.size as usize]).unwrap();
+        fs::write(&before, bytes).unwrap();
         stamp(&before, file.mtime.and_utc().fixed_offset()).unwrap();
         let filled = copy(
             &mut afc,
