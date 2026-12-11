@@ -57,11 +57,8 @@
         }
 
         const other = screen(next).screen !== view.screen
-        // A transition draws the moving screen above the whole page, so it
-        // would show through Options or a menu: under one, the screen swaps.
         if (
             !other ||
-            document.querySelector("[data-popover]") ||
             prefersReducedMotion.current ||
             !document.startViewTransition ||
             noTransitions

@@ -79,7 +79,6 @@
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
             <DropdownMenu.Content
-                data-popover
                 align="end"
                 sideOffset={4}
                 collisionPadding={8}
