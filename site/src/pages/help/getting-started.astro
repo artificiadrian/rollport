@@ -55,8 +55,8 @@ const systems = [
     </p>
     <h1 class="text-3xl font-semibold">Get started</h1>
     <p class="mt-4 text-lg text-muted text-pretty">
-        A few steps, the first time only. After that, connect the iPhone and
-        click <b>Import</b>.
+        You only need these steps the first time. After that, connect the iPhone
+        and click <b>Import</b>.
     </p>
     <!-- Radio buttons: one of three, with arrow keys, announced as such. -->
     <fieldset class="mt-6 inline-grid grid-cols-3 gap-1 self-start rounded-xl bg-element p-1">
@@ -75,8 +75,9 @@ const systems = [
         <Step id="apple-devices">
             <StepBody>
                 <p>
-                    Windows needs Apple's USB driver to see the iPhone. Install
-                    Apple Devices from the Microsoft Store, or iTunes.
+                    Windows needs Apple's USB driver before it can see an
+                    iPhone. To get the driver, install Apple Devices from the
+                    Microsoft Store, or install iTunes.
                 </p>
                 <Button
                     slot="after"
@@ -104,8 +105,9 @@ const systems = [
         <Step id="usbmuxd">
             <StepBody>
                 <p>
-                    Rollport reaches the iPhone through <code>usbmuxd</code>.
-                    Install it with your package manager:
+                    Rollport talks to the iPhone through <code>usbmuxd</code>, a
+                    small system service. Install <code>usbmuxd</code> with your
+                    package manager:
                 </p>
                 <CommandList
                     slot="after"
@@ -148,7 +150,7 @@ const systems = [
                     </div>
                     <FirstTime>
                         macOS blocks Rollport, because Apple has not notarized
-                        it yet. Close the message, then open{" "}
+                        Rollport yet. Close the message, then open{" "}
                         <b>System Settings</b> › <b>Privacy &amp; Security</b>{" "}
                         and click <b>Open Anyway</b>.
                     </FirstTime>
@@ -183,8 +185,8 @@ const systems = [
                 <Fragment slot="after">
                     <FormatTabs os="windows" />
                     <FirstTime>
-                        Windows may say it protected your PC, because Rollport
-                        is not signed yet. Click <b>More info</b>, then{" "}
+                        Windows may say that it protected your PC, because
+                        Rollport is not signed yet. Click <b>More info</b>, then{" "}
                         <b>Run anyway</b>.
                     </FirstTime>
                 </Fragment>
@@ -215,15 +217,16 @@ const systems = [
                     Connect the iPhone with a USB cable and unlock it. The first
                     time, the iPhone asks whether to trust this computer: tap{" "}
                     <b>Trust</b>, then enter your passcode. Trust only your own
-                    computer, or one you know. Rollport waits and tells you what
-                    to do.
+                    computer, or one you know. Until the iPhone is ready,
+                    Rollport waits and tells you what to do next.
                 </p>
                 <p>
-                    The photos go only through the cable. When Rollport opens,
-                    it asks GitHub whether a newer version is out, and sends
-                    nothing about you or your photos. To turn that off, untick{" "}
-                    <b>Check for updates automatically</b> in the settings menu,
-                    under the cog at the bottom right.
+                    Your photos travel only through the cable. When Rollport
+                    opens, it asks GitHub whether a newer version is out, and it
+                    sends nothing about you or your photos. To stop Rollport
+                    from checking for updates, untick{" "}
+                    <b>Check for updates automatically</b> in the menu under the
+                    cog at the bottom right.
                 </p>
                 <Window
                     slot="art"
@@ -237,11 +240,11 @@ const systems = [
         <Step id="folder">
             <StepBody>
                 <p>
-                    Choose where the photos go. Rollport suggests a folder:
-                    click <b>Change…</b> to pick another, or drop a folder on
+                    Choose the folder the photos go into. Rollport suggests one.
+                    To pick another, click <b>Change…</b> or drop a folder on
                     the window. Then click <b>Use this folder</b>. Use the same
-                    folder every time: it keeps a record of what it already has,
-                    so each import adds only what is new.
+                    folder every time: the folder keeps a record of what it
+                    already has, so each import adds only what is new.
                 </p>
                 <Window
                     slot="art"
@@ -255,17 +258,18 @@ const systems = [
         <Step id="import">
             <StepBody>
                 <p>
-                    Rollport counts the photos and videos the folder does not
-                    have yet, as the Photos app on the iPhone counts them, and
-                    shows the newest. The line below names the photos and
-                    videos. When Live Photo videos or edits add files of their
-                    own, it also says how many files that is. Click{" "}
-                    <b>Import</b>.
+                    Rollport counts the photos and videos that are not in the
+                    folder yet, the same way the Photos app on the iPhone counts
+                    them, and shows the newest ones. The line under the number
+                    says how many are photos and how many are videos. Live Photo
+                    videos and edited photos are separate files, so when there
+                    are some, the line also gives the total number of files.
+                    Click <b>Import</b>.
                 </p>
                 <p>
-                    Files are copied unchanged, so HEIC stays HEIC. Each file
-                    keeps the date and time it was taken. Nothing on the iPhone
-                    is deleted.
+                    Rollport copies the files unchanged, so a HEIC photo stays a
+                    HEIC file. Each file is dated with the date and time the
+                    photo was taken. Rollport deletes nothing on the iPhone.
                 </p>
                 <p>
                     To import only some photos, or to name the files
@@ -283,7 +287,7 @@ const systems = [
     </ol>
 
     <p class="mt-12 text-muted">
-        Something does not work? See{" "}
+        If something does not work, see{" "}
         <a class="link text-ink" href={url("/help/troubleshooting")}>
             Troubleshooting
         </a>
