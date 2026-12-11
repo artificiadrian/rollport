@@ -3346,13 +3346,13 @@ mod tests {
         let known = photos(&udid, 0, &|| true, &mut Pulled::default())
             .await
             .unwrap();
-        let hidden = known.values().filter(|k| **k == Known::Unshown).count();
+        let unshown = known.values().filter(|k| **k == Known::Unshown).count();
         eprintln!(
-            "Photos.sqlite: {} files, {hidden} hidden, {:.1}s",
+            "Photos.sqlite: {} files, {unshown} not shown (Recently Deleted or burst frames), {:.1}s",
             known.len(),
             started.elapsed().as_secs_f64()
         );
-        assert!(known.len() > hidden);
+        assert!(known.len() > unshown);
         let mut kinds = HashMap::new();
         for known in known.values() {
             if let Known::Taken {
