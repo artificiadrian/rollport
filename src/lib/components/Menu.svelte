@@ -94,7 +94,7 @@
             aria-label={label}
             sideOffset={4}
             collisionPadding={8}
-            class="z-60 max-h-(--bits-select-content-available-height) w-max max-w-(--bits-select-content-available-width) min-w-(--bits-select-anchor-width) overflow-y-auto rounded-lg border border-line bg-canvas p-1 text-sm shadow-lg transition-[opacity,translate] duration-150 ease-out outline-none data-ending-style:translate-y-2 data-ending-style:opacity-0 data-starting-style:translate-y-2 data-starting-style:opacity-0 motion-reduce:transition-none"
+            class="z-60 max-h-(--bits-select-content-available-height) w-max max-w-(--bits-select-content-available-width) min-w-(--bits-select-anchor-width) overflow-y-auto rounded-lg border border-line bg-canvas p-1 text-sm shadow-lg transition-[opacity,translate] duration-150 ease-out outline-none [view-transition-name:options-menu] data-ending-style:translate-y-2 data-ending-style:opacity-0 data-starting-style:translate-y-2 data-starting-style:opacity-0 motion-reduce:transition-none"
         >
             {#each items as item, at (item.value)}
                 <Select.Item

@@ -88,6 +88,22 @@ body {
     animation-timing-function: ease-out;
 }
 
+/* Options and the menus are named only to stay above the screen that moves
+   under them (Sync.svelte). They do not change, so they are drawn as they
+   are: a cross-fade of two equal pictures shows them faded in WebKit. */
+::view-transition-old(options-backdrop),
+::view-transition-old(options),
+::view-transition-old(options-menu),
+::view-transition-old(settings-menu) {
+    display: none;
+}
+::view-transition-new(options-backdrop),
+::view-transition-new(options),
+::view-transition-new(options-menu),
+::view-transition-new(settings-menu) {
+    animation: none;
+}
+
 /* A screen change is moved by the view transition alone. */
 .switching [data-screen] {
     transition: none;

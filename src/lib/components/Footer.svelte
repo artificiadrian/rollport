@@ -82,7 +82,7 @@
                 align="end"
                 sideOffset={4}
                 collisionPadding={8}
-                class="z-60 w-80 rounded-lg border border-line bg-canvas p-1 text-sm shadow-lg transition-[opacity,translate] duration-150 ease-out outline-none data-ending-style:translate-y-2 data-ending-style:opacity-0 data-starting-style:translate-y-2 data-starting-style:opacity-0 motion-reduce:transition-none"
+                class="z-60 w-80 rounded-lg border border-line bg-canvas p-1 text-sm shadow-lg transition-[opacity,translate] duration-150 ease-out outline-none [view-transition-name:settings-menu] data-ending-style:translate-y-2 data-ending-style:opacity-0 data-starting-style:translate-y-2 data-starting-style:opacity-0 motion-reduce:transition-none"
             >
                 <!-- Which Rollport this is, where a bug report can find it:
                      there is no About window on Windows or Linux. -->

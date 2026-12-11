@@ -938,7 +938,9 @@
 
 <!-- Options float over the window rather than growing it, and close on a
      click outside or Esc. The window keeps its size. The focus moves into
-     them as they open. -->
+     them as they open. Named for view transitions, as the menus are: a
+     screen change draws its named parts above the page, in page order, so
+     these stay above the screen that moves under them. -->
 {#if options}
     <button
         type="button"
@@ -947,7 +949,7 @@
         tabindex="-1"
         onclick={close}
         transition:fade={{ duration: still ? 0 : 150 }}
-        class="fixed inset-0 z-40 cursor-default bg-canvas/70"
+        class="fixed inset-0 z-40 cursor-default bg-canvas/70 [view-transition-name:options-backdrop]"
     ></button>
     <!-- 8 px above the footer (h-12), and 12 px below the window top at most. -->
     <div
@@ -961,7 +963,7 @@
         aria-label="Options"
         data-popover
         transition:fly={{ y: 8, duration: still ? 0 : 150 }}
-        class="fixed right-3 bottom-14 left-3 z-50 max-h-[calc(100vh-var(--spacing)*17)] overflow-y-auto rounded-xl border border-line bg-canvas shadow-xl"
+        class="fixed right-3 bottom-14 left-3 z-50 max-h-[calc(100vh-var(--spacing)*17)] overflow-y-auto rounded-xl border border-line bg-canvas shadow-xl [view-transition-name:options]"
     >
         <Options
             {folder}
