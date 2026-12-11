@@ -231,10 +231,9 @@ pub async fn walk(app: &AppHandle, udid: &str, ticket: u64) -> Result<Walked, Ne
     crate::note(
         app,
         &format!(
-            "read {} files ({identity:016x}): the walk {:.1}s with {} readers, Photos.sqlite {} MB in {:.1}s and {} tries, all {:.1}s, {missed} edits or originals unreadable",
+            "read {} files ({identity:016x}): the walk {:.1}s, Photos.sqlite {} MB in {:.1}s and {} tries, all {:.1}s, {missed} edits or originals unreadable",
             media.len(),
             walking.as_secs_f64(),
-            readers(),
             copied.bytes >> 20,
             dating.as_secs_f64(),
             copied.tries,
@@ -389,15 +388,9 @@ async fn edits(afc: &mut AfcClient, original: &Media) -> Result<Vec<Media>, Faul
 }
 
 /// How many connections ask the phone about its files at once while the
-/// camera roll is read. ROLLPORT_READERS sets it while one and more are
-/// measured against each other on real phones.
-fn readers() -> usize {
-    std::env::var("ROLLPORT_READERS")
-        .ok()
-        .and_then(|n| n.parse().ok())
-        .filter(|n| (1..=8).contains(n))
-        .unwrap_or(1)
-}
+/// camera roll is read. Photos.sqlite comes in alongside, and two are enough
+/// for the walk to end before it does; more only open connections.
+const READERS: usize = 2;
 
 /// The camera roll's files and folders, as `walk_dcim` shares them out: each
 /// reader takes the next file not yet asked about.
@@ -411,7 +404,7 @@ struct Reading {
 
 /// Every photo and video in /DCIM, in the order the folders list them. The
 /// names come from one connection; asking for each file's size and date is
-/// a round trip per file, shared out over `readers()` connections.
+/// a round trip per file, shared out over `READERS` connections.
 async fn walk_dcim(app: &AppHandle, udid: &str, ticket: u64) -> Result<Vec<Media>, Need> {
     let mut afc = files_of(udid).await?;
     let reading = Arc::new(Reading {
@@ -423,7 +416,7 @@ async fn walk_dcim(app: &AppHandle, udid: &str, ticket: u64) -> Result<Vec<Media
 
     let mut pool = JoinSet::new();
     let mut first = Some(afc);
-    for _ in 0..readers() {
+    for _ in 0..READERS {
         let afc = first.take();
         let (reading, app, udid) = (reading.clone(), app.clone(), udid.to_string());
         pool.spawn(async move { read_files(afc, &reading, &app, &udid, ticket).await });
