@@ -352,11 +352,12 @@ export type Screen =
           /// the phone must be connected, trusted or unlocked first, or an
           /// update is installing. "counting" is that Continue while what is
           /// left is counted, and "reading" no button while the camera roll
-          /// is read: with either, the line under them turns a spinner.
+          /// is read: Continue turns a spinner, or the line under it does.
           next: "continue" | "later" | "counting" | "rescan" | "reading" | null
           /// What Continue is called: Import after a run that copied
-          /// nothing, which it starts again.
-          button: "Import" | "Continue"
+          /// nothing, which it starts again, and Checking while what is left
+          /// is counted, so it is not taken for a run that goes on alone.
+          button: "Import" | "Continue" | "Checking…"
           /// What to do now, under the buttons.
           after: string
           /// Another iPhone, ready while the report waits for its own: the
@@ -1025,7 +1026,12 @@ function report(
               : after.next === "rescan"
                 ? null
                 : after.next,
-        button: imported > 0 ? "Continue" : "Import",
+        button:
+            after.next === "counting"
+                ? "Checking…"
+                : imported > 0
+                  ? "Continue"
+                  : "Import",
         other: other && { udid: other.udid, name: other.name },
     } as const
 
