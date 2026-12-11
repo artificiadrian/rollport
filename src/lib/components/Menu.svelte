@@ -90,6 +90,7 @@
         <!-- Above the Options panel (z-50) that some of these sit in. It comes
              and goes as that panel does: a fade, rising 8 px. -->
         <Select.Content
+            data-popover
             id="{id}-list"
             aria-label={label}
             sideOffset={4}
