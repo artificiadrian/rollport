@@ -662,7 +662,10 @@ fn write_setting(path: &Path, setting: &Setting) -> Result<(), String> {
             Some(Some(lock)) => Some(lock),
             None => return Err("Another import is running. Try again when it finishes.".into()),
             Some(None) => {
-                return Err("This drive could not lock the folder to change file names.".into());
+                return Err(
+                    "This drive cannot lock the folder, so Rollport kept the naming as it was."
+                        .into(),
+                );
             }
         },
         Setting::Takes(_) => None,
@@ -960,7 +963,7 @@ async fn install_update(app: AppHandle) {
                     Error::Reqwest(_) => "No connection",
                     // The server answered, but not with the file.
                     Error::Network(_) => "Download not available",
-                    Error::Minisign(_) | Error::SignatureUtf8(_) => "The download did not check out",
+                    Error::Minisign(_) | Error::SignatureUtf8(_) => "The download failed its check",
                     _ => "Could not download",
                 })
             }
