@@ -590,6 +590,10 @@ struct Pulled {
     tries: u32,
 }
 
+/// How long Photos may keep changing before its record is read without:
+/// the files are then dated by when they were written.
+const BUSY: Duration = Duration::from_secs(60);
+
 /// What Photos knows about each file in /DCIM, by its path on the phone.
 async fn photos(
     udid: &str,
@@ -617,9 +621,20 @@ async fn photos(
         // Photos writes the -wal often and the database only when it folds
         // the -wal in, so a database that did not change is kept, and only
         // its -wal is fetched again.
+        //
+        // Photos can write for a while, such as while iCloud brings photos
+        // down after an unlock. It is busy, not broken, so it is asked again
+        // after a pause for as long as BUSY allows.
         let mut kept = None;
         let mut why = "Photos kept changing while it was copied".to_string();
-        for _ in 0..3 {
+        let started = Instant::now();
+        loop {
+            if copied.tries > 0 {
+                if started.elapsed() > BUSY || !wanted() {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_secs(2)).await;
+            }
             copied.tries += 1;
             let before = moments(&mut afc).await;
 
