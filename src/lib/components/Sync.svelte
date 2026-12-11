@@ -739,8 +739,17 @@
                             {count(Math.round(found.current))}
                         </p>
                         <p class="mt-2 text-lg font-medium">files found</p>
-                        <!-- Where the button will be, so nothing jumps when it arrives. -->
-                        <div class="mt-6 h-11"></div>
+                        <!-- Where the button will be, so nothing jumps when it
+                             arrives. The count stops once the files are listed
+                             while Photos' record is still read, so it turns. -->
+                        <div class="mt-6 flex h-11 items-center">
+                            <LoaderCircle
+                                size={16}
+                                strokeWidth={2}
+                                class="animate-spin text-muted motion-reduce:animate-none"
+                                aria-hidden="true"
+                            />
+                        </div>
                     {:else if view.screen === "importing"}
                         <p class={hero}>{view.percent}%</p>
                         <p class="mt-2 text-lg font-medium">{view.caption}</p>
@@ -806,11 +815,22 @@
                                     title={`${view.button === "Import" ? "Import again" : "Import what is left"} (${shownEnter})`}
                                     aria-keyshortcuts={enter}
                                 >
-                                    <ArrowDownToLine
-                                        size={14}
-                                        strokeWidth={2}
-                                        aria-hidden="true"
-                                    />
+                                    {#if view.next === "counting"}
+                                        <!-- The button waits on the read, so it
+                                             turns while the phone is read. -->
+                                        <LoaderCircle
+                                            size={14}
+                                            strokeWidth={2}
+                                            class="animate-spin motion-reduce:animate-none"
+                                            aria-hidden="true"
+                                        />
+                                    {:else}
+                                        <ArrowDownToLine
+                                            size={14}
+                                            strokeWidth={2}
+                                            aria-hidden="true"
+                                        />
+                                    {/if}
                                     {view.button}
                                 </Button>
                             {:else if view.next === "rescan"}
@@ -902,8 +922,9 @@
         <span
             class="flex grow items-center justify-center gap-2 pl-7 text-center"
         >
-            {#if view.next === "reading" || view.next === "counting"}
-                <!-- The prompts' spinner: the phone is being read. -->
+            {#if view.next === "reading"}
+                <!-- The prompts' spinner: the phone is being read. Continue
+                     turns in its place when the report has one. -->
                 <LoaderCircle
                     size={12}
                     strokeWidth={2.5}
