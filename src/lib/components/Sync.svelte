@@ -739,17 +739,8 @@
                             {count(Math.round(found.current))}
                         </p>
                         <p class="mt-2 text-lg font-medium">files found</p>
-                        <!-- Where the button will be, so nothing jumps when it
-                             arrives. The count stops once the files are listed
-                             while Photos' record is still read, so it turns. -->
-                        <div class="mt-6 flex h-11 items-center">
-                            <LoaderCircle
-                                size={16}
-                                strokeWidth={2}
-                                class="animate-spin text-muted motion-reduce:animate-none"
-                                aria-hidden="true"
-                            />
-                        </div>
+                        <!-- Where the button will be, so nothing jumps when it arrives. -->
+                        <div class="mt-6 h-11"></div>
                     {:else if view.screen === "importing"}
                         <p class={hero}>{view.percent}%</p>
                         <p class="mt-2 text-lg font-medium">{view.caption}</p>
