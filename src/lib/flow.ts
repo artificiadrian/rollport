@@ -347,11 +347,11 @@ export type Screen =
           badge: Badge
           /// The one button: go on with what is left, or look again once
           /// nothing is left. "later" is Continue, shown but not yet usable:
-          /// what is left is being counted, the phone must be connected,
-          /// trusted or unlocked first, or an update is installing.
-          /// "reading" is no button while the camera roll is read: the line
-          /// under them turns a spinner.
-          next: "continue" | "later" | "rescan" | "reading" | null
+          /// the phone must be connected, trusted or unlocked first, or an
+          /// update is installing. "counting" is that Continue while what is
+          /// left is counted, and "reading" no button while the camera roll
+          /// is read: with either, the line under them turns a spinner.
+          next: "continue" | "later" | "counting" | "rescan" | "reading" | null
           /// What Continue is called: Import after a run that copied
           /// nothing, which it starts again.
           button: "Import" | "Continue"
@@ -1055,9 +1055,7 @@ function report(
     // left, because that is what Continue will do.
     const rest =
         left === null
-            ? chosen?.state === "ready" && !failed
-                ? "Counting what is left…"
-                : ""
+            ? ""
             : left
               ? `${count(left)} left to import.`
               : "Nothing left to import."
@@ -1157,9 +1155,8 @@ function following(
                     next: unfinished ? "later" : null,
                     after: "Rollport cannot read the camera roll yet and keeps trying.",
                 }
-            if (unfinished) return { next: "later", after: goOn }
             return {
-                next: "reading",
+                next: unfinished ? "counting" : "reading",
                 after: "Looking through the camera roll…",
             }
         }

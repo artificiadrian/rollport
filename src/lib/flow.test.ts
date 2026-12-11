@@ -113,7 +113,10 @@ describe("the report's button and the line under it", () => {
         [
             "a stopped run waits for the count, with Continue shown",
             flow({ run: finished({ end: "stopped" }), roll: null }),
-            { next: "later", after: "Press Continue to import what is left." },
+            {
+                next: "counting",
+                after: "Looking through the camera roll…",
+            },
         ],
         [
             "a run that did all of it shows no button while it counts",

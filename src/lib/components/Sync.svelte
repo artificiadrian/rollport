@@ -797,11 +797,11 @@
                             </HelpLink>
                         </div>
                         <div class="mt-6 flex items-center gap-2">
-                            {#if view.next === "continue" || view.next === "later"}
+                            {#if view.next === "continue" || view.next === "later" || view.next === "counting"}
                                 <Button
                                     variant="main"
                                     onclick={start}
-                                    disabled={view.next === "later"}
+                                    disabled={view.next !== "continue"}
                                     class="disabled:opacity-50"
                                     title={`${view.button === "Import" ? "Import again" : "Import what is left"} (${shownEnter})`}
                                     aria-keyshortcuts={enter}
@@ -902,7 +902,7 @@
         <span
             class="flex grow items-center justify-center gap-2 pl-7 text-center"
         >
-            {#if view.next === "reading"}
+            {#if view.next === "reading" || view.next === "counting"}
                 <!-- The prompts' spinner: the phone is being read. -->
                 <LoaderCircle
                     size={12}
