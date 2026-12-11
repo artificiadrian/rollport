@@ -242,7 +242,7 @@ export function offer(newer: Newer): Offer {
         case "manual":
             return {
                 label: "Download",
-                sub: newer.reason ?? "On the website",
+                sub: newer.reason ?? "Download it from the website",
                 failed: newer.reason !== null,
                 act: "website",
             }
@@ -616,7 +616,7 @@ const WAITING: Record<Waiting, Omit<Said, "reason">> = {
         detail: mac
             ? "Unplug the cable and plug it in again. If that does not help, restart the Mac."
             : linux
-              ? "The iPhone is plugged in, but usbmuxd does not answer. Restart usbmuxd, or install it if it is missing."
+              ? "The usbmuxd service does not answer. Restart usbmuxd, or install it if it is missing."
               : "Open Apple Devices, then plug the iPhone in again. If you do not have it, get it from the Microsoft Store.",
         status: "Checking again every few seconds",
         // Commands are typed from the help, where they can be copied.
@@ -666,7 +666,7 @@ const WAITING: Record<Waiting, Omit<Said, "reason">> = {
         links: troubleshooting("cannot-connect"),
         title: "Cannot connect to the iPhone",
         detail: mac
-            ? "Unplug the iPhone, unlock it, and plug it in again. Rollport keeps trying."
+            ? "Unplug the iPhone, unlock it, and plug it in again. Rollport keeps trying to connect."
             : "Unplug the iPhone, unlock it, and plug it in again. If that does not help, restart the computer.",
         status: "Checking again every few seconds",
     },
@@ -826,7 +826,7 @@ export function screen(flow: Flow): Screen {
                 art: "trouble",
                 links: troubleshooting("camera-roll"),
                 title: "Cannot read the camera roll",
-                detail: "Unplug the iPhone and plug it in again. Rollport keeps trying.",
+                detail: "Unplug the iPhone and plug it in again. Rollport keeps trying to read the camera roll.",
                 reason: roll.failed.need === "failed" ? roll.failed.reason : "",
                 status: "Checking again every few seconds",
             },
@@ -877,7 +877,7 @@ export function screen(flow: Flow): Screen {
             screen: "current",
             badge: "done",
             blocked: installing(flow),
-            detail: `${here(roll.all.items)}${last === null ? "" : ` Last import ${since(last)}.`}`,
+            detail: `${here(roll.all.items)}${last === null ? "" : ` The last import was ${since(last)}.`}`,
         }
     }
 
@@ -901,14 +901,14 @@ export function screen(flow: Flow): Screen {
                     // Photos unread is said too: it changes what comes along. One
                     // line shorter then, to leave room for Check again.
                     text: roll.undated
-                        ? `Free up ${size(roll.new.bytes - folder.free)}. Photos could not be read, so files are dated as saved.`
+                        ? `Free up ${size(roll.new.bytes - folder.free)}. Rollport could not read Photos, so dates may be off.`
                         : `Free up ${size(roll.new.bytes - folder.free)}, or choose fewer dates or media types in Options.`,
                     ...(roll.undated && { again: true as const }),
                 }
               : roll.undated
                 ? {
                       tone: "note",
-                      text: "Could not read Photos: files are dated as saved, and Recently Deleted comes along.",
+                      text: "Rollport could not read Photos, so dates may be off and Recently Deleted is imported.",
                       again: true,
                   }
                 : unseen
@@ -916,7 +916,7 @@ export function screen(flow: Flow): Screen {
                   : folder.network
                     ? {
                           tone: "note",
-                          text: "On a network drive, a dropped connection stops the import. You can go on later.",
+                          text: "If the connection to the network drive drops, the import stops. You can continue it later.",
                       }
                     : null,
     }
@@ -961,7 +961,7 @@ const GO_ON: Record<Need["need"], string> = {
     trust: "Tap Trust on the iPhone to continue.",
     unlock: "Unlock the iPhone to continue.",
     replug: "Unplug the iPhone and plug it in again to continue.",
-    failed: "Cannot connect to the iPhone. Rollport keeps trying.",
+    failed: "Rollport cannot connect to the iPhone yet and keeps trying.",
 }
 
 /// An update is installing: the restart that ends it would end a copy too.
@@ -1009,7 +1009,7 @@ function report(
     if (run.end === "busy") {
         return {
             title: "Another import is running",
-            detail: "It is writing into this folder now. Import again once it is done.",
+            detail: "Another import is writing into this folder. Import again once that import is done.",
             reason: "",
             badge: "stopped",
             links: troubleshooting("folder-busy"),
@@ -1140,7 +1140,7 @@ function following(
     copied: boolean,
 ): Pick<Extract<Screen, { screen: "done" }>, "next" | "after"> {
     // After a run that copied nothing, the Import button says it all.
-    const goOn = copied ? "Continue imports what is left." : ""
+    const goOn = copied ? "Press Continue to import what is left." : ""
 
     if (chosen?.state === "ready") {
         // A run that did not do all of it most likely leaves some.
@@ -1155,7 +1155,7 @@ function following(
             if (failed)
                 return {
                     next: unfinished ? "later" : null,
-                    after: "Cannot read the camera roll. Rollport keeps trying.",
+                    after: "Rollport cannot read the camera roll yet and keeps trying.",
                 }
             if (unfinished) return { next: "later", after: goOn }
             return {

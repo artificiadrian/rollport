@@ -260,7 +260,7 @@
             items={dates}
             onchoose={pickDate}
             label="Date taken, not saved with the folder"
-            title="Not saved with the folder. Back to Any date when Rollport is next opened."
+            title="Not saved with the folder. Rollport goes back to Any date the next time it opens."
             class={trigger}
         >
             <span class="shrink-0 text-muted" aria-hidden="true">
@@ -319,7 +319,7 @@
     {#if folder.frozen}
         <div
             class={row}
-            title="Set at the first import and cannot change now, so every file here is named the same way."
+            title="The first import set this, so every file in this folder is named the same way."
         >
             <span class="shrink-0 text-muted">File names</span>
             <span class="ml-auto flex min-w-0 items-center gap-2">
@@ -337,8 +337,8 @@
                     aria-hidden="true"
                 />
                 <span class="sr-only">
-                    , locked: set at the first import, so every file here is
-                    named the same way
+                    , locked: the first import set this, so every file in this
+                    folder is named the same way
                 </span>
             </span>
         </div>
@@ -349,7 +349,7 @@
                 items={NAMES}
                 onchoose={pickLayout}
                 label="File names, saved with this folder"
-                title="Saved with this folder. Set for good at the first import."
+                title="Saved with this folder. The first import sets it for good."
                 class={trigger}
             >
                 <span class="shrink-0 text-muted" aria-hidden="true">

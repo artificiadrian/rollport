@@ -113,7 +113,7 @@ describe("the report's button and the line under it", () => {
         [
             "a stopped run waits for the count, with Continue shown",
             flow({ run: finished({ end: "stopped" }), roll: null }),
-            { next: "later", after: "Continue imports what is left." },
+            { next: "later", after: "Press Continue to import what is left." },
         ],
         [
             "a run that did all of it shows no button while it counts",
@@ -123,7 +123,10 @@ describe("the report's button and the line under it", () => {
         [
             "files left: Continue",
             flow({ run: finished(), roll: read(3) }),
-            { next: "continue", after: "Continue imports what is left." },
+            {
+                next: "continue",
+                after: "Press Continue to import what is left.",
+            },
         ],
         [
             "a run that copied nothing starts again",
@@ -198,7 +201,7 @@ describe("the report's button and the line under it", () => {
             }),
             {
                 next: null,
-                after: "Cannot read the camera roll. Rollport keeps trying.",
+                after: "Rollport cannot read the camera roll yet and keeps trying.",
             },
         ],
         [
@@ -545,7 +548,7 @@ describe("which screen wins", () => {
             }),
         )
         assert.ok(shown.screen === "ready")
-        assert.match(shown.warning?.text ?? "", /Could not read Photos/)
+        assert.match(shown.warning?.text ?? "", /could not read Photos/)
     })
 
     test("without Photos, a folder that leaves hidden photos does not import", () => {
@@ -585,7 +588,7 @@ describe("which screen wins", () => {
     test("nothing new and never imported: no last import is named", () => {
         const shown = screen(flow({ roll: read(0) }))
         assert.ok(shown.screen === "current")
-        assert.doesNotMatch(shown.detail, /Last import/)
+        assert.doesNotMatch(shown.detail, /The last import/)
     })
 
     test("no folder yet: the phone's need comes first", () => {
@@ -744,7 +747,7 @@ describe("the newer Rollport in the settings menu", () => {
         const portable = at({ version: "0.3.1", stage: "manual", reason: null })
         assert.deepEqual(
             [portable.failed, portable.sub, portable.act],
-            [false, "On the website", "website"],
+            [false, "Download it from the website", "website"],
         )
         assert.equal(
             at({
@@ -819,7 +822,7 @@ test("a short disk with Photos unread says both, and offers Check again", () => 
     )
     assert.ok(shown.screen === "ready" && shown.warning)
     assert.equal(shown.warning.tone, "space")
-    assert.match(shown.warning.text, /Free up .* dated as saved/)
+    assert.match(shown.warning.text, /Free up .* dates may be off/)
     assert.equal(shown.warning.again, true)
 })
 

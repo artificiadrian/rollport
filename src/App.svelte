@@ -303,8 +303,8 @@
                     class="text-ink"
                 />
                 <p class="text-sm font-semibold">Drop a folder</p>
-                <p class="text-muted">
-                    Photos and videos are imported into it.
+                <p class="text-center text-balance text-muted">
+                    Rollport imports photos and videos into this folder.
                 </p>
             </div>
         </div>
