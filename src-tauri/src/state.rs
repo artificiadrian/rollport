@@ -1957,9 +1957,14 @@ impl State {
             return None;
         }
 
-        let media: Vec<Media> = wanted(media, facts.settings.takes, self.range, &facts.keys)
+        let mut media: Vec<Media> = wanted(media, facts.settings.takes, self.range, &facts.keys)
             .cloned()
             .collect();
+        // The phone lists a folder in no useful order, so a Live Photo's
+        // clip can come long after its still. Each photo's files go
+        // together: the count rises as photos finish, and a stop leaves no
+        // still without its clip.
+        media.sort_by_cached_key(Media::owner);
 
         if media.is_empty() {
             return None;
@@ -2777,6 +2782,33 @@ mod tests {
         let import = state.start_import().expect("the copy should start");
         let paths: Vec<&str> = import.media.iter().map(|file| file.path.as_str()).collect();
         assert_eq!(paths, ["/DCIM/100APPLE/IMG_0001.HEIC"]);
+    }
+
+    #[test]
+    fn an_import_copies_each_photos_files_together() {
+        let mut state = state(vec![phone("a")]);
+        open(&mut state, folder(HashSet::new()));
+        read(
+            &mut state,
+            vec![
+                media("/DCIM/100APPLE/IMG_0002.HEIC", 1),
+                media("/DCIM/100APPLE/IMG_0001.MOV", 1),
+                media("/DCIM/100APPLE/IMG_0002.MOV", 1),
+                media("/DCIM/100APPLE/IMG_0001.HEIC", 1),
+            ],
+        );
+
+        let import = state.start_import().expect("the copy should start");
+        let paths: Vec<&str> = import.media.iter().map(|file| file.path.as_str()).collect();
+        assert_eq!(
+            paths,
+            [
+                "/DCIM/100APPLE/IMG_0001.MOV",
+                "/DCIM/100APPLE/IMG_0001.HEIC",
+                "/DCIM/100APPLE/IMG_0002.HEIC",
+                "/DCIM/100APPLE/IMG_0002.MOV",
+            ]
+        );
     }
 
     #[test]
