@@ -29,19 +29,32 @@
 
 ## Features
 
-- Copies only new photos and videos, even after you delete or move old ones
-- Original files: HEIC, ProRAW, Live Photos, video, GIFs and camera RAW, never converted
-- Sorted by date: dated file names, year and month folders, or a pattern of your own
-- Choose a date range, and which kinds to import: photos, Live Photos and their videos, videos, screenshots, screen recordings
-- Photos in the Hidden album stay on the iPhone unless you choose to import them
-- Photos edited on the iPhone come with their edit beside the original
-- Stop at any time and continue later; unplugging during an import loses nothing
-- Remembers each iPhone's folder; drop a folder on the window to switch
-- Keyboard: <kbd>⌘</kbd>/<kbd>Ctrl</kbd>+<kbd>Enter</kbd> imports, <kbd>⌘</kbd>/<kbd>Ctrl</kbd>+<kbd>.</kbd> stops,
-  <kbd>⌘</kbd>/<kbd>Ctrl</kbd>+<kbd>+</kbd>/<kbd>−</kbd>/<kbd>0</kbd> zooms, <kbd>⌘</kbd><kbd>?</kbd> or <kbd>F1</kbd> opens help
-- Windows, macOS and Linux
-- Free and open source, no account, works offline
-- When it opens with internet, it asks GitHub whether a newer version is out and offers it; it updates only when you click, and the check can be turned off in the settings menu
+- Rollport copies only the photos and videos it has not copied before, even
+  after you delete or move files in the folder.
+- Rollport copies the original files, such as HEIC, ProRAW, Live Photos,
+  videos, GIFs and camera RAW, and never converts them.
+- You choose how files are named: with the date in the name, in year and month
+  folders, or with a pattern of your own.
+- You can import a range of dates, and choose which kinds to import: photos,
+  Live Photos and their videos, videos, screenshots, and screen recordings.
+- Photos in the Hidden album stay on the iPhone unless you choose to import
+  them.
+- A photo you edited on the iPhone comes with its edit, saved beside the
+  original.
+- You can stop an import at any time and continue it later. Unplugging the
+  iPhone during an import loses nothing.
+- Rollport remembers each iPhone's folder. To switch folders, drop a folder on
+  the window.
+- On the keyboard, <kbd>⌘</kbd>/<kbd>Ctrl</kbd>+<kbd>Enter</kbd> imports,
+  <kbd>⌘</kbd>/<kbd>Ctrl</kbd>+<kbd>.</kbd> stops,
+  <kbd>⌘</kbd>/<kbd>Ctrl</kbd>+<kbd>+</kbd>/<kbd>−</kbd>/<kbd>0</kbd> zooms,
+  and <kbd>⌘</kbd><kbd>?</kbd> or <kbd>F1</kbd> opens the help.
+- Rollport runs on Windows, macOS and Linux.
+- Rollport is free and open source, needs no account, and works offline.
+- When Rollport opens and the computer is online, Rollport asks GitHub whether
+  a newer version is out. Rollport installs a newer version only when you click
+  **Update**. To stop the check, untick **Check for updates automatically** in
+  the cog menu.
 
 See the [help](https://artificiadrian.github.io/rollport/help) for everything
 Rollport does.
@@ -73,7 +86,7 @@ Older versions are on the
   System Settings → Privacy & Security.
 - Windows: requires [Apple Devices](https://apps.microsoft.com/detail/9np83lwlpz9k)
   (Microsoft Store) or iTunes. The app isn't signed, so SmartScreen warns
-  you: More info → Run anyway.
+  you; click More info, then Run anyway.
 - Linux: requires `usbmuxd` (`apt install usbmuxd` / `dnf install usbmuxd`).
   Make the AppImage runnable first: `chmod +x Rollport.AppImage`.
 
@@ -90,12 +103,12 @@ originals are only in iCloud;
 Rollport reads these, and sets only the first. A value you set yourself always
 wins.
 
-| Variable                                                            | What Rollport does with it                                                                                                                                                       |
-| ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `__NV_DISABLE_EXPLICIT_SYNC`                                        | Linux: set to `1` when the NVIDIA driver is loaded and you have not set it. This stops WebKitGTK's Wayland crash ("Error 71") and keeps the GPU drawing. Set `0` to turn it off. |
-| `WEBKIT_DISABLE_DMABUF_RENDERER`, `WEBKIT_DISABLE_COMPOSITING_MODE` | Linux: never set by Rollport. If you set one (to anything but `0`), WebKitGTK draws without the GPU, and Rollport changes screens without animation, which would crash it.       |
-| `APPIMAGE`                                                          | Linux: set by the AppImage. Rollport then changes screens without animation, because the AppImage's older WebKitGTK crashes on it.                                               |
-| `USBMUXD_SOCKET_ADDRESS`                                            | Where usbmuxd listens: a socket path or `host:port`. The default is `/var/run/usbmuxd`, or `127.0.0.1:27015` on Windows.                                                         |
+| Variable                                                            | What Rollport does with it                                                                                                                                                                        |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `__NV_DISABLE_EXPLICIT_SYNC`                                        | Linux: set to `1` when the NVIDIA driver is loaded and you have not set it. This stops WebKitGTK's Wayland crash ("Error 71") and keeps the GPU drawing. Set `0` to turn it off.                  |
+| `WEBKIT_DISABLE_DMABUF_RENDERER`, `WEBKIT_DISABLE_COMPOSITING_MODE` | Linux: never set by Rollport. If you set one (to anything but `0`), WebKitGTK draws without the GPU, and Rollport changes screens without animation, because the animation would crash WebKitGTK. |
+| `APPIMAGE`                                                          | Linux: set by the AppImage. Rollport then changes screens without animation, because the AppImage's older WebKitGTK crashes on it.                                                                |
+| `USBMUXD_SOCKET_ADDRESS`                                            | Where usbmuxd listens: a socket path or `host:port`. The default is `/var/run/usbmuxd`, or `127.0.0.1:27015` on Windows.                                                                          |
 
 ## Why I made this
 

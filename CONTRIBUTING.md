@@ -26,7 +26,7 @@ pnpm clip           # the README's clip, light and dark, into docs/ (needs brew 
 
 ## Cross-compiling for Windows from a Mac
 
-Needs cargo-xwin and LLVM:
+This needs cargo-xwin and LLVM:
 
 ```sh
 rustup target add x86_64-pc-windows-msvc
