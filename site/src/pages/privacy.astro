@@ -5,66 +5,56 @@ import { site } from "../site"
 ---
 
 <Page
-    title="Privacy policy: Rollport"
-    description="What Rollport stores on your computer and what GitHub receives when Rollport checks for updates."
+    title="Rollport privacy policy"
+    description="What the Rollport app stores locally and what GitHub receives when you use the website or check for updates."
     stickyHeader
 >
     <main class="wrap flex max-w-(--container-text) flex-1 flex-col pt-12">
         <h1 class="text-3xl font-semibold">Privacy policy</h1>
         <div class="mt-4 space-y-4">
             <p>
-                The Rollport maintainer does not receive personal data from the
-                app. Rollport imports photos and videos over USB, works without
-                an account and has no analytics or automatic crash reporting.
-                GitHub handles requests for updates and visits to the Rollport
-                website.
+                This policy covers the Rollport app and website. The Rollport
+                maintainer does not collect personal data through the app.
+                Rollport requires no account and sends no analytics or crash
+                reports.
             </p>
 
-            <h2 class="pt-6 text-xl font-semibold">What Rollport stores</h2>
+            <h2 class="pt-6 text-xl font-semibold">
+                Data stored on your computer
+            </h2>
             <p>
-                Rollport copies your files into the folder you choose. In that
-                folder, <code>rollport-library.db</code> records the files
-                already imported, including their paths on the iPhone, sizes and
-                timestamps, along with your import settings. If you choose a
-                shared or synced folder, its service can receive those files and
-                the import record.
+                Rollport saves your photos, videos and import history in the
+                folder you choose. The import history records file paths, sizes
+                and timestamps. Rollport also saves your settings and a hash of
+                your iPhone's identifier locally so it can remember which folder
+                to use. Local diagnostic logs can include file names and folder
+                paths.
             </p>
             <p>
-                Rollport makes a temporary copy of the iPhone's Photos database
-                to read information such as capture dates and Hidden album
-                membership. Rollport removes the temporary copy after reading it
-                and cleans up old copies left after an interruption on a later
-                read.
+                Rollport temporarily copies the iPhone's Photos database to read
+                photo information. It removes the copy after reading it and
+                cleans up copies left by interruptions on a later read.
             </p>
             <p>
-                Rollport saves your destination folders, a hash of each iPhone's
-                identifier, your window zoom and your update preference in its
-                local settings. The local log can include file names and paths.
-                Review the log before sharing it.
-            </p>
-            <p>
-                Rollport normally talks to the iPhone through the local USB
-                service. If you set <code>USBMUXD_SOCKET_ADDRESS</code> to a
-                remote service, Rollport sends the iPhone connection through
-                that service.
+                If you choose a shared or synced folder, the service you use can
+                receive your files and import history. If you configure a remote
+                iPhone connection service, Rollport uses that service to read
+                data from your iPhone.
             </p>
 
             <h2 class="pt-6 text-xl font-semibold">Update checks</h2>
             <p>
-                With automatic checks on, Rollport asks GitHub for its public
-                release information when the app opens. GitHub receives your IP
-                address and ordinary request details, including the name and
-                version of the updater. Rollport sends no photos, file names or
-                iPhone identifiers with the request. It compares the release
-                information with your installed version on your computer.
+                When automatic update checks are enabled, Rollport requests
+                public release information from GitHub when the app opens.
+                GitHub receives your IP address and standard request details,
+                including the updater's name and version. The request contains
+                no photos, file names or iPhone identifiers.
             </p>
             <p>
                 To stop the automatic check, untick{" "}
                 <strong>Check for updates automatically</strong> in the cog
-                menu. When you click <strong>Update</strong>, Rollport downloads
-                the update for your system from GitHub and verifies its
-                signature. When you open Help or the download page, Rollport
-                opens the link in your browser.
+                menu. If you choose to install an available update, Rollport
+                downloads it from GitHub.
             </p>
             <h2 class="pt-6 text-xl font-semibold">Website and downloads</h2>
             <p>
@@ -79,16 +69,14 @@ import { site } from "../site"
                 </a>{" "}
                 explains what GitHub collects.
             </p>
+            <h2 class="pt-6 text-xl font-semibold">Contact</h2>
             <p>
-                For privacy questions, use the{" "}
+                You can ask general privacy questions in the public{" "}
                 <a class="link" href={`${site.repo}/issues`}>
                     Rollport issue tracker
                 </a>
-                . For sensitive reports, follow the{" "}
-                <a class="link" href={`${site.repo}/security/policy`}>
-                    security policy
-                </a>
-                .
+                . The maintainer receives the information you choose to share
+                when you contact them.
             </p>
         </div>
         <Footer />
