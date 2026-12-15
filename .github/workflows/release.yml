@@ -1,7 +1,7 @@
 # Builds Rollport for every system. CI calls it after the checks pass, when a
 # version tag is pushed (git tag v0.3.0 && git push origin v0.3.0), and it puts
 # the files on a draft release of that tag. Publish the draft by hand once the
-# files are checked.
+# files, checksums and build attestations are checked.
 # The files are named without the version (Rollport.dmg, Rollport-setup.exe),
 # so https://github.com/artificiadrian/rollport/releases/latest/download/<file>
 # always gives the newest release's file, and the site links to that.
@@ -30,7 +30,9 @@ jobs:
     # reach this called workflow only because ci.yml passes secrets on.
     environment: signing
     permissions:
+      attestations: write
       contents: write
+      id-token: write
     strategy:
       fail-fast: false
       matrix:
@@ -87,6 +89,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
+        id: tauri
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -97,22 +100,48 @@ jobs:
           # then fails, since the app would offer itself as that version.
           tagName: ${{ github.ref_name }}
           releaseName: Rollport ${{ github.ref_name }}
-          releaseBody: Download the file for your system below. The builds are not signed yet; see the README for how to open them.
+          releaseBody: |
+            Download the file for your system below. Windows code signing and macOS notarization are still pending. See the README for how to open the app.
+
+            Compare the download's SHA-256 checksum with its entry in `SHA256SUMS.txt`. To verify where the file was built, run `gh attestation verify FILE --repo artificiadrian/rollport` with the GitHub CLI and replace `FILE` with the name of the download.
           releaseDraft: true
           args: ${{ matrix.args }}
           releaseAssetNamePattern: ${{ matrix.names }}
           uploadPlainBinary: ${{ matrix.plain || false }}
 
+      - name: Find downloads to attest
+        id: downloads
+        shell: bash
+        env:
+          ARTIFACT_PATHS: ${{ steps.tauri.outputs.artifactPaths }}
+        run: |
+          node --input-type=module <<'JS'
+          import { appendFileSync } from "node:fs"
+
+          const downloads = JSON.parse(process.env.ARTIFACT_PATHS)
+              .filter((path) => /\.(dmg|exe|AppImage|deb|rpm)$/.test(path))
+              .map((path) => path.replaceAll("\\", "/"))
+          if (!downloads.length) throw new Error("No downloads to attest")
+          appendFileSync(process.env.GITHUB_OUTPUT,
+              "paths<<PATHS\n" + downloads.join("\n") + "\nPATHS\n")
+          JS
+
+      - name: Attest the downloads from this build
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ steps.downloads.outputs.paths }}
+
   # Fails if a system is missing from latest.json, which two builds ending
   # at once can cause, or if its version is not the tag's, which means
-  # tauri.conf.json was not raised. It writes nothing; run the missing build
-  # again, or raise the version and tag again.
+  # tauri.conf.json was not raised. Run the missing build again, or raise the
+  # version and tag again. Attach checksums only after every download verifies.
   check:
-    name: Check latest.json
+    name: Check the release and attach checksums
     needs: build
     runs-on: ubuntu-latest
     # Only a token that may write can see a draft release.
     permissions:
+      attestations: read
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
@@ -127,3 +156,19 @@ jobs:
           # Tags are v0.3.2; the manifest's version may or may not carry the v.
           jq -e --arg tag "${TAG#v}" '(.version | ltrimstr("v")) == $tag' latest.json ||
             { echo "::error::latest.json says version $(jq -r .version latest.json), but the tag is $TAG. Raise the version in tauri.conf.json and package.json to match, then tag again."; exit 1; }
+
+      - name: Verify the release downloads and write SHA-256 checksums
+        shell: bash
+        run: |
+          files=(Rollport-setup.exe Rollport.exe Rollport.dmg Rollport.AppImage Rollport.deb Rollport.rpm)
+          mkdir downloads
+          cd downloads
+          for file in "${files[@]}"; do
+            gh release download "$TAG" --pattern "$file"
+            gh attestation verify "$file" --repo "$GH_REPO" \
+              --signer-workflow "$GH_REPO/.github/workflows/release.yml" \
+              --source-ref "refs/tags/$TAG"
+          done
+          sha256sum "${files[@]}" > SHA256SUMS.txt
+          gh release view "$TAG" --json isDraft --jq '.isDraft' | grep -qx true
+          gh release upload "$TAG" SHA256SUMS.txt --clobber
