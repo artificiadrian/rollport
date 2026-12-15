@@ -1,0 +1,90 @@
+---
+import Footer from "../components/Footer.astro"
+import Page from "../layouts/Page.astro"
+import { site } from "../site"
+---
+
+<Page
+    title="Privacy policy: Rollport"
+    description="What Rollport stores on your computer and what GitHub receives when Rollport checks for updates."
+    stickyHeader
+>
+    <main class="wrap flex max-w-(--container-text) flex-1 flex-col pt-12">
+        <h1 class="text-3xl font-semibold">Privacy policy</h1>
+        <div class="mt-4 space-y-4">
+            <p>
+                Rollport imports photos and videos over USB and works without an
+                account. Rollport has no analytics or automatic crash reporting.
+            </p>
+
+            <h2 class="pt-6 text-xl font-semibold">What Rollport stores</h2>
+            <p>
+                Rollport copies your files into the folder you choose. In that
+                folder, <code>rollport-library.db</code> records the files
+                already imported, including their paths on the iPhone, sizes and
+                timestamps, along with your import settings. If you choose a
+                shared or synced folder, its service can receive those files and
+                the import record.
+            </p>
+            <p>
+                Rollport makes a temporary copy of the iPhone's Photos database
+                to read information such as capture dates and Hidden album
+                membership. Rollport removes the temporary copy after reading it
+                and cleans up old copies left after an interruption on a later
+                read.
+            </p>
+            <p>
+                Rollport saves your destination folders, a hash of each iPhone's
+                identifier, your window zoom and your update preference in its
+                local settings. The local log can include file names and paths.
+                Review the log before sharing it.
+            </p>
+            <p>
+                Rollport normally talks to the iPhone through the local USB
+                service. If you set <code>USBMUXD_SOCKET_ADDRESS</code> to a
+                remote service, Rollport sends the iPhone connection through
+                that service.
+            </p>
+
+            <h2 class="pt-6 text-xl font-semibold">Update checks</h2>
+            <p>
+                With automatic checks on, Rollport asks GitHub for its public
+                release information when the app opens. GitHub receives your IP
+                address and ordinary request details, including the name and
+                version of the updater. Rollport sends no photos, file names or
+                iPhone identifiers with the request. It compares the release
+                information with your installed version on your computer.
+            </p>
+            <p>
+                To stop the automatic check, untick{" "}
+                <strong>Check for updates automatically</strong> in the cog
+                menu. When you click <strong>Update</strong>, Rollport downloads
+                the update for your system from GitHub and verifies its
+                signature. When you open Help or the download page, Rollport
+                opens the link in your browser.
+            </p>
+            <p>
+                GitHub hosts the Rollport website and downloads. Its{" "}
+                <a
+                    class="link"
+                    href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement"
+                >
+                    privacy statement
+                </a>{" "}
+                explains what GitHub collects.
+            </p>
+            <p>
+                For privacy questions, use the{" "}
+                <a class="link" href={`${site.repo}/issues`}>
+                    Rollport issue tracker
+                </a>
+                . For sensitive reports, follow the{" "}
+                <a class="link" href={`${site.repo}/security/policy`}>
+                    security policy
+                </a>
+                .
+            </p>
+        </div>
+        <Footer />
+    </main>
+</Page>

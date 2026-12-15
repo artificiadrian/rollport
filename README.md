@@ -5,10 +5,10 @@
   </picture>
 </p>
 
-<h1 align="center">Rollport</h1>
+<h1 align="center">Rollport — Free, Open-Source iPhone Photo Importer</h1>
 
 <p align="center">
-  Copy new photos and videos from your iPhone to a folder on your computer, over USB.<br>
+  Transfer original photos, videos and Live Photos from your iPhone over USB without iCloud. Rollport runs on Windows, macOS and Linux.<br>
   Nothing on the phone is deleted.
 </p>
 
@@ -18,6 +18,8 @@
   <a href="https://artificiadrian.github.io/rollport/download">Download</a>
   &nbsp;&nbsp;
   <a href="https://artificiadrian.github.io/rollport/help">Help</a>
+  &nbsp;&nbsp;
+  <a href="https://artificiadrian.github.io/rollport/privacy">Privacy</a>
 </p>
 
 <p align="center">
