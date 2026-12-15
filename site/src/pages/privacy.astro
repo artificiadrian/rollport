@@ -21,8 +21,9 @@ import { site } from "../site"
 
             <h2 class="pt-6 text-xl font-semibold">Update checks</h2>
             <p>
-                When automatic update checks are enabled, Rollport requests
-                public release information from GitHub when the app opens.
+                Automatic update checks are on by default. When you open the app
+                with checks enabled, Rollport asks GitHub for public release
+                information. Turning checks back on can also send a request.
                 GitHub receives your IP address and standard request details,
                 including the updater's name and version. The request contains
                 no photos, file names or iPhone identifiers.
@@ -52,8 +53,9 @@ import { site } from "../site"
                 <a class="link" href={`${site.repo}/issues`}>
                     Rollport issue tracker
                 </a>
-                . The maintainer receives the information you choose to share
-                when you contact them.
+                . Anyone can read what you post there. Before posting an import
+                report, remove file names and other details you want to keep
+                private.
             </p>
         </div>
         <Footer />
