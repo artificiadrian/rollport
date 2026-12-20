@@ -270,7 +270,7 @@
             value={keyOf(range)}
             items={dates}
             onchoose={pickDate}
-            label="Date taken, not saved with the folder"
+            label="Date taken"
             title="Not saved with the folder. Rollport goes back to Any date the next time it opens."
             class={trigger}
         >
@@ -311,7 +311,7 @@
             ticked={folder.takes}
             ontick={tickKinds}
             items={kinds}
-            label="Media types, saved with this folder"
+            label="Media types"
             title="Saved with this folder."
             class={trigger}
         >
@@ -396,7 +396,7 @@
                 value={own ? OWN : folder.layout}
                 items={NAMES}
                 onchoose={pickLayout}
-                label="File names, saved with this folder"
+                label="File names"
                 title="Saved with this folder. The first import sets it for good."
                 class={trigger}
             >

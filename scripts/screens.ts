@@ -899,7 +899,7 @@ const STATES: State[] = [
         {
             act: async (page) => {
                 await options(page)
-                await menu(page, "Media types, saved with this folder")
+                await menu(page, "Media types")
             },
         },
     ),
@@ -910,7 +910,7 @@ const STATES: State[] = [
         {
             act: async (page) => {
                 await options(page)
-                await menu(page, "Date taken, not saved with the folder")
+                await menu(page, "Date taken")
             },
         },
     ),
@@ -921,7 +921,7 @@ const STATES: State[] = [
         {
             act: async (page) => {
                 await options(page)
-                await menu(page, "File names, saved with this folder")
+                await menu(page, "File names")
             },
         },
     ),
@@ -994,11 +994,7 @@ const STATES: State[] = [
         {
             act: async (page) => {
                 await options(page)
-                await choose(
-                    page,
-                    "File names, saved with this folder",
-                    "A pattern of your own",
-                )
+                await choose(page, "File names", "A pattern of your own")
             },
         },
     ),
@@ -1028,11 +1024,7 @@ const STATES: State[] = [
             refuse: "Add {name}. Without it, every file gets the same name.",
             act: async (page) => {
                 await options(page)
-                await choose(
-                    page,
-                    "File names, saved with this folder",
-                    "A pattern of your own",
-                )
+                await choose(page, "File names", "A pattern of your own")
                 await page.getByLabel("Naming pattern").fill("{taken:%Y}")
                 await page.getByLabel("Naming pattern").press("Enter")
             },
