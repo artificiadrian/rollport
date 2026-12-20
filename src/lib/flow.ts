@@ -407,8 +407,11 @@ export function named(takes: Takes) {
 /// Put Favorites first so it stays visible even when a long date range is cut off.
 export function summary(range: Range, takes: Takes, favoritesOnly: boolean) {
     const what = named(takes)
-    const selection = `${when(range)}, ${what.charAt(0).toLowerCase()}${what.slice(1)}`
-    return favoritesOnly ? `Favorites only · ${selection}` : selection
+    const dates = when(range)
+    const selection = favoritesOnly
+        ? `Favorites only, ${range.range === "between" ? dates : dates.toLowerCase()}`
+        : dates
+    return `${selection}, ${what.charAt(0).toLowerCase()}${what.slice(1)}`
 }
 
 /// A range as one string, because that is what a menu can carry.

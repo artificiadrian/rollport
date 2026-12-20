@@ -47,6 +47,11 @@
     const unavailable = $derived(
         roll?.favoritesAvailable === false && !favoritesOnly,
     )
+    const favoritesHint = $derived(
+        unavailable
+            ? "Unavailable on this scan"
+            : "Rollport turns off this filter when you reopen the app or switch iPhones.",
+    )
 
     /// Rust answers a refused pattern with why, in words to show as they are.
     async function onlayout(layout: string) {
@@ -326,13 +331,19 @@
         aria-checked={favoritesOnly}
         aria-labelledby="{id}-favorites-label"
         aria-describedby="{id}-favorites"
+        title={favoritesHint}
         disabled={unavailable}
         class={trigger}
         onclick={() => tell("set_favorites_only", { enabled: !favoritesOnly })}
     >
-        <span id="{id}-favorites-label" class="text-muted">Favorites only</span>
-        <span id="{id}-favorites" class="ml-auto text-xs text-muted">
-            {unavailable ? "Unavailable on this scan" : "Resets on restart"}
+        <span id="{id}-favorites-label" class="mr-auto text-muted">
+            Favorites only
+        </span>
+        <span
+            id="{id}-favorites"
+            class={unavailable ? "text-xs text-muted" : "sr-only"}
+        >
+            {favoritesHint}
         </span>
         <span
             aria-hidden="true"

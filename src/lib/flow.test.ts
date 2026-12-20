@@ -544,14 +544,30 @@ describe("the media types in words", () => {
 
 describe("Favorites only", () => {
     test("the active filter comes before a date range that may be cut off", () => {
+        assert.equal(
+            summary({ range: "everything" }, EVERYTHING, true),
+            "Favorites only, any date, all media",
+        )
         const range = { range: "last", days: 7 } as const
         assert.equal(
             summary(range, EVERYTHING, true),
-            "Favorites only · Last 7 days, all media",
+            "Favorites only, last 7 days, all media",
         )
         assert.equal(
             summary(range, EVERYTHING, false),
             "Last 7 days, all media",
+        )
+    })
+
+    test("calendar dates keep their local capitalization after Favorites", () => {
+        const range = {
+            range: "between",
+            from: "2025-03-01",
+            to: "2025-04-15",
+        } as const
+        assert.equal(
+            summary(range, EVERYTHING, true),
+            `Favorites only, ${when(range)}, all media`,
         )
     })
 
