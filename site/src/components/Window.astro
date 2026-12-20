@@ -40,6 +40,8 @@ const frames = live
      app. The frame wears the title bar of the visitor's system (windows: and
      linux: variants in global.css); a Mac's is the default. -->
 <figure
+    role={live ? undefined : "img"}
+    aria-label={live ? undefined : title}
     class:list={[
         "@container overflow-hidden rounded-xl bg-canvas shadow-[0_40px_80px_-24px_rgb(60_30_40/0.35),0_16px_32px_-16px_rgb(33_32_28/0.2)] ring-1 ring-[rgb(33_32_28/0.12)] windows:rounded-lg dark:shadow-[0_30px_60px_-24px_rgb(0_0_0/0.55),0_12px_24px_-12px_rgb(0_0_0/0.4)] dark:ring-white/10",
         className,
@@ -110,13 +112,14 @@ const frames = live
             style={`aspect-ratio: 400 / ${frame.height}`}
             data-scaled
         >
-            <!-- A still has no code, so its buttons would do nothing: it cannot be clicked. -->
+            <!-- The figure describes the still once, whichever system is shown. -->
             <iframe
                 src={frame.src}
                 title={title}
                 width="400"
                 height={frame.height}
                 loading={live ? "eager" : "lazy"}
+                aria-hidden={live ? undefined : "true"}
                 tabindex={live ? undefined : -1}
                 class:list={[
                     "absolute top-0 left-0 block w-[400px] origin-top-left border-0 bg-canvas",

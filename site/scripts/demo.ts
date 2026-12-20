@@ -107,6 +107,12 @@ for (const os of SYSTEMS)
             ))
                 link.remove()
             document.documentElement.classList.remove("dark")
+            // Keep the entire still out of the tab and reading orders,
+            // including while it covers the loading demo.
+            for (const part of document.body.children) {
+                part.setAttribute("inert", "")
+                part.setAttribute("aria-hidden", "true")
+            }
             return {
                 html: `<!doctype html>\n${document.documentElement.outerHTML}`,
                 height: document.body.scrollHeight,

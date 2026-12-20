@@ -64,10 +64,6 @@ function demo() {
     /** How long the demo's import runs, and how long the camera roll takes to read. */
     const IMPORT_MS = 6000
     const COUNT_MS = 2400
-    /** On ready, how long before the import starts by itself. */
-    const IDLE_MS = 5000
-    /** On done, how long before it reads the camera roll again. */
-    const REST_MS = 4000
 
     const photo = (name: string) => `/DCIM/100APPLE/${name}.svg`
     const print = (name: string): Print => ({
@@ -80,9 +76,6 @@ function demo() {
 
     /** A still for the site's pictures (scripts/demo.ts): one screen, held. */
     const still = new URLSearchParams(location.search).get("state")
-    const auto =
-        still === null &&
-        !matchMedia("(prefers-reduced-motion: reduce)").matches
 
     const chosen = {
         state: "ready",
@@ -211,7 +204,7 @@ function demo() {
         }
     }
 
-    /** How many of the new files imports have copied since the demo refilled the roll. */
+    /** How many new files the visitor has copied in this demo. */
     let copied = 0
 
     /** What is new now for a range and kinds, less what imports copied. */
@@ -382,7 +375,6 @@ function demo() {
         flow = next
         for (const id of listeners)
             callbacks.get(id)?.({ event: "flow", id, payload: flow })
-        idle()
     }
 
     // The page around the demo follows the app's tint: the photo in front,
@@ -439,19 +431,8 @@ function demo() {
             () => {
                 copied += batch.files
                 publish(finished(batch.files, false, batch))
-                if (auto) later(REST_MS, refill)
             },
         )
-    }
-
-    /**
-     * The demo's own next look, after an import it started by itself: the
-     * 312 are new again, so it always has an import to show. A visitor's
-     * Check again finds what the app would.
-     */
-    function refill() {
-        copied = 0
-        rescan()
     }
 
     function rescan() {
@@ -472,12 +453,6 @@ function demo() {
             example: flow.folder.example,
             lastImport: flow.folder.lastImport,
         }
-    }
-
-    /** On ready, start by itself unless the visitor gets there first. */
-    function idle() {
-        const resting = flow.run === null && flow.roll?.roll !== "reading"
-        if (auto && resting) later(IDLE_MS, startImport)
     }
 
     /** The roll's new files and both menus again, for what the visitor chose; not mid-import. */
@@ -607,11 +582,12 @@ function demo() {
     }
 
     Object.assign(window, {
+        // Chromium can crash on a view transition inside the scaled frame
+        // on the home page and in the README recorder.
+        __ROLLPORT_NO_TRANSITIONS__: window !== window.top,
         __TAURI_INTERNALS__: internals,
         __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} },
     })
-
-    idle()
 
     // A still jumps to its screen and stays. The app fills its prints from
     // the new photos on ready, so importing and done start from ready; the

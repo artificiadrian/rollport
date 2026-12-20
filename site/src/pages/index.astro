@@ -9,6 +9,7 @@ import { sentence, site, url } from "../site"
 
 const description =
     "Rollport is a free, open-source iPhone photo importer for Windows, macOS and Linux. Transfer original photos, videos and Live Photos over USB without iCloud."
+const title = "Rollport — Free, Open-Source iPhone Photo Importer"
 const application = {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
@@ -28,10 +29,7 @@ const application = {
 const firstPhoto = "sunset.svg"
 ---
 
-<Page
-    title="Rollport — Free, Open-Source iPhone Photo Importer"
-    description={description}
->
+<Page title={title} description={description}>
     <script type="application/ld+json" set:html={JSON.stringify(application)} />
     <!-- One screen under the header: the window and the sentence centred in
          the free room, the downloads at the bottom. Clipped sideways: the glow
@@ -40,14 +38,16 @@ const firstPhoto = "sunset.svg"
         <!-- The frame's height for each unit of width: the app's height (the
              live frame's in Window.astro) over its 400 px width, plus the
              title bar there (7, 8, 10 cqi). -->
-        <main class="wrap flex min-h-0 flex-1 flex-col items-center text-center @container [--app-height:560] [--bar:0.07] [--frame:calc(var(--app-height)/400+var(--bar))] windows:[--bar:0.08] linux:[--bar:0.1]">
+        <main
+            id="main"
+            tabindex="-1"
+            class="wrap flex min-h-0 flex-1 flex-col items-center text-center @container [--app-height:560] [--bar:0.07] [--frame:calc(var(--app-height)/400+var(--bar))] windows:[--bar:0.08] linux:[--bar:0.1]"
+        >
+            <h1 class="sr-only">{title}</h1>
             <div class="flex w-full flex-1 flex-col items-center justify-center-safe py-4 short:py-0">
-                <!-- The only part that gives way on a short screen: its full
-                     size is the basis, and the window is as wide as fits in the
-                     box both ways. Under 192 px tall it stops, and the page
-                     scrolls; on the shortest screens it is left out. The whole
-                     column wide, so the glow lines up with the header above. -->
-                <div class="relative flex shortest:hidden max-h-[calc(min(440px,100cqw)*var(--frame))] min-h-[12rem] w-full grow basis-0 justify-center [container-type:size]">
+                <!-- The window shrinks to fit the free space. On short screens
+                     the page scrolls so zooming in can enlarge the demo. -->
+                <div class="relative flex max-h-[calc(min(440px,100cqw)*var(--frame))] min-h-[calc(min(16rem,100cqw)*var(--frame))] w-full grow basis-0 justify-center [container-type:size]">
                     <!-- The app tints its window with the photo in front, blurred
                          past recognising. The same photo, blurred the same way,
                          spreads wide behind the window as a soft oval, and follows the demo.
