@@ -11,6 +11,7 @@
     import {
         ICLOUD,
         QUIET,
+        SCAN,
         ask,
         count,
         mac,
@@ -183,9 +184,9 @@
                 )
             case "current":
                 return sentences("Up to date", view.detail, ICLOUD)
-            // Once, so silence after a prompt does not read as nothing.
+            // Once per phase, without announcing each new count.
             case "counting":
-                return view.status
+                return SCAN[view.phase]
         }
     })
 

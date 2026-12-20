@@ -32,6 +32,7 @@
     import Reason from "./Reason.svelte"
     import {
         ICLOUD,
+        SCAN,
         count,
         linux,
         mac,
@@ -737,7 +738,7 @@
                                 class="animate-spin motion-reduce:animate-none"
                                 aria-hidden="true"
                             />
-                            {view.status}
+                            {SCAN[view.phase]}
                         </p>
                     {:else if view.screen === "importing"}
                         <h1 class={hero}>

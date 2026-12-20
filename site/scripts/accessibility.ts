@@ -80,12 +80,17 @@ try {
             await demo
                 .getByRole("button", { name: "Check again" })
                 .press("Enter")
-            const status = "Checking what’s new…"
-            await demo
-                .locator("[data-screen]")
-                .getByText(status, { exact: true })
-                .waitFor()
-            assert.equal(await announcement.innerText(), status)
+            for (const status of [
+                "Scanning the camera roll…",
+                "Reading photo details…",
+                "Checking edits and originals…",
+            ]) {
+                await demo
+                    .locator("[data-screen]")
+                    .getByText(status, { exact: true })
+                    .waitFor()
+                assert.equal(await announcement.innerText(), status)
+            }
             await demo.getByRole("heading", { name: "Up to date" }).waitFor()
             const report = await announcement.innerText()
             assert.match(report, /import history/)

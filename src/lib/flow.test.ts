@@ -57,8 +57,11 @@ const read = (
     counts: kinds(fresh),
     hidden: 0,
 })
-const reading = (failed: Need | null = null): Roll => ({
+const reading = (
+    failed: Need | null = null,
+): Extract<Roll, { roll: "reading" }> => ({
     roll: "reading",
+    phase: "counting",
     seen: 0,
     latest: null,
     failed,
@@ -119,13 +122,21 @@ describe("the report's button and the line under it", () => {
             flow({ run: finished({ end: "stopped" }), roll: null }),
             {
                 next: "counting",
-                after: "Looking through the camera roll…",
+                after: "Scanning the camera roll…",
             },
         ],
         [
             "a run that did all of it shows no button while it counts",
             flow({ run: finished(), roll: null }),
-            { next: "reading", after: "Looking through the camera roll…" },
+            { next: "reading", after: "Scanning the camera roll…" },
+        ],
+        [
+            "a stopped run shows which part of the scan is still running",
+            flow({
+                run: finished({ end: "stopped" }),
+                roll: { ...reading(), seen: 8837, phase: "reading-photos" },
+            }),
+            { next: "counting", after: "Reading photo details…" },
         ],
         [
             "files left: Continue",
@@ -530,6 +541,19 @@ describe("the media types in words", () => {
 })
 
 describe("which screen wins", () => {
+    test("scan phases change while the count and hidden previews stay put", () => {
+        for (const phase of [
+            "counting",
+            "reading-photos",
+            "checking-edits",
+        ] as const) {
+            const of = flow({ roll: { ...reading(), phase, seen: 8800 } })
+            const shown = screen(of)
+            assert.deepEqual(shown, { screen: "counting", phase, found: 8800 })
+            assert.equal(prints(of, shown).latest, null)
+        }
+    })
+
     test("a copy outranks the cable", () => {
         const shown = screen(
             flow({

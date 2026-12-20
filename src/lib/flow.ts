@@ -24,10 +24,14 @@ export type Source =
     /// that is not among them.
     | { source: "listed"; devices: Device[]; chosen: Device | null }
 
+/// What the reader is doing while the window shows the camera folder count.
+export type Phase = "counting" | "reading-photos" | "checking-edits"
+
 /// The chosen phone's camera roll: being read, or read.
 export type Roll =
     | {
           roll: "reading"
+          phase: Phase
           seen: number
           /// The photo just found, by path on the phone.
           latest: string | null
@@ -305,7 +309,7 @@ export type Screen =
       }
     /// The phone will not talk to us yet, or its camera roll will not open.
     | { screen: "prompt"; said: Said }
-    | { screen: "counting"; found: number; status: string }
+    | { screen: "counting"; found: number; phase: Phase }
     | {
           screen: "current"
           detail: string
@@ -440,6 +444,13 @@ export const LAYOUTS = [
         example: "IMG_0001.HEIC",
     },
 ]
+
+/// The count can stand still while Photos finishes or edits are checked.
+export const SCAN: Record<Phase, string> = {
+    counting: "Scanning the camera roll…",
+    "reading-photos": "Reading photo details…",
+    "checking-edits": "Checking edits and originals…",
+}
 
 /// A scan can only see originals available on the phone.
 export const ICLOUD = "Originals stored only in iCloud are excluded."
@@ -840,12 +851,11 @@ export function screen(flow: Flow): Screen {
         }
     }
 
-    // Photos can still be reading after the file count stops changing.
     if (roll?.roll !== "done")
         return {
             screen: "counting",
             found: roll?.seen ?? 0,
-            status: "Checking what’s new…",
+            phase: roll?.phase ?? "counting",
         }
 
     // Which photos are hidden is only in Photos' record, and Rust will not
@@ -996,8 +1006,6 @@ function report(
     const { imported, trouble, bytes, seconds } = run
     const left = roll?.roll === "done" ? roll.new.items : null
     const chosen = source.source === "listed" ? source.chosen : null
-    // A locked phone answers, but not with its files.
-    const failed = roll?.roll === "reading" ? roll.failed : null
     // A run that did not do all of it goes on once its phone can be read.
     const unfinished = run.end !== "done" || trouble !== null
     const cost = imported > 0 ? `${size(bytes)} in ${elapsed(seconds)}. ` : ""
@@ -1021,8 +1029,7 @@ function report(
             ? ({ next: "rescan", after: doubt } as const)
             : following(
                   chosen,
-                  left,
-                  failed,
+                  roll,
                   unfinished,
                   imported > 0,
                   run.name || "the iPhone",
@@ -1174,8 +1181,7 @@ function report(
 /// it.
 function following(
     chosen: Device | null,
-    left: number | null,
-    failed: Need | null,
+    roll: Roll | null,
     unfinished: boolean,
     copied: boolean,
     phone: string,
@@ -1186,25 +1192,25 @@ function following(
 
     if (chosen?.state === "ready") {
         // A run that did not do all of it most likely leaves some.
-        if (left === null) {
-            if (failed?.need === "unlock")
+        if (roll?.roll !== "done") {
+            if (roll?.failed?.need === "unlock")
                 return {
                     next: unfinished ? "later" : null,
                     after: unfinished
                         ? "Unlock the iPhone to continue."
                         : "Unlock the iPhone to look for new photos.",
                 }
-            if (failed)
+            if (roll?.failed)
                 return {
                     next: unfinished ? "later" : null,
                     after: "Rollport cannot read the camera roll yet and keeps trying.",
                 }
             return {
                 next: unfinished ? "counting" : "reading",
-                after: "Looking through the camera roll…",
+                after: SCAN[roll?.phase ?? "counting"],
             }
         }
-        if (left > 0) return { next: "continue", after: goOn }
+        if (roll.new.items > 0) return { next: "continue", after: goOn }
         return { next: "rescan", after: "You can unplug the iPhone." }
     }
 

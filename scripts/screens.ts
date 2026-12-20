@@ -290,6 +290,7 @@ const STATES: State[] = [
     state("prompt-roll-locked", "A trusted iPhone, locked", {
         roll: {
             roll: "reading",
+            phase: "counting",
             seen: 0,
             latest: null,
             failed: { need: "unlock" },
@@ -305,6 +306,7 @@ const STATES: State[] = [
             folder: imported({ takes: [...EVERYTHING, "hidden"] }),
             roll: {
                 roll: "reading",
+                phase: "counting",
                 seen: 1284,
                 latest: NEWEST[0]?.path ?? null,
                 failed: null,
@@ -313,6 +315,24 @@ const STATES: State[] = [
         // The photo just found is dealt within a second (DEAL in Sync).
         { act: (page) => page.waitForTimeout(1500) },
     ),
+    state("counting-photos", "Photos is still being read after the count", {
+        roll: {
+            roll: "reading",
+            phase: "reading-photos",
+            seen: 8837,
+            latest: null,
+            failed: null,
+        },
+    }),
+    state("counting-edits", "The count holds while edits are checked", {
+        roll: {
+            roll: "reading",
+            phase: "checking-edits",
+            seen: 8837,
+            latest: null,
+            failed: null,
+        },
+    }),
     state("current-first", "Up to date, never imported here", {
         roll: done(4210, 0),
         folder: imported({ lastImport: null }),
@@ -584,6 +604,7 @@ const STATES: State[] = [
         "Phone here, what is left is still being counted",
         finished(report(), {
             roll: "reading",
+            phase: "counting",
             seen: 200,
             latest: null,
             failed: null,
@@ -631,7 +652,8 @@ const STATES: State[] = [
         "Connected again, what is left is still being counted",
         finished(report({ end: "unplugged", imported: 140 }), {
             roll: "reading",
-            seen: 200,
+            phase: "checking-edits",
+            seen: 8837,
             latest: null,
             failed: null,
         }),
@@ -645,6 +667,7 @@ const STATES: State[] = [
         "Connected again, but its files cannot be read yet",
         finished(report({ end: "unplugged", imported: 140 }), {
             roll: "reading",
+            phase: "counting",
             seen: 0,
             latest: null,
             failed: { need: "unlock" },

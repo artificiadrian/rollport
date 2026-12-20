@@ -370,11 +370,22 @@ pub struct Phone {
     pub roll: Option<Roll>,
 }
 
+/// What the camera roll is waiting for. Photos is read alongside the count,
+/// so ReadingPhotos is only seen when the count finishes first.
+#[derive(Serialize, Clone, Copy, PartialEq, Debug)]
+#[serde(rename_all = "kebab-case")]
+pub enum Phase {
+    Counting,
+    ReadingPhotos,
+    CheckingEdits,
+}
+
 pub enum Roll {
     Reading {
         /// Which reading this is. A walk that has been left behind can still
         /// report before it notices, about a question we have stopped asking.
         ticket: u64,
+        phase: Phase,
         seen: usize,
         /// Every photo announced so far: the only ones whose thumbnails may
         /// be served before the walk ends. The last is the one just found,
@@ -1157,6 +1168,7 @@ pub enum FolderView {
 )]
 pub enum RollView {
     Reading {
+        phase: Phase,
         seen: usize,
         /// The photo just found, by path on the phone.
         latest: Option<String>,
@@ -1737,6 +1749,7 @@ impl State {
         let ticket = self.ticket();
         self.phone.as_mut()?.roll = Some(Roll::Reading {
             ticket,
+            phase: Phase::Counting,
             seen: 0,
             announced: Vec::new(),
             failed: None,
@@ -1745,10 +1758,18 @@ impl State {
         Some((udid, ticket))
     }
 
-    /// A hundred more files seen. Answers whether the walk should go on.
-    pub fn roll_seen(&mut self, ticket: u64, count: usize, latest: Option<String>) -> bool {
+    /// The count so far, or the full count while the walk checks the rest.
+    /// Answers whether the walk should go on.
+    pub fn roll_seen(
+        &mut self,
+        ticket: u64,
+        count: usize,
+        latest: Option<String>,
+        phase: Phase,
+    ) -> bool {
         let takes_hidden = self.takes().hidden();
         let Some(Roll::Reading {
+            phase: current,
             seen,
             announced,
             failed,
@@ -1758,6 +1779,7 @@ impl State {
             return false;
         };
 
+        *current = phase;
         *seen = count;
         *failed = None;
 
@@ -2143,12 +2165,14 @@ impl State {
         let (roll, fresh) = match self.roll() {
             None => (None, None),
             Some(Roll::Reading {
+                phase,
                 seen,
                 announced,
                 failed,
                 ..
             }) => (
                 Some(RollView::Reading {
+                    phase: *phase,
                     seen: *seen,
                     // Announced while the folder took the Hidden album; kept
                     // back once it no longer does.
@@ -3042,11 +3066,43 @@ mod tests {
             let old = ticket(&state);
             leave(&mut state);
 
-            assert!(!state.roll_seen(old, 100, None));
+            assert!(!state.roll_seen(old, 100, None, Phase::Counting));
+            assert!(!state.roll_seen(old, 124, None, Phase::ReadingPhotos));
+            assert!(!state.roll_seen(old, 124, None, Phase::CheckingEdits));
             assert!(!state.roll_read(old, Err(Need::Unlock)));
             assert!(!state.roll_read(old, Ok((Vec::new(), None, 0))));
-            assert!(!matches!(state.view().roll, Some(RollView::Done { .. })));
+            assert!(matches!(
+                state.view().roll,
+                Some(RollView::Reading {
+                    phase: Phase::Counting,
+                    seen: 0,
+                    failed: None,
+                    ..
+                })
+            ));
             assert!(state.reading(ticket(&state)).is_some());
+        }
+    }
+
+    /// The count includes the last few files between hundreds and stays in
+    /// sight while Photos and the edits are read.
+    #[test]
+    fn a_walk_shows_what_it_is_waiting_for_after_the_count() {
+        let mut state = state(vec![phone("a")]);
+        let ticket = ticket(&state);
+        for (phase, count) in [
+            (Phase::Counting, 100),
+            (Phase::ReadingPhotos, 124),
+            (Phase::CheckingEdits, 124),
+        ] {
+            assert!(state.roll_seen(ticket, count, None, phase));
+            let Some(RollView::Reading {
+                phase: shown, seen, ..
+            }) = state.view().roll
+            else {
+                panic!("the walk should still be running");
+            };
+            assert_eq!((shown, seen), (phase, count));
         }
     }
 
@@ -3065,7 +3121,7 @@ mod tests {
             (300, Some("/DCIM/1/A.HEIC")),
             (400, Some("/DCIM/1/B.HEIC")),
         ] {
-            assert!(state.roll_seen(ticket, seen, latest.map(String::from)));
+            assert!(state.roll_seen(ticket, seen, latest.map(String::from), Phase::Counting));
         }
 
         let Some(Roll::Reading { announced, .. }) = state.reading(ticket) else {
@@ -3741,6 +3797,7 @@ mod tests {
         let mut state = state(vec![phone("a")]);
         let ticket = ticket(&state);
 
+        assert!(state.roll_seen(ticket, 124, None, Phase::CheckingEdits));
         assert!(state.roll_read(ticket, Err(Need::Unlock)));
         assert!(matches!(
             state.view().roll,
@@ -3750,10 +3807,11 @@ mod tests {
             })
         ));
 
-        assert!(state.roll_seen(ticket, 100, None));
+        assert!(state.roll_seen(ticket, 100, None, Phase::Counting));
         assert!(matches!(
             state.view().roll,
             Some(RollView::Reading {
+                phase: Phase::Counting,
                 seen: 100,
                 failed: None,
                 ..
@@ -4046,7 +4104,12 @@ mod tests {
         let mut reading = state(vec![phone("a")]);
         open(&mut reading, folder(HashSet::new()));
         let at = ticket(&reading);
-        reading.roll_seen(at, 100, Some("/DCIM/100APPLE/IMG_0001.HEIC".into()));
+        reading.roll_seen(
+            at,
+            100,
+            Some("/DCIM/100APPLE/IMG_0001.HEIC".into()),
+            Phase::Counting,
+        );
         reading.roll_read(at, Err(Need::Unlock));
         samples.push(reading);
 
@@ -4055,8 +4118,20 @@ mod tests {
         let mut counting = state(vec![phone("a")]);
         open(&mut counting, takes_hidden());
         let at = ticket(&counting);
-        counting.roll_seen(at, 100, Some("/DCIM/100APPLE/IMG_0001.HEIC".into()));
+        counting.roll_seen(
+            at,
+            100,
+            Some("/DCIM/100APPLE/IMG_0001.HEIC".into()),
+            Phase::Counting,
+        );
         samples.push(counting);
+
+        for phase in [Phase::ReadingPhotos, Phase::CheckingEdits] {
+            let mut checking = state(vec![phone("a")]);
+            open(&mut checking, folder(HashSet::new()));
+            checking.roll_seen(ticket(&checking), 124, None, phase);
+            samples.push(checking);
+        }
 
         let mut failed = state(vec![phone("a")]);
         open(&mut failed, folder(HashSet::new()));
@@ -4272,7 +4347,12 @@ mod tests {
         let mut state = state(vec![phone("a")]);
         open(&mut state, folder(HashSet::new()));
         let at = ticket(&state);
-        state.roll_seen(at, 1, Some("/DCIM/100APPLE/IMG_0001.HEIC".into()));
+        state.roll_seen(
+            at,
+            1,
+            Some("/DCIM/100APPLE/IMG_0001.HEIC".into()),
+            Phase::Counting,
+        );
         // Seen only by a folder that takes the Hidden album.
         assert!(!state.shows("a", "/DCIM/100APPLE/IMG_0001.HEIC"));
         let secret = Media {
@@ -4539,7 +4619,7 @@ mod tests {
         let mut state = state(vec![phone("a")]);
         open(&mut state, folder(HashSet::new()));
         let ticket = ticket(&state);
-        assert!(state.roll_seen(ticket, 100, Some("/DCIM/1/A.HEIC".into())));
+        assert!(state.roll_seen(ticket, 100, Some("/DCIM/1/A.HEIC".into()), Phase::Counting));
         assert!(matches!(
             state.view().roll,
             Some(RollView::Reading { latest: None, .. })

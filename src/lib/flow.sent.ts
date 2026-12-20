@@ -138,6 +138,7 @@ export const SENT = [
     "roll": {
       "failed": null,
       "latest": null,
+      "phase": "counting",
       "roll": "reading",
       "seen": 0
     },
@@ -288,6 +289,7 @@ export const SENT = [
     "roll": {
       "failed": null,
       "latest": null,
+      "phase": "counting",
       "roll": "reading",
       "seen": 0
     },
@@ -438,6 +440,7 @@ export const SENT = [
     "roll": {
       "failed": null,
       "latest": null,
+      "phase": "counting",
       "roll": "reading",
       "seen": 0
     },
@@ -588,6 +591,7 @@ export const SENT = [
     "roll": {
       "failed": null,
       "latest": null,
+      "phase": "counting",
       "roll": "reading",
       "seen": 0
     },
@@ -789,6 +793,7 @@ export const SENT = [
     "roll": {
       "failed": null,
       "latest": null,
+      "phase": "counting",
       "roll": "reading",
       "seen": 0
     },
@@ -871,6 +876,7 @@ export const SENT = [
         "need": "unlock"
       },
       "latest": null,
+      "phase": "counting",
       "roll": "reading",
       "seen": 100
     },
@@ -952,8 +958,171 @@ export const SENT = [
     "roll": {
       "failed": null,
       "latest": "/DCIM/100APPLE/IMG_0001.HEIC",
+      "phase": "counting",
       "roll": "reading",
       "seen": 100
+    },
+    "run": null,
+    "source": {
+      "chosen": {
+        "name": "iPhone",
+        "state": "ready",
+        "udid": "a",
+        "version": "26.1"
+      },
+      "devices": [
+        {
+          "name": "iPhone",
+          "state": "ready",
+          "udid": "a",
+          "version": "26.1"
+        }
+      ],
+      "source": "listed"
+    },
+    "updates": {
+      "check": true,
+      "newer": null
+    }
+  },
+  {
+    "folder": {
+      "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
+      "folder": "known",
+      "free": 18446744073709551615,
+      "frozen": false,
+      "lastImport": null,
+      "layout": "{taken:%Y-%m-%d_%H-%M-%S}_{name}",
+      "network": false,
+      "path": "/tmp/x",
+      "takes": [
+        "photos",
+        "livePhotos",
+        "liveVideos",
+        "videos",
+        "screenshots",
+        "screenRecordings"
+      ]
+    },
+    "presets": [
+      {
+        "items": null,
+        "range": {
+          "range": "everything"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 7,
+          "range": "last"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 30,
+          "range": "last"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 365,
+          "range": "last"
+        }
+      }
+    ],
+    "range": {
+      "range": "everything"
+    },
+    "roll": {
+      "failed": null,
+      "latest": null,
+      "phase": "reading-photos",
+      "roll": "reading",
+      "seen": 124
+    },
+    "run": null,
+    "source": {
+      "chosen": {
+        "name": "iPhone",
+        "state": "ready",
+        "udid": "a",
+        "version": "26.1"
+      },
+      "devices": [
+        {
+          "name": "iPhone",
+          "state": "ready",
+          "udid": "a",
+          "version": "26.1"
+        }
+      ],
+      "source": "listed"
+    },
+    "updates": {
+      "check": true,
+      "newer": null
+    }
+  },
+  {
+    "folder": {
+      "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
+      "folder": "known",
+      "free": 18446744073709551615,
+      "frozen": false,
+      "lastImport": null,
+      "layout": "{taken:%Y-%m-%d_%H-%M-%S}_{name}",
+      "network": false,
+      "path": "/tmp/x",
+      "takes": [
+        "photos",
+        "livePhotos",
+        "liveVideos",
+        "videos",
+        "screenshots",
+        "screenRecordings"
+      ]
+    },
+    "presets": [
+      {
+        "items": null,
+        "range": {
+          "range": "everything"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 7,
+          "range": "last"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 30,
+          "range": "last"
+        }
+      },
+      {
+        "items": null,
+        "range": {
+          "days": 365,
+          "range": "last"
+        }
+      }
+    ],
+    "range": {
+      "range": "everything"
+    },
+    "roll": {
+      "failed": null,
+      "latest": null,
+      "phase": "checking-edits",
+      "roll": "reading",
+      "seen": 124
     },
     "run": null,
     "source": {
@@ -1035,6 +1204,7 @@ export const SENT = [
         "reason": "AFC refused the connection"
       },
       "latest": null,
+      "phase": "counting",
       "roll": "reading",
       "seen": 0
     },
@@ -2557,6 +2727,7 @@ export const SENT = [
     "roll": {
       "failed": null,
       "latest": null,
+      "phase": "counting",
       "roll": "reading",
       "seen": 0
     },
@@ -4429,6 +4600,7 @@ export const SENT = [
     "roll": {
       "failed": null,
       "latest": null,
+      "phase": "counting",
       "roll": "reading",
       "seen": 0
     },

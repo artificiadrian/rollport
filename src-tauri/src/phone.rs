@@ -32,7 +32,7 @@ use crate::{
     library::{Library, room},
     said,
     state::{
-        Batch, Device, Devices, End, Kind, MUTATIONS, Media, Need, Print, Progress, Report,
+        Batch, Device, Devices, End, Kind, MUTATIONS, Media, Need, Phase, Print, Progress, Report,
         Settings, Trouble, Walked, check_name, extension, here, portable, render, stem,
     },
     with,
@@ -157,15 +157,25 @@ pub async fn walk(app: &AppHandle, udid: &str, ticket: u64) -> Result<Walked, Ne
         || !failed.load(Ordering::Relaxed) && crate::peek(app, |state| state.reads(ticket));
     let started = Instant::now();
     let mut copied = Pulled::default();
+    let photos_done = AtomicBool::new(false);
 
     let ((walked, walking), (known, dating)) = tokio::join!(
         async {
             let walked = walk_dcim(app, udid, ticket).await;
+            let walking = started.elapsed();
             failed.store(walked.is_err(), Ordering::Relaxed);
-            (walked, started.elapsed())
+            if let Ok(files) = &walked
+                && !photos_done.load(Ordering::Relaxed)
+            {
+                with(app, |state| {
+                    state.roll_seen(ticket, files.len(), None, Phase::ReadingPhotos)
+                });
+            }
+            (walked, walking)
         },
         async {
             let known = photos(udid, ticket, &wanted, &mut copied).await;
+            photos_done.store(true, Ordering::Relaxed);
             (known, started.elapsed())
         }
     );
@@ -179,6 +189,8 @@ pub async fn walk(app: &AppHandle, udid: &str, ticket: u64) -> Result<Walked, Ne
         walked => walked?,
     };
 
+    // Keep counting what was found in /DCIM even after Photos rules files out.
+    let seen = media.len();
     let undated = match &known {
         Ok(known) => {
             settle(&mut media, known);
@@ -202,7 +214,12 @@ pub async fn walk(app: &AppHandle, udid: &str, ticket: u64) -> Result<Walked, Ne
     // window says how many it missed, so it never calls the folder up to date.
     let mut missed = 0;
     if let Ok(known) = &known {
-        let (found, unread, why) = beside(udid, &media, known, &wanted).await?;
+        let checking = || {
+            with(app, |state| {
+                state.roll_seen(ticket, seen, None, Phase::CheckingEdits)
+            })
+        };
+        let (found, unread, why) = beside(udid, &media, known, &wanted, checking).await?;
         if unread > 0 && locked().await {
             return Err(Need::Unlock);
         }
@@ -269,6 +286,7 @@ async fn beside(
     media: &[Media],
     known: &HashMap<String, Known>,
     wanted: &(dyn Fn() -> bool + Sync),
+    checking: impl FnOnce() -> bool,
 ) -> Result<(Vec<Media>, usize, Option<String>), Need> {
     let edited: Vec<&Media> = media
         .iter()
@@ -285,7 +303,7 @@ async fn beside(
         .collect();
     // Those not yet answered.
     let mut left = edited.len() + kept.len();
-    if left == 0 {
+    if left == 0 || !checking() {
         return Ok((Vec::new(), 0, None));
     }
 
@@ -542,7 +560,9 @@ async fn read_files(
         // that replaced it.
         let seen = reading.found.fetch_add(1, Ordering::Relaxed) + 1;
         if seen.is_multiple_of(100)
-            && !with(app, |state| state.roll_seen(ticket, seen, latest.clone()))
+            && !with(app, |state| {
+                state.roll_seen(ticket, seen, latest.clone(), Phase::Counting)
+            })
         {
             return Err("nobody is waiting for this walk".to_string().into());
         }

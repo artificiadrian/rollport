@@ -305,7 +305,14 @@ function demo() {
             presets: flow.presets.map((preset) => ({ ...preset, items: null })),
             roll: {
                 roll: "reading",
-                seen: Math.round(4522 * share),
+                // In this sample the camera folder finishes halfway through.
+                phase:
+                    share < 0.5
+                        ? "counting"
+                        : share < 0.75
+                          ? "reading-photos"
+                          : "checking-edits",
+                seen: Math.round(4522 * Math.min(share * 2, 1)),
                 latest: null,
                 failed: null,
             },
