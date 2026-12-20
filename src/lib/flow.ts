@@ -441,13 +441,17 @@ export const LAYOUTS = [
     },
 ]
 
-/// Up to date: what the folder already has of what the iPhone shows.
-function here(n: number) {
+/// A scan can only see originals available on the phone.
+const ICLOUD = "Rollport cannot import originals stored only in iCloud."
+
+/// Up to date compares the selection with the folder's history. A file
+/// stays in that history even after someone moves or deletes it.
+function history(n: number) {
     return n === 0
-        ? "The iPhone has no photos or videos for these dates and media types."
+        ? "Rollport found no matches on this iPhone for these dates and media types."
         : n === 1
-          ? "The one photo or video is already here."
-          : `All ${count(n)} photos and videos are already here.`
+          ? "The one matching item on this iPhone is in this folder’s import history."
+          : `All ${count(n)} matching items on this iPhone are in this folder’s import history.`
 }
 
 /// A span that has already happened, as a person would say it.
@@ -802,11 +806,8 @@ export function screen(flow: Flow): Screen {
             roll,
             folder.free,
             installing(flow),
-            hiddenUnknown
-                ? "Cannot tell which photos are hidden."
-                : nothingNew && unseen
-                  ? "Check again before you delete anything from the iPhone."
-                  : null,
+            hiddenUnknown,
+            unseen,
         )
 
     if (need) return { screen: "prompt", said: need }
@@ -851,7 +852,7 @@ export function screen(flow: Flow): Screen {
                 art: "trouble",
                 links: troubleshooting("photos-unread"),
                 title: "Cannot tell which photos are hidden",
-                detail: "Rollport could not read Photos on the iPhone. Check again, or choose Hidden album in Options to import everything.",
+                detail: "Rollport could not read Photos on the iPhone. Check again, or choose Hidden album in Options to include hidden photos.",
                 reason: "",
                 status: null,
                 // Rust refuses to look again while an update installs.
@@ -883,7 +884,7 @@ export function screen(flow: Flow): Screen {
             screen: "current",
             badge: "done",
             blocked: installing(flow),
-            detail: `${here(roll.all.items)}${last === null ? "" : ` The last import was ${since(last)}.`}`,
+            detail: `${history(roll.all.items)}${last === null ? "" : ` The last import was ${since(last)}.`} ${ICLOUD}`,
         }
     }
 
@@ -977,14 +978,15 @@ function installing(flow: Flow) {
 
 /// What the last run did: a short title, then what happened and what it
 /// cost, then what is left or what went wrong; and the one thing to do next.
-/// `doubt` is why the camera roll must be read again before anything else.
+/// A clean copy can still follow an incomplete scan.
 function report(
     run: Report,
     source: Source,
     roll: Roll | null,
     free: number,
     blocked: boolean,
-    doubt: string | null,
+    hiddenUnknown: boolean,
+    unseen: string | null,
 ): Extract<Screen, { screen: "done" }> {
     const { imported, trouble, bytes, seconds } = run
     const left = roll?.roll === "done" ? roll.new.items : null
@@ -1004,6 +1006,11 @@ function report(
               )
             : undefined
     const other = ready?.state === "ready" ? ready : null
+    const doubt = hiddenUnknown
+        ? "Cannot tell which photos are hidden."
+        : left === 0 && unseen
+          ? "Check again before you delete anything from the iPhone."
+          : null
     const after =
         doubt && chosen?.state === "ready"
             ? ({ next: "rescan", after: doubt } as const)
@@ -1052,7 +1059,7 @@ function report(
             title: "Import failed",
             detail:
                 imported > 0
-                    ? "Everything imported before it failed is still in the folder."
+                    ? `Rollport imported ${count(imported)} before the failure.`
                     : "Nothing was copied.",
             reason: run.reason,
             badge: "trouble",
@@ -1087,7 +1094,7 @@ function report(
             ? ""
             : left
               ? `${count(left)} left to import.`
-              : "Nothing left to import."
+              : (unseen ?? "No new items found for this selection.")
 
     if (run.end === "unplugged") {
         return {
@@ -1140,18 +1147,17 @@ function report(
         }
     }
 
+    // A run can find matching copies on disk that were missing from the
+    // history. Only files actually fetched contribute to the imported count.
+    const result =
+        imported > 0
+            ? `${cost}Nothing was deleted from the iPhone.`
+            : "Rollport found matching copies in this folder and copied nothing."
     return {
-        ...(imported > 0
-            ? {
-                  title: `Imported ${count(imported)}`,
-                  detail: `${cost}Nothing was deleted from the iPhone.`,
-              }
-            : {
-                  title: "Nothing to import",
-                  detail: "This folder already had every photo and video, so nothing was copied.",
-              }),
+        title: imported > 0 ? `Imported ${count(imported)}` : "Nothing copied",
+        detail: `${result} ${unseen ?? ICLOUD}`,
         reason: "",
-        badge: "done",
+        badge: unseen ? "trouble" : "done",
         links: [],
         screen: "done",
         ...next,

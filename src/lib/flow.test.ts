@@ -232,6 +232,35 @@ describe("the report's button and the line under it", () => {
 })
 
 describe("the report's title, badge and words", () => {
+    test("a successful run counts only this import and explains the iCloud limit", () => {
+        const shown = done(
+            flow({ run: finished(), source: missing, roll: null }),
+        )
+        assert.equal(shown.title, "Imported 140")
+        assert.match(shown.detail, /Nothing was deleted from the iPhone/)
+        assert.match(shown.detail, /originals stored only in iCloud/)
+    })
+
+    test("matching files on disk say nothing about the rest of the phone", () => {
+        const shown = done(flow({ run: finished({ imported: 0, bytes: 0 }) }))
+        assert.equal(shown.title, "Nothing copied")
+        assert.match(shown.detail, /matching copies in this folder/)
+        assert.match(shown.detail, /originals stored only in iCloud/)
+    })
+
+    test("a read failure takes priority over general iCloud advice", () => {
+        const shown = done(
+            flow({ run: finished(), roll: read(0, 0, false, 2) }),
+        )
+        assert.equal(shown.badge, "trouble")
+        assert.match(
+            shown.detail,
+            /2 edits or iCloud originals could not be read/,
+        )
+        assert.doesNotMatch(shown.detail, /stored only/)
+        assert.match(shown.after, /Check again/)
+    })
+
     test("a stop that also lost files carries the trouble badge", () => {
         const shown = done(
             flow({
@@ -619,6 +648,32 @@ describe("which screen wins", () => {
         const shown = screen(flow({ roll: read(0) }))
         assert.ok(shown.screen === "current")
         assert.doesNotMatch(shown.detail, /The last import/)
+    })
+
+    test("Up to date describes the history, even if a copy was moved", () => {
+        const shown = screen(
+            flow({ folder: folder({ lastImport: Date.now() / 1000 }) }),
+        )
+        assert.ok(shown.screen === "current")
+        assert.match(shown.detail, /100 matching items.*import history/)
+        assert.match(shown.detail, /The last import was today/)
+        assert.match(shown.detail, /originals stored only in iCloud/)
+    })
+
+    test("an empty selection does not mean an empty phone", () => {
+        const roll = read(0)
+        assert.ok(roll.roll === "done")
+        roll.all = batch(0)
+        const shown = screen(
+            flow({
+                folder: folder({ takes: ["videos"] }),
+                range: { range: "last", days: 7 },
+                roll,
+            }),
+        )
+        assert.ok(shown.screen === "current")
+        assert.match(shown.detail, /no matches.*dates and media types/)
+        assert.match(shown.detail, /originals stored only in iCloud/)
     })
 
     test("no folder yet: the phone's need comes first", () => {

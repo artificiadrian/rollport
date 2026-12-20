@@ -783,6 +783,9 @@
                                     {link.label}
                                 </HelpLink>
                             {/each}
+                            {#if view.badge === "done"}
+                                {@render icloud()}
+                            {/if}
                             <HelpLink onclick={copyDetails}>
                                 {copied ? "Copied" : "Copy details"}
                             </HelpLink>
@@ -833,6 +836,7 @@
                         <p class="mt-2 text-sm text-muted">
                             {view.detail}
                         </p>
+                        {@render icloud()}
                         <div class="mt-6 flex items-center gap-2">
                             <Button
                                 variant="secondary"
@@ -880,6 +884,12 @@
         </div>
     </div>
 </div>
+
+{#snippet icloud()}
+    <HelpLink page="troubleshooting" section="icloud">
+        How to get iCloud originals
+    </HelpLink>
+{/snippet}
 
 <!-- The folder in the system's file browser: on every report and on Up to
      date. -->
