@@ -184,8 +184,9 @@
     /// the import and its report show what was dealt; any other screen, its
     /// own.
     const pictures = $derived.by(() => {
-        // A print dealt before Favorites was turned on has no known status yet.
-        if (view.screen === "counting" && flow.favoritesOnly) return []
+        // Rust withholds the latest photo when Hidden is off or Only
+        // favorites is on. Earlier prints are just as uncertain.
+        if (view.screen === "counting" && !photos.latest) return []
         const dealing = ["counting", "importing", "done"].includes(view.screen)
         return dealing && dealt.some(Boolean)
             ? dealt

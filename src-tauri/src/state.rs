@@ -1271,7 +1271,7 @@ pub struct Flow {
     pub folder: FolderView,
     pub roll: Option<RollView>,
     pub run: Option<Run>,
-    /// The choices for this run, never written down.
+    /// The date range belongs to the run. Only favorites lasts until quit.
     pub range: Range,
     pub favorites_only: bool,
     pub presets: Vec<Preset>,
@@ -1551,7 +1551,7 @@ impl State {
         }
     }
 
-    /// Limit this run to favorites, using the marks from the latest scan.
+    /// Limit imports to favorites for this session, using each phone's own marks.
     pub fn set_favorites_only(&mut self, enabled: bool) {
         if self.act() {
             self.favorites_only = enabled;
@@ -1668,11 +1668,9 @@ impl State {
     /// yet: then the folder in use is everybody's.
     /// Answers the folder to read.
     fn take(&mut self, udid: String) -> Option<PathBuf> {
-        // Another phone is another run. Only the report of this phone
-        // carries its filters on into Continue.
+        // Only the report of this phone carries its date range on into Continue.
         if !matches!(&self.run, Some(Run::Finished(report)) if report.udid == udid) {
             self.range = Range::Everything;
-            self.favorites_only = false;
         }
 
         let key = phone_key(&udid);
@@ -2767,10 +2765,8 @@ mod tests {
         let mut switched = state(vec![phone("a"), phone("b")]);
         open(&mut switched, folder(HashSet::new()));
         switched.set_range(week);
-        switched.set_favorites_only(true);
         switched.choose_device("b".into());
         assert!(switched.range == Range::Everything);
-        assert!(!switched.view().favorites_only);
 
         let mut replugged = state(vec![phone("a")]);
         replugged.set_range(week);
@@ -2778,6 +2774,28 @@ mod tests {
         replugged.heard(listed(vec![phone("a")]));
         assert_eq!(on(&replugged), Some("a"));
         assert!(replugged.range == week);
+    }
+
+    /// Only favorites lasts until quit, even when chosen before connecting.
+    #[test]
+    fn favorites_stay_selected_across_phones_and_folders() {
+        let mut session = state(vec![]);
+        open(&mut session, folder(HashSet::new()));
+        session.set_favorites_only(true);
+        session.heard(listed(vec![phone("a")]));
+        assert!(session.view().favorites_only);
+        session.heard(listed(vec![]));
+        session.heard(listed(vec![phone("a"), phone("b")]));
+        assert_eq!(on(&session), Some("a"));
+        assert!(session.view().favorites_only);
+
+        session.choose_device("b".into());
+        assert_eq!(on(&session), Some("b"));
+        assert!(session.view().favorites_only);
+        session.choose_destination("/tmp/y".into());
+        session.land_folder(Path::new("/tmp/y"), Ok(folder(HashSet::new())));
+        assert!(session.view().favorites_only);
+        assert!(!state(vec![phone("b")]).view().favorites_only);
     }
 
     /// The same favorites should lead the previews, counts and import. A

@@ -604,6 +604,21 @@ describe("Only favorites", () => {
         assert.equal(shown.next, "rescan")
         assert.equal(shown.after, "Cannot read Favorites.")
     })
+
+    test("a rescan without favorite marks cannot say how many are left", () => {
+        for (const end of ["unplugged", "stopped"] as const) {
+            const shown = done(
+                flow({
+                    favoritesOnly: true,
+                    roll: { ...read(0), favoritesAvailable: false },
+                    run: finished({ end }),
+                }),
+            )
+            assert.equal(shown.next, "rescan")
+            assert.equal(shown.after, "Cannot read Favorites.")
+            assert.doesNotMatch(shown.detail, /No new items|left to import/)
+        }
+    })
 })
 
 describe("which screen wins", () => {

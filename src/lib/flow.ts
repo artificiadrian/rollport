@@ -1027,7 +1027,7 @@ function report(
     unseen: string | null,
 ): Extract<Screen, { screen: "done" }> {
     const { imported, trouble, bytes, seconds } = run
-    const left = roll?.roll === "done" ? roll.new.items : null
+    const left = roll?.roll === "done" && !cannotSelect ? roll.new.items : null
     const chosen = source.source === "listed" ? source.chosen : null
     // A run that did not do all of it goes on once its phone can be read.
     const unfinished = run.end !== "done" || trouble !== null

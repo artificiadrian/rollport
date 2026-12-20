@@ -602,7 +602,7 @@ async fn set_range(range: Range, app: AppHandle) {
     with(&app, |state| state.set_range(range))
 }
 
-/// Limit this run to favorites without changing the folder's settings.
+/// Limit imports to favorites for this session without changing the folder's settings.
 #[tauri::command]
 async fn set_favorites_only(enabled: bool, app: AppHandle) {
     with(&app, |state| state.set_favorites_only(enabled))

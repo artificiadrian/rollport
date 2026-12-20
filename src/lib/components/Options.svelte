@@ -23,8 +23,8 @@
         type Roll,
     } from "../flow"
 
-    // Dates and Favorites apply to this run. The folder keeps the media
-    // types and file names in its rollport-library.db.
+    // The date range belongs to the run and Only favorites to the session.
+    // The folder keeps media types and file names in its rollport-library.db.
     let {
         folder,
         range,
@@ -50,7 +50,7 @@
     const favoritesHint = $derived(
         unavailable
             ? "Unavailable on this scan"
-            : "Rollport turns off this filter when you reopen the app or switch iPhones.",
+            : "This filter stays on across iPhones and folders until you turn it off or quit Rollport.",
     )
 
     /// Rust answers a refused pattern with why, in words to show as they are.

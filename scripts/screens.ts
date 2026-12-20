@@ -326,6 +326,42 @@ const STATES: State[] = [
             failed: null,
         },
     }),
+    state(
+        "counting-hidden-off",
+        "Turning Hidden off removes previews already dealt during a scan",
+        {
+            folder: imported({ takes: [...EVERYTHING, "hidden"] }),
+            roll: {
+                roll: "reading",
+                phase: "counting",
+                seen: 100,
+                latest: NEWEST[0]!.path,
+                failed: null,
+            },
+        },
+        {
+            act: async (page) => {
+                await page.emulateMedia({ reducedMotion: "no-preference" })
+                const preview = page.locator("[data-art] img").first()
+                await preview.waitFor({ timeout: 5000 })
+                await page.evaluate(
+                    (flow) => (window as any).__emit("flow", flow),
+                    {
+                        ...base,
+                        roll: {
+                            roll: "reading",
+                            phase: "counting",
+                            seen: 200,
+                            latest: null,
+                            failed: null,
+                        },
+                    },
+                )
+                await preview.waitFor({ state: "detached", timeout: 3000 })
+                await page.emulateMedia({ reducedMotion: "reduce" })
+            },
+        },
+    ),
     state("counting-edits", "The count holds while edits are checked", {
         roll: {
             roll: "reading",
@@ -811,6 +847,22 @@ const STATES: State[] = [
 
     // Reached by acting.
     state("options", "The Options popover", {}, { act: options }),
+    state(
+        "favorites-before-scan",
+        "Only favorites is available before connecting an iPhone",
+        { source: { source: "missing" }, roll: null },
+        {
+            act: async (page) => {
+                await options(page)
+                await page
+                    .getByRole("checkbox", {
+                        name: "Only favorites",
+                        disabled: false,
+                    })
+                    .waitFor()
+            },
+        },
+    ),
     state(
         "favorites-options",
         "Only favorites, with keyboard focus",
