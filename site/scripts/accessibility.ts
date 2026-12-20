@@ -72,17 +72,24 @@ try {
             await demo
                 .getByRole("heading", { name: /^Imported / })
                 .waitFor({ timeout: 12000 })
-            const advice = demo.getByRole("button", {
-                name: "How to get iCloud originals",
-            })
+            const note = "Originals stored only in iCloud are excluded."
+            const advice = demo.getByRole("button", { name: note })
+            const announcement = demo.locator("[aria-live=polite]")
             await advice.waitFor()
+            assert.ok((await announcement.innerText()).includes(note))
             await demo
                 .getByRole("button", { name: "Check again" })
                 .press("Enter")
+            const status = "Checking what’s new…"
+            await demo
+                .locator("[data-screen]")
+                .getByText(status, { exact: true })
+                .waitFor()
+            assert.equal(await announcement.innerText(), status)
             await demo.getByRole("heading", { name: "Up to date" }).waitFor()
-            const report = await demo.locator("[aria-live=polite]").innerText()
+            const report = await announcement.innerText()
             assert.match(report, /import history/)
-            assert.match(report, /originals stored only in iCloud/)
+            assert.ok(report.includes(note))
             await advice.press("Enter")
             await page.locator("details#icloud[open]").waitFor()
         } else if (path === "/help/getting-started/") {

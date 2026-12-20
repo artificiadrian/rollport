@@ -9,6 +9,7 @@
     import Setup from "./lib/components/Setup.svelte"
     import Sync from "./lib/components/Sync.svelte"
     import {
+        ICLOUD,
         QUIET,
         ask,
         count,
@@ -177,13 +178,14 @@
                     view.title,
                     view.detail,
                     view.reason,
+                    view.badge === "done" ? ICLOUD : null,
                     view.after,
                 )
             case "current":
-                return sentences("Up to date", view.detail)
+                return sentences("Up to date", view.detail, ICLOUD)
             // Once, so silence after a prompt does not read as nothing.
             case "counting":
-                return "Reading the camera roll."
+                return view.status
         }
     })
 

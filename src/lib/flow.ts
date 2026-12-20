@@ -305,7 +305,7 @@ export type Screen =
       }
     /// The phone will not talk to us yet, or its camera roll will not open.
     | { screen: "prompt"; said: Said }
-    | { screen: "counting"; found: number }
+    | { screen: "counting"; found: number; status: string }
     | {
           screen: "current"
           detail: string
@@ -442,7 +442,7 @@ export const LAYOUTS = [
 ]
 
 /// A scan can only see originals available on the phone.
-const ICLOUD = "Rollport cannot import originals stored only in iCloud."
+export const ICLOUD = "Originals stored only in iCloud are excluded."
 
 /// Up to date compares the selection with the folder's history. A file
 /// stays in that history even after someone moves or deletes it.
@@ -840,8 +840,13 @@ export function screen(flow: Flow): Screen {
         }
     }
 
+    // Photos can still be reading after the file count stops changing.
     if (roll?.roll !== "done")
-        return { screen: "counting", found: roll?.seen ?? 0 }
+        return {
+            screen: "counting",
+            found: roll?.seen ?? 0,
+            status: "Checking what’s new…",
+        }
 
     // Which photos are hidden is only in Photos' record, and Rust will not
     // import into a folder that leaves them on the iPhone without it.
@@ -884,7 +889,7 @@ export function screen(flow: Flow): Screen {
             screen: "current",
             badge: "done",
             blocked: installing(flow),
-            detail: `${history(roll.all.items)}${last === null ? "" : ` The last import was ${since(last)}.`} ${ICLOUD}`,
+            detail: `${history(roll.all.items)}${last === null ? "" : ` The last import was ${since(last)}.`}`,
         }
     }
 
@@ -1151,11 +1156,11 @@ function report(
     // history. Only files actually fetched contribute to the imported count.
     const result =
         imported > 0
-            ? `${cost}Nothing was deleted from the iPhone.`
+            ? `${cost.trimEnd()}\nNothing was deleted from the iPhone.`
             : "Rollport found matching copies in this folder and copied nothing."
     return {
         title: imported > 0 ? `Imported ${count(imported)}` : "Nothing copied",
-        detail: `${result} ${unseen ?? ICLOUD}`,
+        detail: unseen ? `${result} ${unseen}` : result,
         reason: "",
         badge: unseen ? "trouble" : "done",
         links: [],

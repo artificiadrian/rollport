@@ -31,6 +31,7 @@
     import Prompt from "./Prompt.svelte"
     import Reason from "./Reason.svelte"
     import {
+        ICLOUD,
         count,
         linux,
         mac,
@@ -726,8 +727,18 @@
                                 files found
                             </span>
                         </h1>
-                        <!-- Where the button will be, so nothing jumps when it arrives. -->
-                        <div class="mt-6 h-11"></div>
+                        <!-- Take the space of the Import button so nothing jumps. -->
+                        <p
+                            class="mt-6 flex h-11 items-center gap-2 text-sm text-muted"
+                        >
+                            <LoaderCircle
+                                size={14}
+                                strokeWidth={2.5}
+                                class="animate-spin motion-reduce:animate-none"
+                                aria-hidden="true"
+                            />
+                            {view.status}
+                        </p>
                     {:else if view.screen === "importing"}
                         <h1 class={hero}>
                             <span class="sr-only">Import progress</span>
@@ -768,11 +779,16 @@
                         </Button>
                     {:else if view.screen === "done"}
                         <h1 class={heading}>{view.title}</h1>
-                        <p class="mt-2 text-sm text-balance text-muted">
+                        <p
+                            class="mt-2 text-sm text-balance whitespace-pre-line text-muted"
+                        >
                             {view.detail}
                         </p>
                         {#if view.reason}
                             <Reason reason={view.reason} />
+                        {/if}
+                        {#if view.badge === "done"}
+                            {@render icloud()}
                         {/if}
                         <div class="flex gap-2">
                             {#each view.links as link (link.label)}
@@ -783,9 +799,6 @@
                                     {link.label}
                                 </HelpLink>
                             {/each}
-                            {#if view.badge === "done"}
-                                {@render icloud()}
-                            {/if}
                             <HelpLink onclick={copyDetails}>
                                 {copied ? "Copied" : "Copy details"}
                             </HelpLink>
@@ -887,7 +900,7 @@
 
 {#snippet icloud()}
     <HelpLink page="troubleshooting" section="icloud">
-        How to get iCloud originals
+        {ICLOUD}
     </HelpLink>
 {/snippet}
 

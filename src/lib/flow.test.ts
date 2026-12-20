@@ -232,20 +232,23 @@ describe("the report's button and the line under it", () => {
 })
 
 describe("the report's title, badge and words", () => {
-    test("a successful run counts only this import and explains the iCloud limit", () => {
+    test("a successful run separates the transfer figures from the reassurance", () => {
         const shown = done(
             flow({ run: finished(), source: missing, roll: null }),
         )
         assert.equal(shown.title, "Imported 140")
-        assert.match(shown.detail, /Nothing was deleted from the iPhone/)
-        assert.match(shown.detail, /originals stored only in iCloud/)
+        assert.equal(
+            shown.detail,
+            "998\u00a0MB in 2 minutes.\nNothing was deleted from the iPhone.",
+        )
+        assert.equal(shown.badge, "done")
     })
 
     test("matching files on disk say nothing about the rest of the phone", () => {
         const shown = done(flow({ run: finished({ imported: 0, bytes: 0 }) }))
         assert.equal(shown.title, "Nothing copied")
         assert.match(shown.detail, /matching copies in this folder/)
-        assert.match(shown.detail, /originals stored only in iCloud/)
+        assert.equal(shown.badge, "done")
     })
 
     test("a read failure takes priority over general iCloud advice", () => {
@@ -657,7 +660,7 @@ describe("which screen wins", () => {
         assert.ok(shown.screen === "current")
         assert.match(shown.detail, /100 matching items.*import history/)
         assert.match(shown.detail, /The last import was today/)
-        assert.match(shown.detail, /originals stored only in iCloud/)
+        assert.doesNotMatch(shown.detail, /iCloud/)
     })
 
     test("an empty selection does not mean an empty phone", () => {
@@ -673,7 +676,7 @@ describe("which screen wins", () => {
         )
         assert.ok(shown.screen === "current")
         assert.match(shown.detail, /no matches.*dates and media types/)
-        assert.match(shown.detail, /originals stored only in iCloud/)
+        assert.doesNotMatch(shown.detail, /iCloud/)
     })
 
     test("no folder yet: the phone's need comes first", () => {
