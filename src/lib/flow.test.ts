@@ -10,6 +10,7 @@ import {
     offer,
     prints,
     screen,
+    summary,
     when,
     duration,
     elapsed,
@@ -48,8 +49,9 @@ const read = (
     bytes?: number,
     undated = false,
     missed = 0,
-): Roll => ({
+): Extract<Roll, { roll: "done" }> => ({
     roll: "done",
+    favoritesAvailable: !undated,
     all: batch(fresh + 100),
     new: batch(fresh, bytes),
     undated,
@@ -537,6 +539,54 @@ describe("the media types in words", () => {
         assert.equal(without("livePhotos"), "No Live Photos")
         assert.equal(without("screenshots", "screenRecordings"), "4 of 6 kinds")
         assert.equal(named(["liveVideos", "videos"]), "Videos only")
+    })
+})
+
+describe("Favorites only", () => {
+    test("the active filter comes before a date range that may be cut off", () => {
+        const range = { range: "last", days: 7 } as const
+        assert.equal(
+            summary(range, EVERYTHING, true),
+            "Favorites only · Last 7 days, all media",
+        )
+        assert.equal(
+            summary(range, EVERYTHING, false),
+            "Last 7 days, all media",
+        )
+    })
+
+    test("an empty selection explains that it only counted favorites", () => {
+        const roll = { ...read(0), all: batch(0) }
+        const shown = screen(flow({ favoritesOnly: true, roll }))
+        assert.ok(shown.screen === "current")
+        assert.match(shown.detail, /No favorites/)
+    })
+
+    test("unreadable favorites block a filtered import and a false Up to date", () => {
+        for (const fresh of [0, 3]) {
+            const roll = { ...read(fresh), favoritesAvailable: false }
+            const shown = screen(flow({ favoritesOnly: true, roll }))
+            assert.ok(shown.screen === "prompt")
+            assert.equal(shown.said.title, "Cannot read Favorites")
+            assert.equal(shown.said.again, true)
+            assert.equal(
+                screen(flow({ roll })).screen,
+                fresh ? "ready" : "current",
+            )
+        }
+    })
+
+    test("Continue waits for favorite marks even when Hidden is on", () => {
+        const shown = done(
+            flow({
+                favoritesOnly: true,
+                folder: folder({ takes: [...EVERYTHING, "hidden"] }),
+                roll: read(0, 0, true),
+                run: finished({ end: "unplugged" }),
+            }),
+        )
+        assert.equal(shown.next, "rescan")
+        assert.equal(shown.after, "Cannot read Favorites.")
     })
 })
 

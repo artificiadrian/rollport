@@ -169,6 +169,7 @@
             // alone would run into its caption.
             case "ready":
                 return sentences(
+                    flow.favoritesOnly ? "Favorites only" : null,
                     `${count(view.items)} ${view.items === 1 ? "photo or video" : "photos and videos"}, ${size(view.bytes)} to import`,
                     // When an update blocks Import, the footer already
                     // announces the restart on every screen.
@@ -183,7 +184,11 @@
                     view.after,
                 )
             case "current":
-                return sentences("Up to date", view.detail, ICLOUD)
+                return sentences(
+                    flow.favoritesOnly ? "Favorites up to date" : "Up to date",
+                    view.detail,
+                    ICLOUD,
+                )
             // Once per phase, without announcing each new count.
             case "counting":
                 return SCAN[view.phase]

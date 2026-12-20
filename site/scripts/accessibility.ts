@@ -62,15 +62,31 @@ try {
         if (path === "/") {
             const demo = page.frameLocator("iframe[data-demo=live]")
             await demo.locator("[data-first]").waitFor({ state: "detached" })
+            /// Change the filter by keyboard and wait for the app's reply.
+            async function favorites(checked: boolean) {
+                await demo
+                    .getByRole("button", { name: "Options", exact: true })
+                    .press("Enter")
+                const name = /^Favorites only/
+                await demo
+                    .getByRole("checkbox", { name, checked: !checked })
+                    .press("Space")
+                await demo
+                    .getByRole("checkbox", { name, checked })
+                    .press("Escape")
+                await demo.getByRole("dialog").waitFor({ state: "hidden" })
+            }
+            await demo.getByRole("button", { name: "Import 312" }).waitFor()
+            await favorites(true)
             // Hold Enter across the change to Stop. The repeat belongs to
             // Import, even though Stop has just received focus.
-            await demo.getByRole("button", { name: /^Import / }).focus()
+            await demo.getByRole("button", { name: "Import 40" }).focus()
             await page.keyboard.down("Enter")
             await demo.getByRole("button", { name: "Stop" }).waitFor()
             await page.keyboard.down("Enter")
             await page.keyboard.up("Enter")
             await demo
-                .getByRole("heading", { name: /^Imported / })
+                .getByRole("heading", { name: "Imported 40" })
                 .waitFor({ timeout: 12000 })
             const note = "Originals stored only in iCloud are excluded."
             const advice = demo.getByRole("button", { name: note })
@@ -95,6 +111,12 @@ try {
             const report = await announcement.innerText()
             assert.match(report, /import history/)
             assert.ok(report.includes(note))
+            // The 40 favorites stay in history. Clearing the filter should
+            // offer all 272 remaining items, and restoring it should offer none.
+            await favorites(false)
+            await demo.getByRole("button", { name: "Import 272" }).waitFor()
+            await favorites(true)
+            await demo.getByRole("heading", { name: "Up to date" }).waitFor()
             await advice.press("Enter")
             await page.locator("details#icloud[open]").waitFor()
         } else if (path === "/help/getting-started/") {

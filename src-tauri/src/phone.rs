@@ -147,8 +147,8 @@ pub async fn thumbnail(udid: &str, path: &str) -> Result<Vec<u8>, String> {
 /// keeps under /PhotoData, with what each weighs and when it was taken.
 /// Photos' own record is read over a second connection while the walk runs:
 /// the walk waits on round trips, the copy of the database on bandwidth.
-/// Also why the files are undated, when Photos' record could not be read, and
-/// how many edits and originals it lists could not be read.
+/// Also whether Photos identified favorites, why the files are undated, and
+/// how many edits and originals could not be read.
 pub async fn walk(app: &AppHandle, udid: &str, ticket: u64) -> Result<Walked, Need> {
     // A walk that failed or was replaced has no use for the dates, and the
     // database is hundreds of megabytes on the same cable.
@@ -191,10 +191,10 @@ pub async fn walk(app: &AppHandle, udid: &str, ticket: u64) -> Result<Walked, Ne
 
     // Keep counting what was found in /DCIM even after Photos rules files out.
     let seen = media.len();
-    let undated = match &known {
-        Ok(known) => {
+    let (undated, favorites_available) = match &known {
+        Ok((known, available)) => {
             settle(&mut media, known);
-            None
+            (None, *available)
         }
         Err(Need::Unlock) => return Err(Need::Unlock),
         Err(_) if locked().await => return Err(Need::Unlock),
@@ -203,17 +203,18 @@ pub async fn walk(app: &AppHandle, udid: &str, ticket: u64) -> Result<Walked, Ne
                 app,
                 &format!("dating files by when they were written: {reason}"),
             );
-            Some(reason.to_string())
+            (Some(reason.to_string()), false)
         }
     };
 
-    mark_live_videos(&mut media);
+    let known = known.as_ref().ok().map(|(files, _)| files);
+    mark_live_videos(&mut media, known);
 
     // Edits and iCloud's originals are files of their own outside /DCIM.
     // Without them the import still stands, and a later one takes them; the
     // window says how many it missed, so it never calls the folder up to date.
     let mut missed = 0;
-    if let Ok(known) = &known {
+    if let Some(known) = known {
         let checking = || {
             with(app, |state| {
                 state.roll_seen(ticket, seen, None, Phase::CheckingEdits)
@@ -258,7 +259,12 @@ pub async fn walk(app: &AppHandle, udid: &str, ticket: u64) -> Result<Walked, Ne
         ),
     );
 
-    Ok((media, undated, missed))
+    Ok(Walked {
+        media,
+        undated,
+        missed,
+        favorites_available,
+    })
 }
 
 /// What `call` answers, or None when the file or folder is not on the phone.
@@ -337,6 +343,7 @@ async fn beside(
             kind,
             name,
             hidden,
+            favorite,
         } = known
         else {
             continue;
@@ -351,6 +358,7 @@ async fn beside(
                 taken: taken.unwrap_or_else(|| here(info.modified)),
                 kind: kind.unwrap_or(Kind::of(name)),
                 hidden: *hidden,
+                favorite: *favorite,
             }),
             Ok(None) => {}
             Err(Fault::Refused(_)) => skipped += 1,
@@ -399,6 +407,7 @@ async fn edits(afc: &mut AfcClient, original: &Media) -> Result<Vec<Media>, Faul
             kind,
             // An edit is where its photo is.
             hidden: original.hidden,
+            favorite: original.favorite,
         });
     }
 
@@ -547,6 +556,7 @@ async fn read_files(
             taken: here(info.modified),
             // Only Photos' record says; `settle` reads it.
             hidden: false,
+            favorite: false,
         };
 
         if file.kind != Kind::Video {
@@ -582,6 +592,7 @@ pub enum Known {
         edited: bool,
         /// In the Hidden album: shown there, and nowhere else in Photos.
         hidden: bool,
+        favorite: bool,
     },
     /// An original iCloud Photos keeps on the phone outside /DCIM: taken on
     /// another device, or shared to this one. Photos names its file by an
@@ -592,6 +603,7 @@ pub enum Known {
         name: String,
         /// In the Hidden album.
         hidden: bool,
+        favorite: bool,
     },
     /// Photos does not show it: it is in Recently Deleted, where it stays in
     /// /DCIM for 30 days, or it is a frame of a burst that was not picked.
@@ -614,13 +626,14 @@ struct Pulled {
 /// the files are then dated by when they were written.
 const BUSY: Duration = Duration::from_secs(60);
 
-/// What Photos knows about each file in /DCIM, by its path on the phone.
+/// What Photos knows about each file by its path on the phone, and whether
+/// it identified favorites.
 async fn photos(
     udid: &str,
     ticket: u64,
     wanted: &(dyn Fn() -> bool + Sync),
     copied: &mut Pulled,
-) -> Result<HashMap<String, Known>, Need> {
+) -> Result<(HashMap<String, Known>, bool), Need> {
     let scratch =
         std::env::temp_dir().join(format!("rollport-photos-{}-{ticket}", std::process::id()));
 
@@ -787,8 +800,8 @@ async fn pull(
 /// has in /DCIM; a Live Photo's clip has none of its own. ZDATECREATED is
 /// the time Photos shows, and moves when somebody adjusts it there. Each file
 /// matches one row by this path; a .MOV with no row is the clip beside its
-/// Live Photo's still.
-pub fn read_photos(path: &Path) -> rusqlite::Result<HashMap<String, Known>> {
+/// Live Photo's still. Also whether Photos can tell us which are favorites.
+pub fn read_photos(path: &Path) -> rusqlite::Result<(HashMap<String, Known>, bool)> {
     // Read-only: the copy is thrown away, and SQLite would otherwise fold the
     // -wal into it as it closes.
     let db =
@@ -848,12 +861,14 @@ pub fn read_photos(path: &Path) -> rusqlite::Result<HashMap<String, Known>> {
     let (adjusted, has_adjustments) = (a("ZADJUSTMENTSSTATE"), a("ZHASADJUSTMENTS"));
     let (original, cloud) = (x("ZORIGINALFILENAME"), a("ZCLOUDLOCALSTATE"));
     let in_hidden = a("ZHIDDEN");
+    let favorite = a("ZFAVORITE");
+    let mut favorites_available = asset.contains("ZFAVORITE");
 
     let mut rows = db.prepare(&format!(
         "SELECT a.ZDIRECTORY, a.ZFILENAME, {created}, {trashed}, {zone},
                 {burst} IS NOT NULL AND {visibility} != 0, {kind},
                 COALESCE({adjusted}, 0) > 0 OR COALESCE({has_adjustments}, 0) = 1, {original},
-                COALESCE({in_hidden}, 0) != 0
+                COALESCE({in_hidden}, 0) != 0, {favorite}
          FROM {table} a {join}
          WHERE (a.ZDIRECTORY LIKE 'DCIM/%'
                 OR ({cloud} = 1 AND (a.ZDIRECTORY LIKE 'PhotoData/CPLAssets%'
@@ -861,7 +876,7 @@ pub fn read_photos(path: &Path) -> rusqlite::Result<HashMap<String, Known>> {
            AND a.ZFILENAME IS NOT NULL"
     ))?;
 
-    rows.query_map([], |row| {
+    let files = rows.query_map([], |row| {
         let folder: String = row.get(0)?;
         let file: String = row.get(1)?;
         // iCloud's store sits under /PhotoData, which some versions leave out.
@@ -889,6 +904,17 @@ pub fn read_photos(path: &Path) -> rusqlite::Result<HashMap<String, Known>> {
         if trashed.unwrap_or(0) != 0 || unpicked.unwrap_or(false) {
             return Ok((path, Known::Unshown));
         }
+
+        // An unfamiliar value makes the filter unreliable. The other
+        // columns still tell us which files are hidden and when to date them.
+        let favorite = match row.get::<_, Option<i64>>(10) {
+            Ok(Some(1)) => true,
+            Ok(Some(0) | None) => false,
+            _ => {
+                favorites_available = false;
+                false
+            }
+        };
 
         let taken = created
             .filter(|seconds| seconds.is_finite())
@@ -921,6 +947,7 @@ pub fn read_photos(path: &Path) -> rusqlite::Result<HashMap<String, Known>> {
                     kind,
                     name,
                     hidden,
+                    favorite,
                 },
             ));
         }
@@ -933,10 +960,12 @@ pub fn read_photos(path: &Path) -> rusqlite::Result<HashMap<String, Known>> {
                 kind,
                 edited,
                 hidden,
+                favorite,
             },
         ))
-    })?
-    .collect()
+    })?;
+    let files = files.collect::<rusqlite::Result<_>>()?;
+    Ok((files, favorites_available))
 }
 
 /// Each file gets the time Photos shows for it, and what is in Recently
@@ -980,11 +1009,13 @@ pub fn settle(media: &mut Vec<Media>, known: &HashMap<String, Known>) {
                 taken,
                 kind,
                 hidden,
+                favorite,
                 ..
             }) => {
                 file.taken = taken.unwrap_or(file.taken);
                 file.kind = kind.unwrap_or(file.kind);
                 file.hidden = *hidden;
+                file.favorite = *favorite;
             }
             _ => file.hidden = hidden.contains(&stem(&file.path)),
         }
@@ -992,9 +1023,9 @@ pub fn settle(media: &mut Vec<Media>, known: &HashMap<String, Known>) {
 }
 
 /// A .mov beside an image of the same name is the video half of a Live Photo,
-/// and carries the image's time. The image is a Live Photo, also where Photos
-/// does not say so, as on older iOS.
-pub fn mark_live_videos(media: &mut [Media]) {
+/// and carries the image's time and favorite flag. The image is a Live Photo,
+/// also where Photos does not say so, as on older iOS.
+pub fn mark_live_videos(media: &mut [Media], known: Option<&HashMap<String, Known>>) {
     let still = |file: &Media| {
         matches!(
             extension(&file.path).as_deref(),
@@ -1003,10 +1034,10 @@ pub fn mark_live_videos(media: &mut [Media]) {
     };
     let movie = |file: &Media| extension(&file.path).as_deref() == Some("mov");
 
-    let images: HashMap<String, chrono::DateTime<chrono::FixedOffset>> = media
+    let images: HashMap<_, _> = media
         .iter()
         .filter(|file| still(file))
-        .map(|file| (stem(&file.path), file.taken))
+        .map(|file| (stem(&file.path), (file.taken, file.favorite)))
         .collect();
     let clips: HashSet<String> = media
         .iter()
@@ -1020,7 +1051,12 @@ pub fn mark_live_videos(media: &mut [Media]) {
         }
         if movie(file) {
             file.kind = Kind::LiveVideo;
-            file.taken = images[&stem(&file.path)];
+            let (taken, favorite) = images[&stem(&file.path)];
+            file.taken = taken;
+            // A movie with its own Photos row has its own favorite flag.
+            if known.is_some_and(|files| !files.contains_key(&file.path)) {
+                file.favorite = favorite;
+            }
         } else if still(file) && file.kind == Kind::Photo {
             file.kind = Kind::LivePhoto;
         }
@@ -2831,7 +2867,7 @@ mod tests {
             file("/DCIM/102APPLE/IMG_0003.MOV"),
         ];
 
-        mark_live_videos(&mut media);
+        mark_live_videos(&mut media, None);
 
         let kinds: Vec<Kind> = media.iter().map(|file| file.kind).collect();
         // Only the .mov sharing a name with an image in its own folder, and
@@ -2856,6 +2892,7 @@ mod tests {
     fn a_live_photo_clip_is_named_and_dated_with_its_still() {
         let file = |path: &str, at: &str| Media {
             hidden: false,
+            favorite: false,
             path: path.into(),
             name: name_of(path).into(),
             size: 1,
@@ -2870,7 +2907,7 @@ mod tests {
             file("/DCIM/100APPLE/IMG_0002.MOV", "2026-09-03 00:00:02"),
         ];
 
-        mark_live_videos(&mut media);
+        mark_live_videos(&mut media, None);
 
         let layout = "{mtime:%Y-%m-%d_%H-%M-%S}_{name}";
         let names: Vec<String> = media
@@ -2951,7 +2988,7 @@ mod tests {
         .unwrap();
         drop(db);
 
-        let known = read_photos(&copy.join("Photos.sqlite")).unwrap();
+        let (known, _) = read_photos(&copy.join("Photos.sqlite")).unwrap();
         // Opened read-only: a read-write close folds the -wal in and deletes
         // it, which a database in use by Photos must never see.
         let kept = copy.join("Photos.sqlite-wal").exists();
@@ -2977,11 +3014,13 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
 
-        let known = read_photos(&photos_sqlite(&dir)).unwrap();
+        let (known, available) = read_photos(&photos_sqlite(&dir)).unwrap();
         let _ = fs::remove_dir_all(&dir);
+        assert!(!available);
 
         let at = |text: &str, kind, edited| Known::Taken {
             hidden: false,
+            favorite: false,
             taken: Some(chrono::DateTime::parse_from_rfc3339(text).unwrap()),
             kind,
             edited,
@@ -3074,8 +3113,9 @@ mod tests {
             )
             .unwrap();
 
-        let known = read_photos(&path).unwrap();
+        let (known, available) = read_photos(&path).unwrap();
         let _ = fs::remove_dir_all(&dir);
+        assert!(!available);
 
         let Known::Taken {
             taken: Some(taken),
@@ -3117,7 +3157,7 @@ mod tests {
             )
             .unwrap();
 
-        let known = read_photos(&path).unwrap();
+        let (known, _) = read_photos(&path).unwrap();
         let _ = fs::remove_dir_all(&dir);
 
         let name = |path: &str| match &known[path] {
@@ -3158,7 +3198,7 @@ mod tests {
             )
             .unwrap();
 
-        let known = read_photos(&path).unwrap();
+        let (known, _) = read_photos(&path).unwrap();
         let _ = fs::remove_dir_all(&dir);
 
         let name = |path: &str| match &known[path] {
@@ -3234,6 +3274,100 @@ mod tests {
         );
     }
 
+    /// Only a Live Photo's own clip shares its favorite flag. Another
+    /// folder or a movie with its own Photos record is a separate choice.
+    #[test]
+    fn favorites_follow_their_photo_and_clip() {
+        let dir = std::env::temp_dir().join(format!("rollport-favorites-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let path = photos_sqlite(&dir);
+        let db = rusqlite::Connection::open(&path).unwrap();
+        db.execute_batch(
+            "ALTER TABLE ZASSET ADD COLUMN ZFAVORITE INTEGER;
+             ALTER TABLE ZASSET ADD COLUMN ZCLOUDLOCALSTATE INTEGER;
+             UPDATE ZASSET SET ZFAVORITE = 1 WHERE Z_PK IN (1, 2, 4, 5, 7);
+             UPDATE ZASSET SET ZHIDDEN = 1 WHERE Z_PK = 2;
+             UPDATE ZASSET SET ZCLOUDLOCALSTATE = 1 WHERE Z_PK = 5;
+             INSERT INTO ZASSET (ZDIRECTORY, ZFILENAME, ZFAVORITE)
+                 VALUES ('DCIM/100APPLE', 'IMG_0002.MOV', 0);",
+        )
+        .unwrap();
+        let (known, available) = read_photos(&path).unwrap();
+        drop(db);
+        let _ = fs::remove_dir_all(&dir);
+        assert!(available);
+        assert!(matches!(
+            known["/PhotoData/CPLAssets/IMG_0005.HEIC"],
+            Known::Kept { favorite: true, .. }
+        ));
+        assert!(matches!(
+            known["/DCIM/100APPLE/IMG_0002.JPG"],
+            Known::Taken {
+                edited: true,
+                hidden: true,
+                favorite: true,
+                ..
+            }
+        ));
+        assert_eq!(known["/DCIM/100APPLE/IMG_0004.HEIC"], Known::Unshown);
+        assert_eq!(known["/DCIM/100APPLE/IMG_0007.HEIC"], Known::Unshown);
+
+        let file = |path| Media::at(path, "2026-11-02 10:00:00");
+        let mut media = vec![
+            file("/DCIM/100APPLE/IMG_0001.HEIC"),
+            file("/DCIM/100APPLE/IMG_0001.MOV"),
+            file("/DCIM/100APPLE/IMG_0001.MP4"),
+            file("/DCIM/101APPLE/IMG_0001.MOV"),
+            file("/DCIM/100APPLE/IMG_0002.JPG"),
+            file("/DCIM/100APPLE/IMG_0002.MOV"),
+            file("/DCIM/100APPLE/IMG_0003.PNG"),
+        ];
+        settle(&mut media, &known);
+        mark_live_videos(&mut media, Some(&known));
+        assert_eq!(
+            media
+                .iter()
+                .filter(|file| file.favorite)
+                .map(|file| file.path.as_str())
+                .collect::<Vec<_>>(),
+            [
+                "/DCIM/100APPLE/IMG_0001.HEIC",
+                "/DCIM/100APPLE/IMG_0001.MOV",
+                "/DCIM/100APPLE/IMG_0002.JPG",
+            ]
+        );
+    }
+
+    /// An unreadable favorite flag leaves ordinary imports and Hidden intact.
+    #[test]
+    fn a_bad_favorite_flag_disables_only_the_filter() {
+        let dir =
+            std::env::temp_dir().join(format!("rollport-bad-favorite-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let path = photos_sqlite(&dir);
+        rusqlite::Connection::open(&path)
+            .unwrap()
+            .execute_batch(
+                "ALTER TABLE ZASSET ADD COLUMN ZFAVORITE INTEGER;
+                 UPDATE ZASSET SET ZFAVORITE = 'unknown', ZHIDDEN = 1 WHERE Z_PK = 1;",
+            )
+            .unwrap();
+        let (known, available) = read_photos(&path).unwrap();
+        let _ = fs::remove_dir_all(&dir);
+        assert!(!available);
+        assert!(matches!(
+            known["/DCIM/100APPLE/IMG_0001.HEIC"],
+            Known::Taken {
+                favorite: false,
+                hidden: true,
+                taken: Some(_),
+                ..
+            }
+        ));
+    }
+
     /// The Hidden album is a column of its own. A photo there is kept, not
     /// deleted, so it is still part of the camera roll; its Live Photo clip,
     /// which has no row, is hidden with it.
@@ -3257,7 +3391,7 @@ mod tests {
             )
             .unwrap();
 
-        let known = read_photos(&path).unwrap();
+        let (known, _) = read_photos(&path).unwrap();
         let _ = fs::remove_dir_all(&dir);
 
         let hidden = |path: &str| match &known[path] {
@@ -3315,6 +3449,7 @@ mod tests {
                 "/DCIM/100APPLE/IMG_0001.HEIC".to_string(),
                 Known::Taken {
                     hidden: false,
+                    favorite: false,
                     taken: Some(taken),
                     kind: None,
                     edited: false,
@@ -3325,6 +3460,7 @@ mod tests {
                 "/DCIM/100APPLE/IMG_0005.HEIC".to_string(),
                 Known::Taken {
                     hidden: false,
+                    favorite: false,
                     taken: Some(taken),
                     kind: None,
                     edited: false,
@@ -3333,7 +3469,7 @@ mod tests {
         ]);
 
         settle(&mut media, &known);
-        mark_live_videos(&mut media);
+        mark_live_videos(&mut media, Some(&known));
 
         let dated: Vec<(&str, String)> = media
             .iter()
@@ -3379,7 +3515,7 @@ mod tests {
             .udid;
 
         let started = Instant::now();
-        let known = photos(&udid, 0, &|| true, &mut Pulled::default())
+        let (known, _) = photos(&udid, 0, &|| true, &mut Pulled::default())
             .await
             .unwrap();
         let unshown = known.values().filter(|k| **k == Known::Unshown).count();
@@ -3421,6 +3557,7 @@ mod tests {
             if (info.modified - taken.naive_utc()).num_days() > 30 {
                 late = Some(Media {
                     hidden: false,
+                    favorite: false,
                     name: name_of(path).into(),
                     path: path.clone(),
                     size: info.size as u64,
@@ -3495,6 +3632,7 @@ mod tests {
         let info = afc.get_file_info(&path).await.unwrap();
         let original = Media {
             hidden: false,
+            favorite: false,
             kind: Kind::of(&path),
             name: name_of(&path).into(),
             path,
@@ -3530,6 +3668,7 @@ mod tests {
 
         let file = Media {
             hidden: false,
+            favorite: false,
             path: "/DCIM/100APPLE/IMG_0001.HEIC".into(),
             name: "IMG_0001.HEIC".into(),
             size: 42,

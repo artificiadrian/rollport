@@ -58,7 +58,6 @@ function demo() {
     if (agent) Object.defineProperty(navigator, "userAgent", { value: agent })
 
     const GB = 1_000_000_000
-    const TOTAL = 312
     const BYTES = 4.1 * GB
     const RATE = 20_000_000
     /** How long the demo's import runs, and how long the camera roll takes to read. */
@@ -88,6 +87,7 @@ function demo() {
     // over the days since the folder's last import, evenly, newest first.
     const PHOTOS = 298
     const VIDEOS = 14
+    const TOTAL = PHOTOS + VIDEOS
     const DAY = 86_400_000
     const SPAN = 210
 
@@ -98,51 +98,68 @@ function demo() {
     const OLDER_TOTAL = OLDER_PHOTOS + OLDER_VIDEOS
     const OLDER_SPAN = 6 * 365
 
-    /**
-     * The share of the days from `newer` to `older` days ago that a range
-     * reaches, as Rust counts by day.
-     */
-    function reach(range: Range, newer: number, older: number): number {
-        if (range.range === "everything") return 1
-        const today = Date.now()
-        const [from, to] =
-            range.range === "last"
-                ? [today - range.days * DAY, today]
-                : [Date.parse(range.from), Date.parse(range.to) + DAY]
-        const start = Math.max(from, today - older * DAY)
-        const end = Math.min(to, today - newer * DAY)
-        return Math.max(end - start, 0) / ((older - newer) * DAY)
+    /** Every eighth photo or video is a favorite. Track copies by file so
+     * changing filters still offers only the files left to import. */
+    function sample(kind: "photos" | "videos", count: number, older: boolean) {
+        const span = older ? OLDER_SPAN : SPAN
+        return Array.from({ length: count }, (_, i) => ({
+            kind,
+            age: (older ? SPAN : 0) + Math.floor(((i + 0.5) * span) / count),
+            favorite: i % 8 === 0,
+            copied: older,
+        }))
+    }
+    const files = [
+        ...sample("photos", PHOTOS, false),
+        ...sample("videos", VIDEOS, false),
+        ...sample("photos", OLDER_PHOTOS, true),
+        ...sample("videos", OLDER_VIDEOS, true),
+    ].sort((a, b) => a.age - b.age)
+
+    /** Match the phone's local calendar day against the two dates in Options. */
+    function matching(range: Range, takes: Takes) {
+        const now = new Date()
+        const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
+        const newest =
+            range.range === "between" ? (today - Date.parse(range.to)) / DAY : 0
+        const oldest =
+            range.range === "between"
+                ? (today - Date.parse(range.from)) / DAY
+                : range.range === "last"
+                  ? range.days - 1
+                  : Infinity
+        return files.filter(
+            (file) =>
+                (!flow.favoritesOnly || file.favorite) &&
+                takes.includes(file.kind) &&
+                file.age >= newest &&
+                file.age <= oldest,
+        )
     }
 
-    /**
-     * Everything the camera roll holds for a range and kinds, new or already
-     * in the folder: what Up to date counts.
-     */
-    function whole(range: Range, takes: Takes): Batch {
-        const fresh = wanted(range, takes)
-        const share = reach(range, SPAN, SPAN + OLDER_SPAN)
-        const photos = takes.includes("photos")
-            ? Math.round(OLDER_PHOTOS * share)
-            : 0
-        const videos = takes.includes("videos")
-            ? Math.round(OLDER_VIDEOS * share)
-            : 0
-        const older = photos + videos
+    /** The files that would land, newest first. */
+    function fresh(range: Range, takes: Takes) {
+        return matching(range, takes).filter((file) => !file.copied)
+    }
+
+    /** The counts and prints shown for a selection, including older imports on Up to date. */
+    function tally(selected: typeof files): Batch {
+        const photos = selected.filter((file) => file.kind === "photos").length
+        const newer = selected.filter((file) => file.age < SPAN).length
+        const older = selected.length - newer
+        // The home page starts its glow with the front print (firstPhoto in src/pages/index.astro).
+        const names =
+            selected[0] && selected[0].age < 30
+                ? ["sunset", "lake", "city"]
+                : ["forest", "beach", "dunes"]
         return {
-            files: fresh.files + older,
-            items: fresh.items + older,
-            bytes: fresh.bytes + (OLDER_BYTES * older) / OLDER_TOTAL,
-            kinds: kinds(
-                fresh.kinds.photos + photos,
-                fresh.kinds.videos + videos,
-            ),
+            files: selected.length,
+            items: selected.length,
+            bytes:
+                (BYTES * newer) / TOTAL + (OLDER_BYTES * older) / OLDER_TOTAL,
+            kinds: kinds(photos, selected.length - photos),
             edits: 0,
-            newest:
-                fresh.files > 0
-                    ? fresh.newest
-                    : older > 0
-                      ? ["forest", "beach", "dunes"].map(print)
-                      : [],
+            newest: names.slice(0, selected.length).map(print),
         }
     }
 
@@ -156,61 +173,8 @@ function demo() {
         ]
         return ranges.map((range) => ({
             range,
-            items: fresh(range, takes).items,
+            items: fresh(range, takes).length,
         }))
-    }
-
-    /** What is new for a range and a choice of kinds (Takes in state.rs). */
-    function wanted(range: Range, takes: Takes): Batch {
-        const share = reach(range, 0, SPAN)
-        const photos = takes.includes("photos") ? Math.round(PHOTOS * share) : 0
-        const videos = takes.includes("videos") ? Math.round(VIDEOS * share) : 0
-        const files = photos + videos
-        // The newest prints are the latest days' photos; an older range, older ones.
-        const recent =
-            range.range !== "between" ||
-            Date.parse(range.to) > Date.now() - 30 * DAY
-        return {
-            files,
-            items: files,
-            bytes: (BYTES * files) / TOTAL,
-            kinds: kinds(photos, videos),
-            edits: 0,
-            newest:
-                files === 0
-                    ? []
-                    : // The front print is the first tint; the home page
-                      // starts its glow with it (firstPhoto in
-                      // src/pages/index.astro).
-                      (recent
-                          ? ["sunset", "lake", "city"]
-                          : ["forest", "beach", "dunes"]
-                      ).map(print),
-        }
-    }
-
-    /** What is still new after `imported` of a batch landed. */
-    function left(batch: Batch, imported: number): Batch {
-        const share = batch.files > 0 ? 1 - imported / batch.files : 0
-        const files = batch.files - imported
-        const videos = Math.round(batch.kinds.videos * share)
-        return {
-            ...batch,
-            files,
-            items: files,
-            bytes: batch.bytes * share,
-            kinds: kinds(files - videos, videos),
-            newest: batch.files > imported ? batch.newest : [],
-        }
-    }
-
-    /** How many new files the visitor has copied in this demo. */
-    let copied = 0
-
-    /** What is new now for a range and kinds, less what imports copied. */
-    function fresh(range: Range, takes: Takes): Batch {
-        const batch = wanted(range, takes)
-        return left(batch, Math.min(copied, batch.files))
     }
 
     /** The kinds the visitor chose, or all of them before there is a folder. */
@@ -218,26 +182,23 @@ function demo() {
         return flow.folder.folder === "known" ? flow.folder.takes : EVERYTHING
     }
 
-    /** What is new now, for the range and kinds the visitor chose. */
-    function current(): Batch {
+    /** The files in this import, after all filters and previous copies. */
+    function current() {
         return fresh(flow.range, takes())
     }
 
-    /**
-     * The camera roll as read with `batch` new, and both menus in Options
-     * counted for what the visitor chose, as done_view in state.rs: the dates
-     * for the kinds, and the kinds for the range, whatever the folder takes.
-     */
-    function read(batch: Batch): Pick<Flow, "roll" | "presets"> {
+    /** Count the dates for the chosen kinds, and the kinds for the chosen dates. */
+    function read(): Pick<Flow, "roll" | "presets"> {
         return {
             roll: {
                 roll: "done",
-                all: whole(flow.range, takes()),
-                new: batch,
+                all: tally(matching(flow.range, takes())),
+                new: tally(current()),
+                favoritesAvailable: true,
                 undated: false,
                 missed: 0,
                 hidden: 0,
-                counts: fresh(flow.range, EVERYTHING).kinds,
+                counts: tally(fresh(flow.range, EVERYTHING)).kinds,
             },
             presets: presets(takes()),
         }
@@ -257,18 +218,11 @@ function demo() {
             example: "2026-09-02_15-04-11_IMG_0001.HEIC",
             takes: EVERYTHING,
         },
-        roll: {
-            roll: "done",
-            all: whole({ range: "everything" }, EVERYTHING),
-            new: wanted({ range: "everything" }, EVERYTHING),
-            undated: false,
-            missed: 0,
-            hidden: 0,
-            counts: kinds(PHOTOS, VIDEOS),
-        },
+        roll: null,
         run: null,
         range: { range: "everything" },
-        presets: presets(EVERYTHING),
+        favoritesOnly: false,
+        presets: [],
         updates: { check: true, newer: null },
     }
 
@@ -295,6 +249,7 @@ function demo() {
     }
 
     let flow = (still !== null && starts[still]) || ready
+    if (flow === ready) flow = { ...flow, ...read() }
 
     // A folder that leaves the Hidden album on the iPhone is shown no photo
     // while the camera roll is counted, as in Rust: any could be a hidden one.
@@ -312,7 +267,7 @@ function demo() {
                         : share < 0.75
                           ? "reading-photos"
                           : "checking-edits",
-                seen: Math.round(4522 * Math.min(share * 2, 1)),
+                seen: Math.round(files.length * Math.min(share * 2, 1)),
                 latest: null,
                 failed: null,
             },
@@ -339,12 +294,14 @@ function demo() {
         }
     }
 
-    function finished(imported: number, stopped: boolean, batch: Batch): Flow {
+    /** Only the files that landed enter the demo folder's history. */
+    function finished(imported: number, stopped: boolean): Flow {
+        for (const file of selected.slice(0, imported)) file.copied = true
         return {
             ...flow,
             // As Rust: the folder now holds what landed, so less is new, and
             // it last took something now.
-            ...read(left(batch, imported)),
+            ...read(),
             folder:
                 flow.folder.folder === "known" && imported > 0
                     ? {
@@ -426,53 +383,38 @@ function demo() {
     }
 
     /** What the running import copies, fixed as it starts, as in Rust. */
-    let batch = current()
+    let selected = current()
+    let batch = tally(selected)
 
     function startImport() {
-        batch = current()
+        selected = current()
+        batch = tally(selected)
         if (batch.files === 0) return
         play(
             IMPORT_MS,
             100,
             (share) => ({ ...flow, run: copying(share, batch) }),
-            () => {
-                copied += batch.files
-                publish(finished(batch.files, false, batch))
-            },
+            () => publish(finished(batch.files, false)),
         )
     }
 
     function rescan() {
         play(COUNT_MS, 80, counting, () => {
-            flow = { ...ready, range: flow.range, folder: withSettings(ready) }
-            publish({ ...flow, ...read(current()) })
+            publish({ ...flow, ...read() })
         })
-    }
-
-    /** Ready's folder, keeping what the visitor set in Options. */
-    function withSettings(base: Flow) {
-        if (base.folder.folder !== "known" || flow.folder.folder !== "known")
-            return base.folder
-        return {
-            ...base.folder,
-            takes: flow.folder.takes,
-            layout: flow.folder.layout,
-            example: flow.folder.example,
-            lastImport: flow.folder.lastImport,
-        }
     }
 
     /** The roll's new files and both menus again, for what the visitor chose; not mid-import. */
     function recount() {
         if (flow.run?.run === "copying" || flow.roll?.roll !== "done")
             return publish(flow)
-        publish({ ...flow, run: null, ...read(current()) })
+        publish({ ...flow, run: null, ...read() })
     }
 
     /** The suggested folder, then the camera roll read into it. */
     function chooseSuggested() {
         if (flow.folder.folder !== "unset") return
-        publish({ ...flow, folder: withSettings(ready) })
+        publish({ ...flow, folder: ready.folder })
         rescan()
     }
 
@@ -516,8 +458,7 @@ function demo() {
                 stop()
                 const run = flow.run
                 const imported = run?.run === "copying" ? run.done : 0
-                copied += imported
-                publish(finished(imported, true, batch))
+                publish(finished(imported, true))
             },
             rescan: () => rescan(),
             // Rust counts again for the new range or kinds; so does this.
@@ -529,6 +470,11 @@ function demo() {
             set_range: ({ range }) => {
                 if (flow.run?.run === "copying") return publish(flow)
                 flow = { ...flow, range }
+                recount()
+            },
+            set_favorites_only: ({ enabled }) => {
+                if (flow.run?.run === "copying") return publish(flow)
+                flow = { ...flow, favoritesOnly: enabled }
                 recount()
             },
             // A list that takes nothing is refused, and the menu shows the
@@ -603,9 +549,9 @@ function demo() {
         importing: () =>
             publish({
                 ...flow,
-                run: { ...copying(0.63, current()), latest: print("sunset") },
+                run: { ...copying(0.63, batch), latest: print("sunset") },
             }),
-        done: () => publish(finished(TOTAL, false, current())),
+        done: () => publish(finished(TOTAL, false)),
     }
     function jump() {
         jumps[still ?? ""]?.()

@@ -41,6 +41,8 @@ export type Roll =
       }
     | {
           roll: "done"
+          /// Whether this scan could read which items are favorites.
+          favoritesAvailable: boolean
           /// What the folder's takes and the range let through. Its newest
           /// are the prints of a screen with nothing new.
           all: Batch
@@ -183,6 +185,7 @@ export type Flow = {
     roll: Roll | null
     run: Run | null
     range: Range
+    favoritesOnly: boolean
     /// The date ranges Options offers, in its order, each with the new
     /// photos and videos the folder takes in it once the roll is read.
     presets: { range: Range; items: number | null }[]
@@ -263,6 +266,7 @@ export const QUIET: Flow = {
     roll: null,
     run: null,
     range: { range: "everything" },
+    favoritesOnly: false,
     presets: [],
     updates: { check: true, newer: null },
 }
@@ -400,11 +404,11 @@ export function named(takes: Takes) {
     return capital(words)
 }
 
-/// The footer's summary of the Options: "Any date, all media". The media types
-/// lowercase their first letter, after the date.
-export function summary(range: Range, takes: Takes) {
+/// Put Favorites first so it stays visible even when a long date range is cut off.
+export function summary(range: Range, takes: Takes, favoritesOnly: boolean) {
     const what = named(takes)
-    return `${when(range)}, ${what.charAt(0).toLowerCase()}${what.slice(1)}`
+    const selection = `${when(range)}, ${what.charAt(0).toLowerCase()}${what.slice(1)}`
+    return favoritesOnly ? `Favorites only · ${selection}` : selection
 }
 
 /// A range as one string, because that is what a menu can carry.
@@ -457,7 +461,9 @@ export const ICLOUD = "Originals stored only in iCloud are excluded."
 
 /// Up to date compares the selection with the folder's history. A file
 /// stays in that history even after someone moves or deletes it.
-function history(n: number) {
+function history(n: number, favoritesOnly: boolean) {
+    if (favoritesOnly && n === 0)
+        return "No favorites on this iPhone match these dates and media types."
     return n === 0
         ? "Rollport found no matches on this iPhone for these dates and media types."
         : n === 1
@@ -572,6 +578,7 @@ export type Commands = {
     reveal_destination: null
     show_help: { page: Page; section?: Question | undefined }
     set_range: { range: Range }
+    set_favorites_only: { enabled: boolean }
     set_takes: { takes: Takes }
     set_layout: { layout: string }
     rescan: null
@@ -789,11 +796,19 @@ export function screen(flow: Flow): Screen {
         }
     }
 
+    const favoritesUnknown =
+        flow.favoritesOnly && roll?.roll === "done" && !roll.favoritesAvailable
     const hiddenUnknown =
         roll?.roll === "done" &&
         roll.undated &&
         !folder.takes.includes("hidden") &&
         roll.new.files > 0
+
+    const cannotSelect = favoritesUnknown
+        ? "Cannot read Favorites"
+        : hiddenUnknown
+          ? "Cannot tell which photos are hidden"
+          : null
 
     // A reading that could not see everything cannot say everything is here:
     // people delete from the iPhone once it says so. Without Photos, edits and
@@ -817,7 +832,7 @@ export function screen(flow: Flow): Screen {
             roll,
             folder.free,
             installing(flow),
-            hiddenUnknown,
+            cannotSelect,
             unseen,
         )
 
@@ -858,16 +873,21 @@ export function screen(flow: Flow): Screen {
             phase: roll?.phase ?? "counting",
         }
 
-    // Which photos are hidden is only in Photos' record, and Rust will not
-    // import into a folder that leaves them on the iPhone without it.
-    if (hiddenUnknown)
+    // Rust refuses to widen a selection when Photos can't identify it.
+    if (cannotSelect)
         return {
             screen: "prompt",
             said: {
                 art: "trouble",
-                links: troubleshooting("photos-unread"),
-                title: "Cannot tell which photos are hidden",
-                detail: "Rollport could not read Photos on the iPhone. Check again, or choose Hidden album in Options to include hidden photos.",
+                title: cannotSelect,
+                ...(favoritesUnknown
+                    ? {
+                          detail: "Rollport couldn’t tell which items are favorites. Check again or turn off Favorites only in Options.",
+                      }
+                    : {
+                          links: troubleshooting("photos-unread"),
+                          detail: "Rollport could not read Photos on the iPhone. Check again, or choose Hidden album in Options to include hidden photos.",
+                      }),
                 reason: "",
                 status: null,
                 // Rust refuses to look again while an update installs.
@@ -899,7 +919,7 @@ export function screen(flow: Flow): Screen {
             screen: "current",
             badge: "done",
             blocked: installing(flow),
-            detail: `${history(roll.all.items)}${last === null ? "" : `\nThe last import was ${since(last)}.`}`,
+            detail: `${history(roll.all.items, flow.favoritesOnly)}${last === null ? "" : `\nThe last import was ${since(last)}.`}`,
         }
     }
 
@@ -1000,7 +1020,7 @@ function report(
     roll: Roll | null,
     free: number,
     blocked: boolean,
-    hiddenUnknown: boolean,
+    cannotSelect: string | null,
     unseen: string | null,
 ): Extract<Screen, { screen: "done" }> {
     const { imported, trouble, bytes, seconds } = run
@@ -1019,8 +1039,8 @@ function report(
               )
             : undefined
     const other = ready?.state === "ready" ? ready : null
-    const doubt = hiddenUnknown
-        ? "Cannot tell which photos are hidden."
+    const doubt = cannotSelect
+        ? `${cannotSelect}.`
         : left === 0 && unseen
           ? "Check again before you delete anything from the iPhone."
           : null

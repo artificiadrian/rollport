@@ -74,6 +74,7 @@ const done = (
     newest = NEWEST,
 ): Extract<Roll, { roll: "done" }> => ({
     roll: "done",
+    favoritesAvailable: true,
     all: {
         ...batch(files),
         newest: [
@@ -105,6 +106,7 @@ const base: Flow = {
     roll: done(4210, 312),
     run: null,
     range: { range: "everything" },
+    favoritesOnly: false,
     presets: [
         // As many as done(4210, 312) counts new, and fewer in fewer days.
         { range: { range: "everything" }, items: 224 },
@@ -344,6 +346,19 @@ const STATES: State[] = [
 
     // Ready.
     state("ready", "", {}),
+    state("favorites-ready", "Favorites within the chosen dates", {
+        favoritesOnly: true,
+        range: { range: "last", days: 30 },
+        roll: done(94, 37),
+    }),
+    state("favorites-empty", "No favorites in the selection", {
+        favoritesOnly: true,
+        roll: { ...done(0, 0), all: { ...batch(0), newest: [] } },
+    }),
+    state("favorites-unread", "Favorites could not be read on a repeat scan", {
+        favoritesOnly: true,
+        roll: { ...done(0, 0), favoritesAvailable: false },
+    }),
     state("ready-one", "One photo", {
         roll: done(4210, 1, NEWEST.slice(0, 1)),
     }),
@@ -796,6 +811,29 @@ const STATES: State[] = [
 
     // Reached by acting.
     state("options", "The Options popover", {}, { act: options }),
+    state(
+        "favorites-options",
+        "Favorites only, with keyboard focus",
+        {
+            favoritesOnly: true,
+        },
+        {
+            act: async (page) => {
+                await options(page)
+                await page
+                    .getByRole("checkbox", { name: "Favorites only" })
+                    .focus()
+            },
+        },
+    ),
+    state(
+        "favorites-unavailable",
+        "This scan cannot identify favorites",
+        {
+            roll: { ...done(4210, 312), favoritesAvailable: false },
+        },
+        { act: options },
+    ),
     state(
         "options-menu-kinds",
         "The Media types checklist: no Live Photos, so their videos wait; no screenshots",

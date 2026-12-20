@@ -1,5 +1,6 @@
 <script lang="ts">
     import { tick } from "svelte"
+    import Check from "@lucide/svelte/icons/check"
     import ChevronDown from "@lucide/svelte/icons/chevron-down"
     import EyeOff from "@lucide/svelte/icons/eye-off"
     import Lock from "@lucide/svelte/icons/lock"
@@ -22,18 +23,18 @@
         type Roll,
     } from "../flow"
 
-    // What the popover under Options holds: which dates this run takes, and
-    // the two answers the folder keeps in its rollport-library.db — what it takes in and
-    // what it names files. Three rows, each a menu, but the file names once
-    // files here carry them; every choice applies as it is made.
+    // Dates and Favorites apply to this run. The folder keeps the media
+    // types and file names in its rollport-library.db.
     let {
         folder,
         range,
+        favoritesOnly,
         presets,
         roll,
     }: {
         folder: Extract<Folder, { folder: "known" }>
         range: Range
+        favoritesOnly: boolean
         presets: Flow["presets"]
         /// The iPhone's camera roll once it is read: how many new files each
         /// date range and each kind would bring.
@@ -41,6 +42,11 @@
     } = $props()
 
     const onrange = (range: Range) => tell("set_range", { range })
+    // A previous scan may have let us choose Favorites. Always allow
+    // turning the filter off, even if the latest scan cannot read it.
+    const unavailable = $derived(
+        roll?.favoritesAvailable === false && !favoritesOnly,
+    )
 
     /// Rust answers a refused pattern with why, in words to show as they are.
     async function onlayout(layout: string) {
@@ -313,6 +319,32 @@
             {@render refused(takesTrouble)}
         {/if}
     </div>
+
+    <button
+        type="button"
+        role="checkbox"
+        aria-checked={favoritesOnly}
+        aria-labelledby="{id}-favorites-label"
+        aria-describedby="{id}-favorites"
+        disabled={unavailable}
+        class={trigger}
+        onclick={() => tell("set_favorites_only", { enabled: !favoritesOnly })}
+    >
+        <span id="{id}-favorites-label" class="text-muted">Favorites only</span>
+        <span id="{id}-favorites" class="ml-auto text-xs text-muted">
+            {unavailable ? "Unavailable on this scan" : "Resets on restart"}
+        </span>
+        <span
+            aria-hidden="true"
+            class="flex size-4 items-center justify-center rounded-sm border {favoritesOnly
+                ? 'border-ink bg-ink text-canvas'
+                : 'border-muted'}"
+        >
+            {#if favoritesOnly}
+                <Check size={12} strokeWidth={3} />
+            {/if}
+        </span>
+    </button>
 
     <!-- The naming stopped being a question when the folder named its first
          file. It is a thing that happened, not a control that was turned off. -->

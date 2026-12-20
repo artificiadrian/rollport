@@ -181,6 +181,9 @@ pub struct Media {
     /// Photo's clip and an edit are hidden with their photo. False when the
     /// record could not be read: then nobody knows.
     pub hidden: bool,
+    /// What Photos marked as a favorite at the last scan. Its clip and
+    /// edits share the mark, which is never part of the folder's key.
+    pub favorite: bool,
 }
 
 /// What a file is, as Photos files it. Without Photos' record a file is a
@@ -260,6 +263,7 @@ impl Media {
             taken: here(when),
             kind: Kind::of(path),
             hidden: false,
+            favorite: false,
         }
     }
 }
@@ -334,14 +338,14 @@ pub fn key(file: &Media) -> Key {
 /// The files of this camera roll the folder takes, in the range, and has
 /// not taken yet: with no keys, all it takes.
 pub fn wanted<'a>(
-    media: &'a [Media],
+    media: impl IntoIterator<Item = &'a Media>,
     takes: Takes,
     range: Range,
     keys: &'a HashSet<Key>,
 ) -> impl Iterator<Item = &'a Media> {
     let today = chrono::Local::now().date_naive();
     media
-        .iter()
+        .into_iter()
         .filter(move |file| fits(file, takes, range, today))
         .filter(|file| !keys.contains(&key(file)))
 }
@@ -396,21 +400,32 @@ pub enum Roll {
         failed: Option<Need>,
     },
     /// Everything worth importing. The window is sent the tally, not the list.
-    Done {
-        media: Vec<Media>,
-        /// Why Photos' record could not be read, when it could not: then
-        /// every file is dated by when it was written on the phone, and
-        /// Recently Deleted is not known.
-        undated: Option<String>,
-        /// Edits and iCloud originals Photos lists that could not be read.
-        /// They are still on the phone, and a later reading may get them.
-        missed: usize,
-    },
+    Done(Walked),
 }
 
-/// What a walk of the camera roll found: its files, why they are undated
-/// if they are, and how many edits and iCloud originals it could not read.
-pub type Walked = (Vec<Media>, Option<String>, usize);
+/// What a walk of the camera roll found, including what Photos could tell us.
+pub struct Walked {
+    pub media: Vec<Media>,
+    /// Why Photos' record could not be read, when it could not: then
+    /// every file is dated by when it was written on the phone, and
+    /// Recently Deleted is not known.
+    pub undated: Option<String>,
+    /// Edits and iCloud originals Photos lists that could not be read.
+    /// They are still on the phone, and a later reading may get them.
+    pub missed: usize,
+    /// Photos can tell us dates without saying which files are favorites.
+    pub favorites_available: bool,
+}
+
+impl Walked {
+    /// Favorites only narrows every count, preview and import. Without
+    /// Photos' marks, no file qualifies until the person turns it off.
+    fn selected(&self, favorites_only: bool) -> impl Iterator<Item = &Media> {
+        self.media
+            .iter()
+            .filter(move |file| !favorites_only || (self.favorites_available && file.favorite))
+    }
+}
 
 /// What a copy needs, taken under the lock when it starts.
 pub struct Import {
@@ -1182,6 +1197,8 @@ pub enum RollView {
         new: Batch,
         /// The files are dated by when they were written on the phone.
         undated: bool,
+        /// A missing mark in Photos is different from no favorites.
+        favorites_available: bool,
         /// Edits and iCloud originals that could not be read: Up to date
         /// cannot be said while they may be on the phone.
         missed: usize,
@@ -1254,8 +1271,9 @@ pub struct Flow {
     pub folder: FolderView,
     pub roll: Option<RollView>,
     pub run: Option<Run>,
-    /// The one argument to this run, never written down.
+    /// The choices for this run, never written down.
     pub range: Range,
+    pub favorites_only: bool,
     pub presets: Vec<Preset>,
     pub updates: Updates,
 }
@@ -1312,6 +1330,7 @@ pub struct State {
     pub run: Option<Run>,
     pub folder: Folder,
     pub range: Range,
+    pub favorites_only: bool,
     /// The folder each phone imports into, by `phone_key`. Taking a phone
     /// opens its folder; one never seen is offered the folder in use.
     pub folders: HashMap<String, PathBuf>,
@@ -1347,6 +1366,7 @@ impl State {
                 None => Folder::Unset { suggested },
             },
             range: Range::Everything,
+            favorites_only: false,
             folders,
             update: None,
             check_updates,
@@ -1531,6 +1551,13 @@ impl State {
         }
     }
 
+    /// Limit this run to favorites, using the marks from the latest scan.
+    pub fn set_favorites_only(&mut self, enabled: bool) {
+        if self.act() {
+            self.favorites_only = enabled;
+        }
+    }
+
     /// The folder a setting is saved into, none when there is nothing to save,
     /// or why the folder cannot take it.
     pub fn folder_for(&self, setting: &Setting) -> Result<Option<PathBuf>, &'static str> {
@@ -1641,11 +1668,11 @@ impl State {
     /// yet: then the folder in use is everybody's.
     /// Answers the folder to read.
     fn take(&mut self, udid: String) -> Option<PathBuf> {
-        // A range belongs to one run, and another phone is another run: a
-        // range set for the last one would leave this one's photos behind.
-        // Only the report of this phone carries it on, into its Continue.
+        // Another phone is another run. Only the report of this phone
+        // carries its filters on into Continue.
         if !matches!(&self.run, Some(Run::Finished(report)) if report.udid == udid) {
             self.range = Range::Everything;
+            self.favorites_only = false;
         }
 
         let key = phone_key(&udid);
@@ -1758,6 +1785,12 @@ impl State {
         Some((udid, ticket))
     }
 
+    /// Until Photos is read, the photo just found could be hidden or
+    /// outside the requested favorites.
+    fn shows_while_reading(&self) -> bool {
+        self.takes().hidden() && !self.favorites_only
+    }
+
     /// The count so far, or the full count while the walk checks the rest.
     /// Answers whether the walk should go on.
     pub fn roll_seen(
@@ -1767,7 +1800,7 @@ impl State {
         latest: Option<String>,
         phase: Phase,
     ) -> bool {
-        let takes_hidden = self.takes().hidden();
+        let show_latest = self.shows_while_reading();
         let Some(Roll::Reading {
             phase: current,
             seen,
@@ -1783,10 +1816,7 @@ impl State {
         *seen = count;
         *failed = None;
 
-        // Which photos are hidden is only known once the walk ends, so a
-        // folder that leaves them on the iPhone shows none while it counts:
-        // the one just found could be one.
-        let latest = latest.filter(|_| takes_hidden);
+        let latest = latest.filter(|_| show_latest);
 
         // A hundred files with no new photo still name the same one again.
         if let Some(path) = latest
@@ -1807,12 +1837,8 @@ impl State {
         };
 
         match result {
-            Ok((media, undated, missed)) => {
-                *roll = Roll::Done {
-                    media,
-                    undated,
-                    missed,
-                };
+            Ok(walked) => {
+                *roll = Roll::Done(walked);
 
                 // The window is about the next run now, unless the report is
                 // of this phone and left some: then its Continue is that run.
@@ -1867,15 +1893,15 @@ impl State {
         let Some(phone) = self.phone.as_ref().filter(|phone| phone.udid == udid) else {
             return false;
         };
-        let hidden = self.takes().hidden();
         match &phone.roll {
             Some(Roll::Reading { announced, .. }) => {
-                hidden && announced.iter().any(|file| file == path)
+                self.shows_while_reading() && announced.iter().any(|file| file == path)
             }
-            Some(Roll::Done { media, undated, .. }) => {
-                (hidden || undated.is_none())
-                    && media
-                        .iter()
+            Some(Roll::Done(walked)) => {
+                let hidden = self.takes().hidden();
+                (hidden || walked.undated.is_none())
+                    && walked
+                        .selected(self.favorites_only)
                         .any(|file| file.path == path && (hidden || !file.hidden))
             }
             None => false,
@@ -1972,7 +1998,7 @@ impl State {
                 version,
                 name,
             }),
-            Some(Roll::Done { media, undated, .. }),
+            Some(Roll::Done(walked)),
             Folder::Known { path, facts },
         ) = (
             self.phone
@@ -1985,15 +2011,20 @@ impl State {
             return None;
         };
 
-        // Which photos are hidden is only in Photos' record. Without it, a
-        // folder that leaves them on the iPhone would get them with the rest.
-        if undated.is_some() && !facts.settings.takes.hidden() {
+        // Without Photos' record, a folder that leaves hidden photos on
+        // the iPhone would get them with the rest.
+        if walked.undated.is_some() && !facts.settings.takes.hidden() {
             return None;
         }
 
-        let mut media: Vec<Media> = wanted(media, facts.settings.takes, self.range, &facts.keys)
-            .cloned()
-            .collect();
+        let mut media: Vec<Media> = wanted(
+            walked.selected(self.favorites_only),
+            facts.settings.takes,
+            self.range,
+            &facts.keys,
+        )
+        .cloned()
+        .collect();
         // The phone lists a folder in no useful order, so a Live Photo's
         // clip can come long after its still. Each photo's files go
         // together: the count rises as photos finish, and a stop leaves no
@@ -2010,7 +2041,7 @@ impl State {
             settings: facts.settings.clone(),
             cancel: Arc::new(AtomicBool::new(false)),
             media,
-            about: about(version, undated.as_deref()),
+            about: about(version, walked.undated.as_deref()),
         };
         let name = name.clone();
 
@@ -2174,20 +2205,18 @@ impl State {
                 Some(RollView::Reading {
                     phase: *phase,
                     seen: *seen,
-                    // Announced while the folder took the Hidden album; kept
-                    // back once it no longer does.
-                    latest: announced.last().filter(|_| self.takes().hidden()).cloned(),
+                    // The selection can change after the photo was announced.
+                    latest: announced
+                        .last()
+                        .filter(|_| self.shows_while_reading())
+                        .cloned(),
                     failed: failed.clone(),
                 }),
                 None,
             ),
-            Some(Roll::Done {
-                media,
-                undated,
-                missed,
-            }) => {
-                let fresh = self.fresh(media);
-                let view = self.done_view(media, undated.is_some(), *missed, &fresh, today);
+            Some(Roll::Done(walked)) => {
+                let fresh = self.fresh(walked);
+                let view = self.done_view(walked, &fresh, today);
                 (Some(view), Some(fresh))
             }
         };
@@ -2199,6 +2228,7 @@ impl State {
             roll,
             run: self.run.clone(),
             range: self.range,
+            favorites_only: self.favorites_only,
             presets: PRESETS
                 .map(|range| Preset {
                     range,
@@ -2218,14 +2248,14 @@ impl State {
 
     /// The files of the roll the folder has never taken, whatever it takes:
     /// the folder's keys asked once a file, not once for every count.
-    fn fresh<'a>(&self, media: &'a [Media]) -> Vec<&'a Media> {
+    fn fresh<'a>(&self, walked: &'a Walked) -> Vec<&'a Media> {
+        let media = walked.selected(self.favorites_only);
         match self.folder.facts() {
             Some(facts) if !facts.keys.is_empty() => media
-                .iter()
                 .filter(|file| !facts.keys.contains(&key(file)))
                 .collect(),
             // Without a folder, everything the phone has is new.
-            _ => media.iter().collect(),
+            _ => media.collect(),
         }
     }
 
@@ -2244,15 +2274,9 @@ impl State {
 
     /// A roll that is read, as the window is shown it. `fresh` is what the
     /// folder has never taken of it.
-    fn done_view(
-        &self,
-        media: &[Media],
-        undated: bool,
-        missed: usize,
-        fresh: &[&Media],
-        today: chrono::NaiveDate,
-    ) -> RollView {
+    fn done_view(&self, walked: &Walked, fresh: &[&Media], today: chrono::NaiveDate) -> RollView {
         let (takes, range) = (self.takes(), self.range);
+        let undated = walked.undated.is_some();
         let inside = |file: &&Media, takes: Takes| fits(file, takes, range, today);
 
         // Without Photos' record any photo could be a hidden one, so a folder
@@ -2266,12 +2290,17 @@ impl State {
         };
 
         RollView::Done {
-            all: shown(Batch::of(media.iter().filter(|file| inside(file, takes)))),
+            all: shown(Batch::of(
+                walked
+                    .selected(self.favorites_only)
+                    .filter(|file| inside(file, takes)),
+            )),
             new: shown(Batch::of(
                 fresh.iter().copied().filter(|file| inside(file, takes)),
             )),
             undated,
-            missed,
+            favorites_available: walked.favorites_available,
+            missed: walked.missed,
             counts: counts(
                 fresh
                     .iter()
@@ -2377,6 +2406,7 @@ mod tests {
     fn a_batch_tells_kinds_apart_and_names_the_newest_prints() {
         let file = |path: &str, live_video: bool, second| Media {
             hidden: false,
+            favorite: false,
             path: path.into(),
             name: path.rsplit('/').next().unwrap_or(path).into(),
             size: 10,
@@ -2737,8 +2767,10 @@ mod tests {
         let mut switched = state(vec![phone("a"), phone("b")]);
         open(&mut switched, folder(HashSet::new()));
         switched.set_range(week);
+        switched.set_favorites_only(true);
         switched.choose_device("b".into());
         assert!(switched.range == Range::Everything);
+        assert!(!switched.view().favorites_only);
 
         let mut replugged = state(vec![phone("a")]);
         replugged.set_range(week);
@@ -2746,6 +2778,143 @@ mod tests {
         replugged.heard(listed(vec![phone("a")]));
         assert_eq!(on(&replugged), Some("a"));
         assert!(replugged.range == week);
+    }
+
+    /// The same favorites should lead the previews, counts and import. A
+    /// change of heart about a file does not change its import history.
+    #[test]
+    fn favorites_narrow_every_count_and_the_copy_together() {
+        let mut state = state(vec![phone("a")]);
+        let mut already = media("/DCIM/1/old.JPG", 12);
+        let day = already.taken.date_naive();
+        open(&mut state, folder(HashSet::from([key(&already)])));
+        already.favorite = true;
+        let favorite = |path| Media {
+            favorite: true,
+            ..Media::at(path, "2026-09-02 15:04:11")
+        };
+        let mut hidden = favorite("/DCIM/1/hidden.JPG");
+        hidden.hidden = true;
+        read(
+            &mut state,
+            vec![
+                already,
+                media("/DCIM/1/plain.JPG", 10),
+                favorite("/DCIM/1/picked.JPG"),
+                favorite("/DCIM/1/film.MOV"),
+                hidden,
+                Media {
+                    favorite: true,
+                    ..Media::at("/DCIM/1/earlier.JPG", "2001-01-01 12:00:00")
+                },
+            ],
+        );
+        state.set_range(Range::Between { from: day, to: day });
+        change_setting(&mut state, Setting::Takes(Takes::read("photos"))).unwrap();
+        assert_eq!(fresh(&state).items, 2);
+        state.set_favorites_only(true);
+        let view = state.view();
+        assert!(view.favorites_only);
+        assert_eq!(view.presets[0].items, Some(2));
+        let Some(RollView::Done {
+            all,
+            new,
+            counts,
+            hidden,
+            ..
+        }) = view.roll
+        else {
+            panic!("the camera roll should be read");
+        };
+        assert_eq!((all.items, new.items, new.bytes), (2, 1, 1));
+        assert_eq!(
+            (counts[&Kind::Photo], counts[&Kind::Video], hidden),
+            (1, 1, 1)
+        );
+        assert_eq!(new.newest[0].path, "/DCIM/1/picked.JPG");
+        assert!(state.shows("a", "/DCIM/1/picked.JPG"));
+        assert!(!state.shows("a", "/DCIM/1/plain.JPG"));
+        assert!(!state.shows("a", "/DCIM/1/hidden.JPG"));
+        let import = state.start_import().expect("the copy should start");
+        assert_eq!(import.media.len(), 1);
+        assert_eq!(import.media[0].path, new.newest[0].path);
+    }
+
+    /// A retry never broadens the selection. Only a new scan with readable
+    /// marks can resume a favorites import after the cable came out.
+    #[test]
+    fn favorites_stay_selected_on_reconnect_and_check_again() {
+        let mut state = state(vec![phone("a")]);
+        open(&mut state, takes_hidden());
+        let files = vec![
+            Media {
+                favorite: true,
+                ..media("/DCIM/1/A.JPG", 1)
+            },
+            media("/DCIM/1/B.JPG", 1),
+        ];
+        assert!(!state.favorites_only);
+        read(&mut state, files.clone());
+        state.set_favorites_only(true);
+        assert!(state.start_import().is_some());
+        state.heard(listed(vec![]));
+        state.copied(
+            Report::ended("a", End::Stopped),
+            "",
+            Path::new("/tmp/x"),
+            Ok(takes_hidden()),
+        );
+        state.heard(listed(vec![phone("a")]));
+        assert!(state.favorites_only);
+        let at = ticket(&state);
+        state.roll_seen(at, 100, Some(files[1].path.clone()), Phase::Counting);
+        assert!(!state.shows("a", &files[1].path));
+        assert!(matches!(
+            state.view().roll,
+            Some(RollView::Reading { latest: None, .. })
+        ));
+        state.roll_read(at, Ok(unread_photos(files.clone())));
+        assert!(state.start_import().is_none());
+        assert!(reported(&state));
+        state.rescan();
+        read(&mut state, files);
+        let import = state.start_import().expect("favorites are known again");
+        assert_eq!(import.media.len(), 1);
+        assert_eq!(import.media[0].path, "/DCIM/1/A.JPG");
+    }
+
+    /// Some Photos databases supply dates and hidden flags without favorite
+    /// marks. A partial set of marks is never enough to offer a copy.
+    #[test]
+    fn unavailable_favorites_block_only_a_favorites_import() {
+        let mut state = state(vec![phone("a")]);
+        open(&mut state, folder(HashSet::new()));
+        let file = Media {
+            favorite: true,
+            ..media("/DCIM/1/A.JPG", 1)
+        };
+        state.set_favorites_only(true);
+        state.roll_read(
+            ticket(&state),
+            Ok(Walked {
+                favorites_available: false,
+                ..walked(vec![file])
+            }),
+        );
+        assert!(matches!(
+            state.view().roll,
+            Some(RollView::Done {
+                favorites_available: false,
+                undated: false,
+                ..
+            })
+        ));
+        assert_eq!(fresh(&state).items, 0);
+        assert!(!state.shows("a", "/DCIM/1/A.JPG"));
+        assert!(state.start_import().is_none());
+        state.set_favorites_only(false);
+        assert_eq!(fresh(&state).items, 1);
+        assert!(state.start_import().is_some());
     }
 
     /// A run that ended changed what is new. What was new before it would
@@ -2910,11 +3079,7 @@ mod tests {
         open(&mut state, folder(HashSet::new()));
         state.roll_read(
             ticket(&state),
-            Ok((
-                vec![media("/DCIM/a.JPG", 1)],
-                Some("Photos could not be read".into()),
-                0,
-            )),
+            Ok(unread_photos(vec![media("/DCIM/a.JPG", 1)])),
         );
         state.run = Some(Run::Finished(finished()));
 
@@ -2956,10 +3121,29 @@ mod tests {
         }
     }
 
+    /// Photos could be read and supplied favorite marks.
+    fn walked(media: Vec<Media>) -> Walked {
+        Walked {
+            media,
+            undated: None,
+            missed: 0,
+            favorites_available: true,
+        }
+    }
+
+    /// A walk that found files but could not read Photos knows no favorites.
+    fn unread_photos(media: Vec<Media>) -> Walked {
+        Walked {
+            undated: Some("Photos.sqlite is missing".into()),
+            favorites_available: false,
+            ..walked(media)
+        }
+    }
+
     /// The reading that is waited for lands with this camera roll.
     fn read(state: &mut State, media: Vec<Media>) {
         let ticket = ticket(state);
-        state.roll_read(ticket, Ok((media, None, 0)));
+        state.roll_read(ticket, Ok(walked(media)));
     }
 
     fn on(state: &State) -> Option<&str> {
@@ -3070,7 +3254,7 @@ mod tests {
             assert!(!state.roll_seen(old, 124, None, Phase::ReadingPhotos));
             assert!(!state.roll_seen(old, 124, None, Phase::CheckingEdits));
             assert!(!state.roll_read(old, Err(Need::Unlock)));
-            assert!(!state.roll_read(old, Ok((Vec::new(), None, 0))));
+            assert!(!state.roll_read(old, Ok(walked(Vec::new()))));
             assert!(matches!(
                 state.view().roll,
                 Some(RollView::Reading {
@@ -3153,6 +3337,7 @@ mod tests {
         assert_eq!(state.rescan(), Next::default());
         assert_eq!(state.choose_destination("/tmp/y".into()).folder, None);
         state.set_range(Range::Last { days: 7 });
+        state.set_favorites_only(true);
         assert_eq!(
             state.folder_for(&Setting::Takes(Takes::read_0_1_0("photos"))),
             Ok(None)
@@ -3174,6 +3359,7 @@ mod tests {
         assert_eq!(on(&state), Some("a"));
         assert!(matches!(state.view().roll, Some(RollView::Done { .. })));
         assert!(state.range == Range::Everything);
+        assert!(!state.favorites_only);
         let settings = &state.folder.facts().expect("the folder is open").settings;
         assert!(settings.takes == Takes::EVERYTHING);
         assert_eq!(settings.layout, default_layout());
@@ -4143,8 +4329,16 @@ mod tests {
         let mut blocked = state(vec![phone("a")]);
         open(&mut blocked, folder(HashSet::new()));
         let at = ticket(&blocked);
-        blocked.roll_read(at, Ok((roll(), Some("Photos.sqlite is missing".into()), 0)));
+        blocked.roll_read(at, Ok(unread_photos(roll())));
         samples.push(blocked);
+
+        let mut favorites = state(vec![phone("a")]);
+        open(&mut favorites, folder(HashSet::new()));
+        let mut photos = roll();
+        photos[2].favorite = true;
+        read(&mut favorites, photos);
+        favorites.set_favorites_only(true);
+        samples.push(favorites);
 
         // Up to date, in a folder that has imported, between two days.
         let mut current = state(vec![phone("a")]);
@@ -4168,13 +4362,19 @@ mod tests {
         let mut undated = state(vec![phone("a")]);
         open(&mut undated, takes_hidden());
         let at = ticket(&undated);
-        undated.roll_read(at, Ok((roll(), Some("Photos.sqlite is missing".into()), 0)));
+        undated.roll_read(at, Ok(unread_photos(roll())));
         samples.push(undated);
 
         let mut missed = state(vec![phone("a")]);
         open(&mut missed, folder(HashSet::new()));
         let at = ticket(&missed);
-        missed.roll_read(at, Ok((roll(), None, 2)));
+        missed.roll_read(
+            at,
+            Ok(Walked {
+                missed: 2,
+                ..walked(roll())
+            }),
+        );
         samples.push(missed);
 
         let mut offered = ready(None);
@@ -4636,11 +4836,10 @@ mod tests {
             let ticket = ticket(&state);
             state.roll_read(
                 ticket,
-                Ok((
-                    vec![media("/DCIM/100APPLE/IMG_0001.HEIC", 1)],
-                    Some("Photos.sqlite: cannot open it".into()),
-                    0,
-                )),
+                Ok(unread_photos(vec![media(
+                    "/DCIM/100APPLE/IMG_0001.HEIC",
+                    1,
+                )])),
             );
             state
         };

@@ -4,6 +4,7 @@ import type { Flow } from "./flow"
 
 export const SENT = [
   {
+    "favoritesOnly": false,
     "folder": {
       "folder": "unset",
       "suggested": null
@@ -51,6 +52,7 @@ export const SENT = [
     }
   },
   {
+    "favoritesOnly": false,
     "folder": {
       "folder": "unset",
       "suggested": "/tmp/x"
@@ -99,6 +101,7 @@ export const SENT = [
     }
   },
   {
+    "favoritesOnly": false,
     "folder": {
       "folder": "unset",
       "suggested": null
@@ -173,6 +176,7 @@ export const SENT = [
     }
   },
   {
+    "favoritesOnly": false,
     "folder": {
       "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
@@ -250,6 +254,7 @@ export const SENT = [
     }
   },
   {
+    "favoritesOnly": false,
     "folder": {
       "folder": "unset",
       "suggested": null
@@ -324,6 +329,7 @@ export const SENT = [
     }
   },
   {
+    "favoritesOnly": false,
     "folder": {
       "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
@@ -401,6 +407,7 @@ export const SENT = [
     }
   },
   {
+    "favoritesOnly": false,
     "folder": {
       "folder": "unset",
       "suggested": null
@@ -475,6 +482,7 @@ export const SENT = [
     }
   },
   {
+    "favoritesOnly": false,
     "folder": {
       "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
@@ -552,6 +560,7 @@ export const SENT = [
     }
   },
   {
+    "favoritesOnly": false,
     "folder": {
       "folder": "unset",
       "suggested": null
@@ -627,6 +636,7 @@ export const SENT = [
     }
   },
   {
+    "favoritesOnly": false,
     "folder": {
       "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
@@ -706,6 +716,7 @@ export const SENT = [
     }
   },
   {
+    "favoritesOnly": false,
     "folder": {
       "folder": "opening",
       "path": "/tmp/x"
@@ -753,6 +764,7 @@ export const SENT = [
     }
   },
   {
+    "favoritesOnly": false,
     "folder": {
       "folder": "broken",
       "path": "/tmp/x",
@@ -821,6 +833,7 @@ export const SENT = [
     }
   },
   {
+    "favoritesOnly": false,
     "folder": {
       "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
@@ -904,6 +917,7 @@ export const SENT = [
     }
   },
   {
+    "favoritesOnly": false,
     "folder": {
       "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
@@ -986,6 +1000,7 @@ export const SENT = [
     }
   },
   {
+    "favoritesOnly": false,
     "folder": {
       "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
@@ -1067,6 +1082,7 @@ export const SENT = [
     }
   },
   {
+    "favoritesOnly": false,
     "folder": {
       "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
@@ -1148,6 +1164,7 @@ export const SENT = [
     }
   },
   {
+    "favoritesOnly": false,
     "folder": {
       "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
@@ -1232,6 +1249,7 @@ export const SENT = [
     }
   },
   {
+    "favoritesOnly": false,
     "folder": {
       "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
@@ -1306,6 +1324,7 @@ export const SENT = [
         "screenshots": 0,
         "videos": 1
       },
+      "favoritesAvailable": false,
       "hidden": 1,
       "missed": 0,
       "new": {
@@ -1350,6 +1369,141 @@ export const SENT = [
     }
   },
   {
+    "favoritesOnly": true,
+    "folder": {
+      "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
+      "folder": "known",
+      "free": 18446744073709551615,
+      "frozen": false,
+      "lastImport": null,
+      "layout": "{taken:%Y-%m-%d_%H-%M-%S}_{name}",
+      "network": false,
+      "path": "/tmp/x",
+      "takes": [
+        "photos",
+        "livePhotos",
+        "liveVideos",
+        "videos",
+        "screenshots",
+        "screenRecordings"
+      ]
+    },
+    "presets": [
+      {
+        "items": 1,
+        "range": {
+          "range": "everything"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 7,
+          "range": "last"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 30,
+          "range": "last"
+        }
+      },
+      {
+        "items": 0,
+        "range": {
+          "days": 365,
+          "range": "last"
+        }
+      }
+    ],
+    "range": {
+      "range": "everything"
+    },
+    "roll": {
+      "all": {
+        "bytes": 1,
+        "edits": 0,
+        "files": 1,
+        "items": 1,
+        "kinds": {
+          "livePhotos": 0,
+          "liveVideos": 0,
+          "photos": 0,
+          "screenRecordings": 0,
+          "screenshots": 0,
+          "videos": 1
+        },
+        "newest": [
+          {
+            "edit": false,
+            "kind": "videos",
+            "name": "IMG_0002.MOV",
+            "path": "/DCIM/100APPLE/IMG_0002.MOV"
+          }
+        ]
+      },
+      "counts": {
+        "livePhotos": 0,
+        "liveVideos": 0,
+        "photos": 0,
+        "screenRecordings": 0,
+        "screenshots": 0,
+        "videos": 1
+      },
+      "favoritesAvailable": true,
+      "hidden": 0,
+      "missed": 0,
+      "new": {
+        "bytes": 1,
+        "edits": 0,
+        "files": 1,
+        "items": 1,
+        "kinds": {
+          "livePhotos": 0,
+          "liveVideos": 0,
+          "photos": 0,
+          "screenRecordings": 0,
+          "screenshots": 0,
+          "videos": 1
+        },
+        "newest": [
+          {
+            "edit": false,
+            "kind": "videos",
+            "name": "IMG_0002.MOV",
+            "path": "/DCIM/100APPLE/IMG_0002.MOV"
+          }
+        ]
+      },
+      "roll": "done",
+      "undated": false
+    },
+    "run": null,
+    "source": {
+      "chosen": {
+        "name": "iPhone",
+        "state": "ready",
+        "udid": "a",
+        "version": "26.1"
+      },
+      "devices": [
+        {
+          "name": "iPhone",
+          "state": "ready",
+          "udid": "a",
+          "version": "26.1"
+        }
+      ],
+      "source": "listed"
+    },
+    "updates": {
+      "check": true,
+      "newer": null
+    }
+  },
+  {
+    "favoritesOnly": false,
     "folder": {
       "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
@@ -1439,6 +1593,7 @@ export const SENT = [
         "screenshots": 0,
         "videos": 0
       },
+      "favoritesAvailable": true,
       "hidden": 0,
       "missed": 0,
       "new": {
@@ -1483,6 +1638,7 @@ export const SENT = [
     }
   },
   {
+    "favoritesOnly": false,
     "folder": {
       "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
@@ -1562,6 +1718,7 @@ export const SENT = [
     }
   },
   {
+    "favoritesOnly": false,
     "folder": {
       "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
@@ -1656,6 +1813,7 @@ export const SENT = [
         "screenshots": 0,
         "videos": 1
       },
+      "favoritesAvailable": false,
       "hidden": 1,
       "missed": 0,
       "new": {
@@ -1719,6 +1877,7 @@ export const SENT = [
     }
   },
   {
+    "favoritesOnly": false,
     "folder": {
       "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
@@ -1812,6 +1971,7 @@ export const SENT = [
         "screenshots": 0,
         "videos": 1
       },
+      "favoritesAvailable": true,
       "hidden": 1,
       "missed": 2,
       "new": {
@@ -1875,6 +2035,7 @@ export const SENT = [
     }
   },
   {
+    "favoritesOnly": false,
     "folder": {
       "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
@@ -1968,6 +2129,7 @@ export const SENT = [
         "screenshots": 0,
         "videos": 1
       },
+      "favoritesAvailable": true,
       "hidden": 1,
       "missed": 0,
       "new": {
@@ -2034,6 +2196,7 @@ export const SENT = [
     }
   },
   {
+    "favoritesOnly": false,
     "folder": {
       "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
@@ -2127,6 +2290,7 @@ export const SENT = [
         "screenshots": 0,
         "videos": 1
       },
+      "favoritesAvailable": true,
       "hidden": 1,
       "missed": 0,
       "new": {
@@ -2195,6 +2359,7 @@ export const SENT = [
     }
   },
   {
+    "favoritesOnly": false,
     "folder": {
       "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
@@ -2288,6 +2453,7 @@ export const SENT = [
         "screenshots": 0,
         "videos": 1
       },
+      "favoritesAvailable": true,
       "hidden": 1,
       "missed": 0,
       "new": {
@@ -2354,6 +2520,7 @@ export const SENT = [
     }
   },
   {
+    "favoritesOnly": false,
     "folder": {
       "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
@@ -2447,6 +2614,7 @@ export const SENT = [
         "screenshots": 0,
         "videos": 1
       },
+      "favoritesAvailable": true,
       "hidden": 1,
       "missed": 0,
       "new": {
@@ -2514,6 +2682,7 @@ export const SENT = [
     }
   },
   {
+    "favoritesOnly": false,
     "folder": {
       "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
@@ -2607,6 +2776,7 @@ export const SENT = [
         "screenshots": 0,
         "videos": 1
       },
+      "favoritesAvailable": true,
       "hidden": 1,
       "missed": 0,
       "new": {
@@ -2674,6 +2844,7 @@ export const SENT = [
     }
   },
   {
+    "favoritesOnly": false,
     "folder": {
       "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
@@ -2770,6 +2941,7 @@ export const SENT = [
     }
   },
   {
+    "favoritesOnly": false,
     "folder": {
       "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
@@ -2848,6 +3020,7 @@ export const SENT = [
     }
   },
   {
+    "favoritesOnly": false,
     "folder": {
       "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
@@ -2941,6 +3114,7 @@ export const SENT = [
         "screenshots": 0,
         "videos": 1
       },
+      "favoritesAvailable": true,
       "hidden": 1,
       "missed": 0,
       "new": {
@@ -3012,6 +3186,7 @@ export const SENT = [
     }
   },
   {
+    "favoritesOnly": false,
     "folder": {
       "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
@@ -3105,6 +3280,7 @@ export const SENT = [
         "screenshots": 0,
         "videos": 1
       },
+      "favoritesAvailable": true,
       "hidden": 1,
       "missed": 0,
       "new": {
@@ -3173,6 +3349,7 @@ export const SENT = [
     }
   },
   {
+    "favoritesOnly": false,
     "folder": {
       "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
@@ -3266,6 +3443,7 @@ export const SENT = [
         "screenshots": 0,
         "videos": 1
       },
+      "favoritesAvailable": true,
       "hidden": 1,
       "missed": 0,
       "new": {
@@ -3333,6 +3511,7 @@ export const SENT = [
     }
   },
   {
+    "favoritesOnly": false,
     "folder": {
       "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
@@ -3426,6 +3605,7 @@ export const SENT = [
         "screenshots": 0,
         "videos": 1
       },
+      "favoritesAvailable": true,
       "hidden": 1,
       "missed": 0,
       "new": {
@@ -3502,6 +3682,7 @@ export const SENT = [
     }
   },
   {
+    "favoritesOnly": false,
     "folder": {
       "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
@@ -3595,6 +3776,7 @@ export const SENT = [
         "screenshots": 0,
         "videos": 1
       },
+      "favoritesAvailable": true,
       "hidden": 1,
       "missed": 0,
       "new": {
@@ -3676,6 +3858,7 @@ export const SENT = [
     }
   },
   {
+    "favoritesOnly": false,
     "folder": {
       "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
@@ -3769,6 +3952,7 @@ export const SENT = [
         "screenshots": 0,
         "videos": 1
       },
+      "favoritesAvailable": true,
       "hidden": 1,
       "missed": 0,
       "new": {
@@ -3850,6 +4034,7 @@ export const SENT = [
     }
   },
   {
+    "favoritesOnly": false,
     "folder": {
       "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
@@ -3943,6 +4128,7 @@ export const SENT = [
         "screenshots": 0,
         "videos": 1
       },
+      "favoritesAvailable": true,
       "hidden": 1,
       "missed": 0,
       "new": {
@@ -4024,6 +4210,7 @@ export const SENT = [
     }
   },
   {
+    "favoritesOnly": false,
     "folder": {
       "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
@@ -4117,6 +4304,7 @@ export const SENT = [
         "screenshots": 0,
         "videos": 1
       },
+      "favoritesAvailable": true,
       "hidden": 1,
       "missed": 0,
       "new": {
@@ -4198,6 +4386,7 @@ export const SENT = [
     }
   },
   {
+    "favoritesOnly": false,
     "folder": {
       "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
@@ -4291,6 +4480,7 @@ export const SENT = [
         "screenshots": 0,
         "videos": 1
       },
+      "favoritesAvailable": true,
       "hidden": 1,
       "missed": 0,
       "new": {
@@ -4372,6 +4562,7 @@ export const SENT = [
     }
   },
   {
+    "favoritesOnly": false,
     "folder": {
       "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",
@@ -4465,6 +4656,7 @@ export const SENT = [
         "screenshots": 0,
         "videos": 1
       },
+      "favoritesAvailable": true,
       "hidden": 1,
       "missed": 0,
       "new": {
@@ -4547,6 +4739,7 @@ export const SENT = [
     }
   },
   {
+    "favoritesOnly": false,
     "folder": {
       "example": "2026-09-02_15-04-11_IMG_0001.HEIC",
       "folder": "known",

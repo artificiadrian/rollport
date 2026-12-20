@@ -184,6 +184,8 @@
     /// the import and its report show what was dealt; any other screen, its
     /// own.
     const pictures = $derived.by(() => {
+        // A print dealt before Favorites was turned on has no known status yet.
+        if (view.screen === "counting" && flow.favoritesOnly) return []
         const dealing = ["counting", "importing", "done"].includes(view.screen)
         return dealing && dealt.some(Boolean)
             ? dealt
@@ -987,7 +989,7 @@
                 />
             </Dialog.Trigger>
             <span class="grow truncate text-right">
-                {summary(flow.range, folder.takes)}
+                {summary(flow.range, folder.takes, flow.favoritesOnly)}
             </span>
         {/if}
     </Footer>
@@ -1012,6 +1014,7 @@
                     <Options
                         {folder}
                         range={flow.range}
+                        favoritesOnly={flow.favoritesOnly}
                         presets={flow.presets}
                         roll={flow.roll?.roll === "done" ? flow.roll : null}
                     />

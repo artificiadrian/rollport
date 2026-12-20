@@ -36,7 +36,7 @@ const shortcuts = [
     <HelpSection
         id="options"
         screen="options"
-        alt="Rollport with Options open: date taken, media types, and file names"
+        alt="Rollport with Options open, showing Date taken, Media types, Favorites only and File names"
     >
         <p>
             Click <b>Options</b> at the bottom of the window. Each choice
@@ -67,12 +67,24 @@ const shortcuts = [
                 folder saves this choice, and you can change it at any time.
             </li>
             <li>
+                To import just your favorites, mark photos and videos as
+                favorites in Photos on your iPhone before connecting it. Then
+                tick <b>Favorites only</b> in Rollport. Your dates, media types
+                and Hidden album choice still apply.
+            </li>
+            <li>
                 <b>File names</b> sets how the files in the folder are named.
                 The folder saves this choice, and it cannot change after the
                 folder's first import. See{" "}
                 <a href="#file-names">How files are named</a>.
             </li>
         </ul>
+        <p>
+            <b>Favorites only</b> stays on when you check again or continue an
+            interrupted import. It turns off when you switch iPhones or reopen
+            Rollport. If Rollport cannot read your favorites, it cannot import
+            with this filter on.
+        </p>
         <p>
             A new folder starts with <b>Any date</b>, <b>All media</b> without
             the Hidden album, and <b>Date and time in the name</b>. A folder
@@ -237,9 +249,10 @@ const shortcuts = [
         </ul>
         <p>
             <b>Up to date</b> means Rollport found nothing new on this iPhone
-            for the dates and media types you chose in <b>Options</b>. Rollport
-            cannot import originals stored only in iCloud. To include those
-            originals,{" "}
+            that matches your choices in <b>Options</b>. If{" "}
+            <b>Favorites only</b> is on, turn it off to check for other photos
+            and videos. Rollport cannot import originals stored only in iCloud.
+            To include those originals,{" "}
             <a href={url("/help/troubleshooting/#icloud")}>
                 download them to the iPhone
             </a>{" "}
@@ -380,8 +393,11 @@ const shortcuts = [
         </p>
         <p>
             Each folder records which photos you imported and how its files are
-            named. You can move the folder to another disk or computer, and the
-            next import into it continues where the last one ended.
+            named. The folder does not record which photos are favorites.
+            Marking a photo as a favorite after importing it will not make
+            Rollport copy it again. You can move the folder to another disk or
+            computer, and the next import into it continues where the last one
+            ended.
         </p>
         <p>
             This record is the file <code>rollport-library.db</code> in the
