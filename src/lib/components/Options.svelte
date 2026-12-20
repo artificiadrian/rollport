@@ -337,8 +337,13 @@
         onclick={() => tell("set_favorites_only", { enabled: !favoritesOnly })}
     >
         <span id="{id}-favorites-label" class="mr-auto text-muted">
-            Favorites only
+            Only favorites
         </span>
+        {#if favoritesOnly}
+            <span class="text-xs text-muted" aria-hidden="true">
+                This session
+            </span>
+        {/if}
         <span
             id="{id}-favorites"
             class={unavailable ? "text-xs text-muted" : "sr-only"}

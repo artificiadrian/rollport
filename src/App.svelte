@@ -169,7 +169,7 @@
             // alone would run into its caption.
             case "ready":
                 return sentences(
-                    flow.favoritesOnly ? "Favorites only" : null,
+                    flow.favoritesOnly ? "Only favorites" : null,
                     `${count(view.items)} ${view.items === 1 ? "photo or video" : "photos and videos"}, ${size(view.bytes)} to import`,
                     // When an update blocks Import, the footer already
                     // announces the restart on every screen.

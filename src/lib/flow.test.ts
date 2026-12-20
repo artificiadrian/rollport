@@ -542,16 +542,16 @@ describe("the media types in words", () => {
     })
 })
 
-describe("Favorites only", () => {
+describe("Only favorites", () => {
     test("the active filter comes before a date range that may be cut off", () => {
         assert.equal(
             summary({ range: "everything" }, EVERYTHING, true),
-            "Favorites only, any date, all media",
+            "Only favorites, any date, all media",
         )
         const range = { range: "last", days: 7 } as const
         assert.equal(
             summary(range, EVERYTHING, true),
-            "Favorites only, last 7 days, all media",
+            "Only favorites, last 7 days, all media",
         )
         assert.equal(
             summary(range, EVERYTHING, false),
@@ -567,7 +567,7 @@ describe("Favorites only", () => {
         } as const
         assert.equal(
             summary(range, EVERYTHING, true),
-            `Favorites only, ${when(range)}, all media`,
+            `Only favorites, ${when(range)}, all media`,
         )
     })
 

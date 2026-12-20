@@ -409,7 +409,7 @@ export function summary(range: Range, takes: Takes, favoritesOnly: boolean) {
     const what = named(takes)
     const dates = when(range)
     const selection = favoritesOnly
-        ? `Favorites only, ${range.range === "between" ? dates : dates.toLowerCase()}`
+        ? `Only favorites, ${range.range === "between" ? dates : dates.toLowerCase()}`
         : dates
     return `${selection}, ${what.charAt(0).toLowerCase()}${what.slice(1)}`
 }
@@ -885,7 +885,7 @@ export function screen(flow: Flow): Screen {
                 title: cannotSelect,
                 ...(favoritesUnknown
                     ? {
-                          detail: "Rollport couldn’t tell which items are favorites. Check again or turn off Favorites only in Options.",
+                          detail: "Rollport couldn’t tell which items are favorites. Check again or turn off Only favorites in Options.",
                       }
                     : {
                           links: troubleshooting("photos-unread"),

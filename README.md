@@ -39,7 +39,7 @@
   folders, or with a pattern of your own.
 - You can import a range of dates, and choose which kinds to import: photos,
   Live Photos and their videos, videos, screenshots, and screen recordings.
-- Mark favorites in Photos on your iPhone, then choose **Favorites only** in
+- Mark favorites in Photos on your iPhone, then choose **Only favorites** in
   Rollport to import just those photos and videos.
 - Photos in the Hidden album stay on the iPhone unless you choose to import
   them.

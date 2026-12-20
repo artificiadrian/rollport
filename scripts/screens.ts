@@ -813,7 +813,7 @@ const STATES: State[] = [
     state("options", "The Options popover", {}, { act: options }),
     state(
         "favorites-options",
-        "Favorites only, with keyboard focus",
+        "Only favorites, with keyboard focus",
         {
             favoritesOnly: true,
         },
@@ -821,7 +821,7 @@ const STATES: State[] = [
             act: async (page) => {
                 await options(page)
                 await page
-                    .getByRole("checkbox", { name: "Favorites only" })
+                    .getByRole("checkbox", { name: "Only favorites" })
                     .focus()
             },
         },

@@ -67,13 +67,17 @@ try {
                 await demo
                     .getByRole("button", { name: "Options", exact: true })
                     .press("Enter")
-                const name = /^Favorites only/
+                const name = "Only favorites"
                 await demo
                     .getByRole("checkbox", { name, checked: !checked })
                     .press("Space")
-                await demo
-                    .getByRole("checkbox", { name, checked })
-                    .press("Escape")
+                const filter = demo.getByRole("checkbox", { name, checked })
+                await filter.waitFor()
+                assert.equal(
+                    await filter.getByText("This session").isVisible(),
+                    checked,
+                )
+                await filter.press("Escape")
                 await demo.getByRole("dialog").waitFor({ state: "hidden" })
             }
             await demo.getByRole("button", { name: "Import 312" }).waitFor()

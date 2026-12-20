@@ -36,7 +36,7 @@ const shortcuts = [
     <HelpSection
         id="options"
         screen="options"
-        alt="Rollport with Options open, showing Date taken, Media types, Favorites only and File names"
+        alt="Rollport with Options open, showing Date taken, Media types, Only favorites and File names"
     >
         <p>
             Click <b>Options</b> at the bottom of the window. Each choice
@@ -69,7 +69,7 @@ const shortcuts = [
             <li>
                 To import just your favorites, mark photos and videos as
                 favorites in Photos on your iPhone before connecting it. Then
-                tick <b>Favorites only</b> in Rollport. Your dates, media types
+                tick <b>Only favorites</b> in Rollport. Your dates, media types
                 and Hidden album choice still apply.
             </li>
             <li>
@@ -80,7 +80,7 @@ const shortcuts = [
             </li>
         </ul>
         <p>
-            <b>Favorites only</b> stays on when you check again or continue an
+            <b>Only favorites</b> stays on when you check again or continue an
             interrupted import. It turns off when you switch iPhones or reopen
             Rollport. If Rollport cannot read your favorites, it cannot import
             with this filter on.
@@ -250,7 +250,7 @@ const shortcuts = [
         <p>
             <b>Up to date</b> means Rollport found nothing new on this iPhone
             that matches your choices in <b>Options</b>. If{" "}
-            <b>Favorites only</b> is on, turn it off to check for other photos
+            <b>Only favorites</b> is on, turn it off to check for other photos
             and videos. Rollport cannot import originals stored only in iCloud.
             To include those originals,{" "}
             <a href={url("/help/troubleshooting/#icloud")}>
