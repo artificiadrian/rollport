@@ -3,6 +3,7 @@ import HelpSection from "../../components/HelpSection.astro"
 import Kbd from "../../components/Kbd.astro"
 import Keys from "../../components/Keys.astro"
 import Help from "../../layouts/Help.astro"
+import { url } from "../../site"
 
 // The keyboard shortcuts, in the table under "keys": what each does first.
 const shortcuts = [
@@ -226,7 +227,8 @@ const shortcuts = [
                 the iPhone was unplugged.
             </li>
             <li>
-                <b>Check again</b> looks for photos you took since the import.
+                <b>Check again</b> looks for new files on the iPhone, including
+                originals you have since downloaded from iCloud.
             </li>
             <li>
                 <b>Show in Finder</b> (Mac), <b>Show in Explorer</b> (Windows),
@@ -234,23 +236,34 @@ const shortcuts = [
             </li>
         </ul>
         <p>
-            The next time, connect the iPhone and click <b>Import</b>. Rollport
-            copies only the photos and videos that are new since the last
-            import. When there is nothing new, Rollport says <b>Up to date</b>{" "}
-            and when the last import was.
+            <b>Up to date</b> means Rollport found nothing new on this iPhone
+            for the dates and media types you chose in <b>Options</b>. Rollport
+            cannot import originals stored only in iCloud. To include those
+            originals,{" "}
+            <a href={url("/help/troubleshooting/#icloud")}>
+                download them to the iPhone
+            </a>{" "}
+            and import again.
         </p>
         <p>
-            The folder records what it already has in a file named{" "}
-            <code>rollport-library.db</code>. Do not delete this file. While the
-            file is there, you can move and rename the photos in the folder.
-            Without the file, Rollport recognizes a photo only if it has the
-            same size and date and is still where the default naming (date and
-            time in the name) would put it. Rollport copies every other photo
-            again.
+            Rollport saves the folder’s import history in{" "}
+            <code>rollport-library.db</code>. You can move or rename imported
+            files without Rollport copying them again. If you delete a file, the
+            history still lists it, so <b>Check again</b> will not restore it.
         </p>
         <p>
-            Rollport never deletes anything on the iPhone. To free up space on
-            the iPhone, delete the photos yourself once they are in the folder.
+            Keep <code>rollport-library.db</code> in the folder with your
+            photos. Without that history, Rollport looks for a matching file
+            where the default naming would put it. If the size and date match,
+            Rollport compares the contents before skipping the file. Rollport
+            copies the other files again.
+        </p>
+        <p>
+            Rollport never deletes anything on the iPhone. Before you delete
+            anything yourself, check that you have copies of the files you want
+            to keep and that you can open them. With iCloud Photos on, deleting
+            a photo on the iPhone also deletes it from iCloud and your other
+            synced devices.
         </p>
     </HelpSection>
 
@@ -261,9 +274,9 @@ const shortcuts = [
             to that folder right away.
         </p>
         <p>
-            You can import into as many folders as you like. Each folder keeps
-            its own record, so each folder gets only the photos it does not have
-            yet.
+            You can import into as many folders as you like. Each folder has its
+            own import history, so a photo you imported into one folder can
+            still be new to another.
         </p>
         <p>
             Rollport remembers a folder for each iPhone. When you connect an
@@ -366,9 +379,9 @@ const shortcuts = [
             to check for updates. Rollport does not keep your iPhone's name.
         </p>
         <p>
-            Each folder records which photos it already has and how its files
-            are named. You can move the folder to another disk or computer, and
-            the next import into it continues where the last one ended.
+            Each folder records which photos you imported and how its files are
+            named. You can move the folder to another disk or computer, and the
+            next import into it continues where the last one ended.
         </p>
         <p>
             This record is the file <code>rollport-library.db</code> in the

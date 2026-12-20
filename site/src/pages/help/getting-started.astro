@@ -245,8 +245,8 @@ const systems = [
                     Choose the folder the photos go into. Rollport suggests one.
                     To pick another, click <b>Change…</b> or drop a folder on
                     the window. Then click <b>Use this folder</b>. Use the same
-                    folder every time: the folder keeps a record of what it
-                    already has, so each import adds only what is new.
+                    folder each time so Rollport can check its import history
+                    and skip files you have already imported.
                 </p>
                 <Window
                     slot="art"
@@ -260,18 +260,25 @@ const systems = [
         <Step id="import">
             <StepBody>
                 <p>
-                    Rollport counts the photos and videos that are not in the
-                    folder yet, the same way the Photos app on the iPhone counts
-                    them, and shows the newest ones. The line under the number
+                    Rollport counts the new photos and videos available on the
+                    iPhone and shows the newest ones. The line under the number
                     says how many are photos and how many are videos. Live Photo
                     videos and edited photos are separate files, so when there
                     are some, the line also gives the total number of files.
-                    Click <b>Import</b>.
                 </p>
                 <p>
-                    Rollport copies the files unchanged, so a HEIC photo stays a
-                    HEIC file. Each file is dated with the date and time the
-                    photo was taken. Rollport deletes nothing on the iPhone.
+                    If some originals are stored only in iCloud,{" "}
+                    <a href={url("/help/troubleshooting/#icloud")}>
+                        download them to the iPhone
+                    </a>{" "}
+                    first. Reconnect the iPhone when the download finishes so
+                    Rollport can count the new files.
+                </p>
+                <p>
+                    Click <b>Import</b>. Rollport copies the files unchanged, so
+                    a HEIC photo stays a HEIC file. Each file is dated with the
+                    date and time the photo was taken. Rollport deletes nothing
+                    on the iPhone.
                 </p>
                 <p>
                     To import only some photos, or to name the files

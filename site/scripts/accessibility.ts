@@ -24,7 +24,10 @@ try {
         const path = new URL(route.request().url()).pathname.slice(
             site.base.length,
         )
-        const file = path.endsWith("/") ? path + "index.html" : path
+        // Help links from the app omit the trailing slash.
+        const file = path.includes(".")
+            ? path
+            : path.replace(/\/?$/, "/index.html")
         return route.fulfill({ path: fileURLToPath(new URL("." + file, dist)) })
     })
 
@@ -69,6 +72,19 @@ try {
             await demo
                 .getByRole("heading", { name: /^Imported / })
                 .waitFor({ timeout: 12000 })
+            const advice = demo.getByRole("button", {
+                name: "How to get iCloud originals",
+            })
+            await advice.waitFor()
+            await demo
+                .getByRole("button", { name: "Check again" })
+                .press("Enter")
+            await demo.getByRole("heading", { name: "Up to date" }).waitFor()
+            const report = await demo.locator("[aria-live=polite]").innerText()
+            assert.match(report, /import history/)
+            assert.match(report, /originals stored only in iCloud/)
+            await advice.press("Enter")
+            await page.locator("details#icloud[open]").waitFor()
         } else if (path === "/help/getting-started/") {
             assert.ok(
                 await page.getByRole("radio", { name: "Mac" }).isChecked(),
