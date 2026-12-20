@@ -33,8 +33,21 @@ body {
 
 /* Every screen's words are centred, and a line of one word under a full one
    reads as a mistake. */
-[data-stage] p {
+[data-stage] :is(h1, p) {
     text-wrap: balance;
+}
+
+/* The highlighted row follows the arrow keys. The dot or tick stays on
+   the saved choice until the person commits a new one. */
+[data-highlighted] {
+    outline: 2px solid var(--sand-11);
+    outline-offset: -2px;
+}
+
+@media (forced-colors: active) {
+    [data-highlighted] {
+        outline-color: Highlight;
+    }
 }
 
 /* Increase Contrast, or Reduce Transparency where the webview reports it:

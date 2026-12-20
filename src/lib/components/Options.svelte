@@ -235,7 +235,7 @@
     ]
 
     const input =
-        "h-7 min-w-0 cursor-text rounded-md border border-line bg-subtle px-2 select-text transition-colors hover:border-edge"
+        "h-7 min-w-0 cursor-text rounded-md border border-muted bg-subtle px-2 select-text transition-colors hover:border-ink"
 </script>
 
 {#snippet answer(value: string, mono = false)}
@@ -373,7 +373,9 @@
                         value={folder.layout}
                         aria-label="Naming pattern"
                         aria-invalid={trouble ? "true" : undefined}
-                        aria-describedby="{id}-example {id}-help"
+                        aria-describedby={trouble || editing
+                            ? `${id}-help`
+                            : `${id}-example ${id}-help`}
                         oninput={() => {
                             trouble = ""
                             editing = true
@@ -397,16 +399,20 @@
                             : 'text-muted'}"
                     >
                         {#if trouble}
-                            <!-- Its tokens set as code, as in the hint. -->
-                            {#each trouble.split(/(\{[^}]*\})/) as part, index (index)}
-                                {#if part.startsWith("{")}
-                                    <span class="font-mono whitespace-nowrap">
+                            <span role="alert">
+                                <!-- Its tokens set as code, as in the hint. -->
+                                {#each trouble.split(/(\{[^}]*\})/) as part, index (index)}
+                                    {#if part.startsWith("{")}
+                                        <span
+                                            class="font-mono whitespace-nowrap"
+                                        >
+                                            {part}
+                                        </span>
+                                    {:else}
                                         {part}
-                                    </span>
-                                {:else}
-                                    {part}
-                                {/if}
-                            {/each}
+                                    {/if}
+                                {/each}
+                            </span>
                         {:else}
                             <!-- A token never breaks at its hyphens. -->
                             <span class="font-mono whitespace-nowrap">

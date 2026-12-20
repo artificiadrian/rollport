@@ -72,9 +72,9 @@
     </div>
 </div>
 
-<p class="mt-3 text-2xl font-semibold">
+<h1 class="mt-3 text-2xl font-semibold">
     {said.title}
-</p>
+</h1>
 <p class="mt-2 text-sm text-muted">{said.detail}</p>
 
 {#if said.reason}

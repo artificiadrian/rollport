@@ -1,5 +1,6 @@
 <script lang="ts">
     import { convertFileSrc } from "@tauri-apps/api/core"
+    import { BitsConfig, Dialog } from "bits-ui"
     import { linear } from "svelte/easing"
     import { Tween, prefersReducedMotion } from "svelte/motion"
     import { untrack } from "svelte"
@@ -111,28 +112,10 @@
     /// Options is open. How the window looks, so it is this screen's to keep.
     let options = $state(false)
 
-    /// The button that opens Options.
-    let opener = $state<HTMLButtonElement>()
-
-    /// Closed, the popover takes the focus with it; it comes back to the
-    /// button that opened it, not to the top.
-    function close() {
-        if (!options) return
-        options = false
-        // Still in the popover as it fades out, or already nowhere.
-        const focused = document.activeElement
-        if (
-            !focused ||
-            focused === document.body ||
-            focused.closest("[data-popover]")
-        )
-            opener?.focus()
-    }
-
     /// Start the import. Options close, so they do not come back by
     /// themselves when the run is over. The prints start as the ones drawn.
     function start() {
-        close()
+        options = false
         dealt = [...pictures]
         // Kept for the prints carried over, which name a print without a
         // thumbnail; the rest go.
@@ -158,9 +141,6 @@
     )
 
     function shortcut(event: KeyboardEvent) {
-        // An open menu takes Esc first and marks it handled; it closes alone.
-        if (event.key === "Escape" && !event.defaultPrevented) close()
-
         // A pattern being typed has not been given to Rust yet, and ⌘⏎ would
         // start the import with the layout the field is about to replace.
         if (event.target instanceof HTMLInputElement) return
@@ -335,7 +315,7 @@
     const moving = $derived(photos.latest !== null)
 
     $effect(() => {
-        if (!moving) return
+        if (!moving || still) return
         const timer = setInterval(() => {
             const print = photos.latest
             const picture = print?.key
@@ -476,8 +456,6 @@
         "mt-3 text-6xl font-bold tracking-tight tabular-nums dark:[text-shadow:0_2px_18px_rgb(0_0_0/0.35)]"
 
     const heading = "mt-3 text-2xl font-semibold"
-
-    const id = $props.id()
 </script>
 
 {#snippet phone(name: string)}
@@ -515,7 +493,7 @@
         class="relative flex items-center justify-center gap-2 px-6 pt-3 {busy
             ? 'text-muted'
             : ''}"
-        inert={busy || options}
+        inert={options}
     >
         <!-- Dashed while it waits: it will fill in by itself. With a phone to
              choose other than the one shown, the pill is a menu of them. -->
@@ -551,8 +529,10 @@
 
         <button
             type="button"
+            disabled={busy}
             onclick={() => tell("choose_destination")}
-            title={`${folder.path}\nChoose another folder`}
+            title={busy ? path : `${path}\nChoose another folder`}
+            aria-label={busy ? `Importing into ${path}` : undefined}
             class="btn-glass {pill}"
         >
             <FolderIcon
@@ -681,7 +661,7 @@
                                                 event.currentTarget as HTMLImageElement,
                                             )}
                                         onerror={() => (seen[url] = "broken")}
-                                        class="absolute inset-[5px] h-[calc(100%-10px)] w-[calc(100%-10px)] rounded-sm object-cover transition-opacity duration-200
+                                        class="absolute inset-[5px] h-[calc(100%-10px)] w-[calc(100%-10px)] rounded-sm object-cover transition-opacity duration-200 motion-reduce:transition-none
                                     {seen[url] === undefined
                                             ? 'opacity-0'
                                             : 'opacity-100'}"
@@ -705,7 +685,10 @@
                         {/each}
                     </div>
                     {#if view.screen === "ready"}
-                        <p class={hero}>{count(view.items)}</p>
+                        <h1 class={hero}>
+                            {count(view.items)}
+                            <span class="sr-only">to import</span>
+                        </h1>
                         <p class="mt-2 text-lg font-medium">
                             {size(view.bytes)} to import
                         </p>
@@ -735,14 +718,21 @@
                             Import {count(view.items)}
                         </Button>
                     {:else if view.screen === "counting"}
-                        <p class="{hero} text-muted">
-                            {count(Math.round(found.current))}
-                        </p>
-                        <p class="mt-2 text-lg font-medium">files found</p>
+                        <h1>
+                            <span class="{hero} block text-muted">
+                                {count(Math.round(found.current))}
+                            </span>
+                            <span class="mt-2 block text-lg font-medium">
+                                files found
+                            </span>
+                        </h1>
                         <!-- Where the button will be, so nothing jumps when it arrives. -->
                         <div class="mt-6 h-11"></div>
                     {:else if view.screen === "importing"}
-                        <p class={hero}>{view.percent}%</p>
+                        <h1 class={hero}>
+                            <span class="sr-only">Import progress</span>
+                            {view.percent}%
+                        </h1>
                         <p class="mt-2 text-lg font-medium">{view.caption}</p>
 
                         <div
@@ -768,6 +758,7 @@
 
                         <Button
                             variant="secondary"
+                            data-action
                             onclick={() => tell("cancel_import")}
                             title={`Stop (${shownPeriod})`}
                             aria-keyshortcuts={period}
@@ -776,7 +767,7 @@
                             Stop
                         </Button>
                     {:else if view.screen === "done"}
-                        <p class={heading}>{view.title}</p>
+                        <h1 class={heading}>{view.title}</h1>
                         <p class="mt-2 text-sm text-balance text-muted">
                             {view.detail}
                         </p>
@@ -838,13 +829,14 @@
                             {@render reveal()}
                         </div>
                     {:else}
-                        <p class={heading}>Up to date</p>
+                        <h1 class={heading}>Up to date</h1>
                         <p class="mt-2 text-sm text-muted">
                             {view.detail}
                         </p>
                         <div class="mt-6 flex items-center gap-2">
                             <Button
                                 variant="secondary"
+                                data-action
                                 disabled={view.blocked}
                                 onclick={() => tell("rescan")}
                             >
@@ -906,97 +898,91 @@
 
 <!-- pl-7 matches the help button and its gap on the right, so a centred
      sentence centres on the window. -->
-<Footer updates={flow.updates}>
-    {#if view.screen === "importing"}
-        <span class="grow pl-7 text-center"> Stop keeps what is copied. </span>
-    {:else if view.screen === "done"}
-        <span
-            class="flex grow items-center justify-center gap-2 pl-7 text-center"
-        >
-            {#if view.next === "reading"}
-                <!-- The prompts' spinner: the phone is being read. Continue
-                     turns in its place when the report has one. -->
-                <LoaderCircle
-                    size={12}
-                    strokeWidth={2.5}
-                    class="shrink-0 animate-spin text-ink motion-reduce:animate-none"
-                    aria-hidden="true"
-                />
-            {/if}
-            <span>
-                {view.after}
-                {#if view.other}
-                    {@const other = view.other}
-                    <!-- Picking it in the phone pill does the same: the report
-                         gives way, and its phone's files wait in the folder. -->
-                    <button
-                        type="button"
-                        onclick={() =>
-                            tell("choose_device", { udid: other.udid })}
-                        class="rounded underline decoration-faint underline-offset-2 transition-colors hover:text-ink hover:decoration-current"
-                    >
-                        use {other.name}
-                    </button>.
-                {/if}
+<Dialog.Root bind:open={options}>
+    <Footer updates={flow.updates}>
+        {#if view.screen === "importing"}
+            <span class="grow pl-7 text-center">
+                Stop keeps what is copied.
             </span>
-        </span>
-    {:else}
-        <button
-            bind:this={opener}
-            type="button"
-            onclick={() => (options ? close() : (options = true))}
-            aria-expanded={options}
-            aria-controls="{id}-options"
-            class="-ml-2 flex h-6 items-center gap-2 rounded-md px-2 font-medium text-ink transition-colors hover:bg-element active:bg-fill"
-        >
-            <SlidersHorizontal size={14} aria-hidden="true" />
-            Options
-            <ChevronDown
-                size={12}
-                aria-hidden="true"
-                class={options ? "rotate-180" : ""}
-            />
-        </button>
-        <span class="grow truncate text-right">
-            {summary(flow.range, folder.takes)}
-        </span>
-    {/if}
-</Footer>
+        {:else if view.screen === "done"}
+            <span
+                class="flex grow items-center justify-center gap-2 pl-7 text-center"
+            >
+                {#if view.next === "reading"}
+                    <!-- The prompts' spinner: the phone is being read. Continue
+                     turns in its place when the report has one. -->
+                    <LoaderCircle
+                        size={12}
+                        strokeWidth={2.5}
+                        class="shrink-0 animate-spin text-ink motion-reduce:animate-none"
+                        aria-hidden="true"
+                    />
+                {/if}
+                <span>
+                    {view.after}
+                    {#if view.other}
+                        {@const other = view.other}
+                        <!-- Picking it in the phone pill does the same: the report
+                         gives way, and its phone's files wait in the folder. -->
+                        <button
+                            type="button"
+                            onclick={() =>
+                                tell("choose_device", { udid: other.udid })}
+                            class="rounded underline decoration-faint underline-offset-2 transition-colors hover:text-ink hover:decoration-current"
+                        >
+                            use {other.name}
+                        </button>.
+                    {/if}
+                </span>
+            </span>
+        {:else}
+            <Dialog.Trigger
+                class="-ml-2 flex h-6 items-center gap-2 rounded-md px-2 font-medium text-ink transition-colors hover:bg-element active:bg-fill"
+            >
+                <SlidersHorizontal size={14} aria-hidden="true" />
+                Options
+                <ChevronDown
+                    size={12}
+                    aria-hidden="true"
+                    class={options ? "rotate-180" : ""}
+                />
+            </Dialog.Trigger>
+            <span class="grow truncate text-right">
+                {summary(flow.range, folder.takes)}
+            </span>
+        {/if}
+    </Footer>
 
-<!-- Options float over the window rather than growing it, and close on a
-     click outside or Esc. The window keeps its size. The focus moves into
-     them as they open. Named for view transitions, as the menus are: a
-     screen change draws its named parts above the page, in page order, so
-     these stay above the screen that moves under them. -->
-{#if options}
-    <button
-        type="button"
-        aria-label="Close options"
-        data-popover
-        tabindex="-1"
-        onclick={close}
-        transition:fade={{ duration: still ? 0 : 150 }}
-        class="fixed inset-0 z-40 cursor-default bg-canvas/70 [view-transition-name:options-backdrop]"
-    ></button>
-    <!-- 8 px above the footer (h-12), and 12 px below the window top at most. -->
-    <div
-        role="dialog"
-        id="{id}-options"
-        {@attach (panel) => {
-            // Into the panel as it opens: the footer's cog comes before it
-            // in the page, and Tab would reach that first.
-            panel.querySelector<HTMLElement>("button, input")?.focus()
-        }}
-        aria-label="Options"
-        data-popover
-        transition:fly={{ y: 8, duration: still ? 0 : 150 }}
-        class="fixed right-3 bottom-14 left-3 z-50 max-h-[calc(100vh-var(--spacing)*17)] overflow-y-auto rounded-xl border border-line bg-canvas shadow-xl [view-transition-name:options]"
-    >
-        <Options
-            {folder}
-            range={flow.range}
-            presets={flow.presets}
-            roll={flow.roll?.roll === "done" ? flow.roll : null}
+    <!-- The dialog keeps Tab inside Options even when a menu opens above it.
+     Its named layers stay above the screen during a view transition. -->
+    <Dialog.Portal>
+        <Dialog.Overlay
+            class="fixed inset-0 z-40 bg-canvas/70 transition-opacity duration-150 [view-transition-name:options-backdrop] data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none"
         />
-    </div>
-{/if}
+        <!-- 8 px above the footer (h-12), and 12 px below the window top at most. -->
+        <Dialog.Content
+            class="fixed right-3 bottom-14 left-3 z-50 rounded-xl border border-line bg-canvas text-sm shadow-xl transition-[opacity,translate] duration-150 ease-out [view-transition-name:options] data-ending-style:translate-y-2 data-ending-style:opacity-0 data-starting-style:translate-y-2 data-starting-style:opacity-0 motion-reduce:transition-none"
+        >
+            <Dialog.Title class="sr-only">Options</Dialog.Title>
+            <!-- The menus belong inside the dialog for screen readers, but
+                 outside its scrolling area so they can open above the panel. -->
+            <div
+                class="max-h-[calc(100vh-var(--spacing)*17)] overflow-y-auto rounded-[inherit]"
+            >
+                <BitsConfig defaultPortalTo="[role=dialog]">
+                    <Options
+                        {folder}
+                        range={flow.range}
+                        presets={flow.presets}
+                        roll={flow.roll?.roll === "done" ? flow.roll : null}
+                    />
+                </BitsConfig>
+                <Dialog.Close
+                    class="sr-only focus:not-sr-only focus:block focus:w-full focus:p-2 focus:-outline-offset-2!"
+                >
+                    Close options
+                </Dialog.Close>
+            </div>
+        </Dialog.Content>
+    </Dialog.Portal>
+</Dialog.Root>

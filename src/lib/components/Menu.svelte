@@ -114,9 +114,6 @@
                             {...props}
                             aria-selected={selected ? "true" : "false"}
                             aria-disabled={item.disabled || undefined}
-                            aria-label={item.indent
-                                ? `${items.findLast((other, i) => i < at && !other.indent)?.label ?? ""}: ${item.label}`
-                                : undefined}
                         >
                             <!-- As tall as the label's line, so it centres on it.
                              Several answers are boxes; one answer, a dot. -->
@@ -127,7 +124,7 @@
                                             "flex size-4 items-center justify-center rounded-sm border",
                                             selected
                                                 ? "border-ink bg-ink text-canvas"
-                                                : "border-edge",
+                                                : "border-muted",
                                         ]}
                                     >
                                         {#if selected}
@@ -144,12 +141,12 @@
                                             "flex size-4 items-center justify-center rounded-full border",
                                             selected
                                                 ? "border-ink"
-                                                : "border-edge",
+                                                : "border-muted",
                                         ]}
                                     >
                                         {#if selected}
                                             <span
-                                                class="size-2 rounded-full bg-ink"
+                                                class="size-2 rounded-full border-4 border-ink"
                                             ></span>
                                         {/if}
                                     </span>
@@ -163,6 +160,14 @@
                                 </span>
                             {/if}
                             <span class="flex min-w-0 flex-col">
+                                {#if item.indent}
+                                    <span class="sr-only">
+                                        {items.findLast(
+                                            (other, i) =>
+                                                i < at && !other.indent,
+                                        )?.label}:
+                                    </span>
+                                {/if}
                                 <span class="truncate">{item.label}</span>
                                 {#if item.detail}
                                     <span
@@ -176,7 +181,7 @@
                             </span>
                             {#if item.aside}
                                 <span
-                                    class="ml-auto pl-6 text-xs leading-5 text-faint tabular-nums"
+                                    class="ml-auto pl-6 text-xs leading-5 text-muted tabular-nums"
                                 >
                                     {item.aside}
                                 </span>

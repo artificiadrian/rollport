@@ -63,10 +63,16 @@
     --font-sans: system-ui, sans-serif;
 }
 
-/* Keyboard focus has to be visible, and the webview does not do it for us. */
+/* A solid button's text is the colour of the page behind the outline. */
 :where(button, input, select, a, summary):focus-visible {
-    outline: 2px solid color-mix(in srgb, currentColor 55%, transparent);
+    outline: 2px solid var(--sand-12);
     outline-offset: 2px;
+}
+
+@media (forced-colors: active) {
+    :where(button, input, select, a, summary):focus-visible {
+        outline-color: CanvasText;
+    }
 }
 
 body {
@@ -102,12 +108,6 @@ body {
         transform 150ms ease-out,
         box-shadow 150ms ease-out,
         background-color 150ms ease-out;
-}
-
-/* The ring takes the fill, not the text: the text is the opposite colour, and
-   its ring read as a dark border round the light button in dark mode. */
-.btn-main:focus-visible {
-    outline-color: color-mix(in srgb, var(--sand-12) 55%, transparent);
 }
 
 /* A button that cannot be pressed is not raised. */

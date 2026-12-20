@@ -1,6 +1,7 @@
 <script lang="ts">
     import { listen } from "@tauri-apps/api/event"
     import { getCurrentWebview } from "@tauri-apps/api/webview"
+    import { BitsConfig } from "bits-ui"
     import { tick } from "svelte"
     import { prefersReducedMotion } from "svelte/motion"
     import { fade } from "svelte/transition"
@@ -131,7 +132,7 @@
         // A greyed button cannot take the focus. Nor does a link such as
         // Copy details, where Enter would do something else than go on.
         const main = stage?.querySelector<HTMLElement>(
-            ".btn-main:not(:disabled)",
+            ":is(.btn-main, [data-action]):not(:disabled)",
         )
         parked = !main
         ;(main ?? stage)?.focus()
@@ -156,10 +157,12 @@
                     view.said.detail,
                     view.said.reason,
                 )
-            // Every ten per cent, and nothing else: the time left changes
-            // with the minute and would be read out each time.
+            // Progress counts retries and skipped files. Only the report
+            // knows how many photos were imported.
             case "importing":
-                return `${Math.floor(view.percent / 10) * 10}% imported`
+                return view.percent === 100
+                    ? "Finishing the import."
+                    : `Import in progress, ${Math.floor(view.percent / 10) * 10}%.`
             // "312 photos and videos, 4.1 GB to import": the big number
             // alone would run into its caption.
             case "ready":
@@ -275,11 +278,13 @@
 <!-- The window has one size, set in tauri.conf.json, and every screen fills
      it: a window that fits each screen jumps as the screens change. -->
 <main class="flex h-screen cursor-default flex-col text-sm select-none">
-    {#if view.screen === "setup"}
-        <Setup {view} updates={flow.updates} />
-    {:else if flow.folder.folder === "known"}
-        <Sync {view} {flow} folder={flow.folder} />
-    {/if}
+    <BitsConfig defaultPortalTo="body > main">
+        {#if view.screen === "setup"}
+            <Setup {view} updates={flow.updates} />
+        {:else if flow.folder.folder === "known"}
+            <Sync {view} {flow} folder={flow.folder} />
+        {/if}
+    </BitsConfig>
 
     <p aria-live="polite" class="sr-only">{announcement}</p>
 

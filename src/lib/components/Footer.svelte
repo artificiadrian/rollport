@@ -108,13 +108,13 @@
                         <!-- A switch: a setting that stays, not a choice. -->
                         <span
                             class={[
-                                "flex h-4.5 w-8 shrink-0 items-center rounded-full p-0.5 transition-colors",
-                                checked ? "bg-ink" : "bg-edge",
+                                "flex h-4.5 w-8 shrink-0 items-center rounded-full p-0.5 transition-colors forced-colors:outline",
+                                checked ? "bg-ink" : "bg-muted",
                             ]}
                         >
                             <span
                                 class={[
-                                    "size-3.5 rounded-full bg-canvas shadow-xs transition-transform motion-reduce:transition-none",
+                                    "size-3.5 rounded-full bg-canvas shadow-xs transition-transform motion-reduce:transition-none forced-colors:border-7",
                                     checked && "translate-x-3.5",
                                 ]}
                             ></span>
@@ -157,7 +157,7 @@
                                     "flex w-fit items-center gap-1 text-xs",
                                     // A failure reads as a small alert.
                                     shown.failed
-                                        ? "mt-0.5 rounded-sm bg-tomato-3 px-1.5 py-0.5 text-tomato-11"
+                                        ? "mt-0.5 rounded-sm bg-tomato-3 px-1.5 py-0.5 text-tomato-12"
                                         : "text-muted",
                                 ]}
                             >
@@ -208,4 +208,15 @@
             </DropdownMenu.Content>
         </DropdownMenu.Portal>
     </DropdownMenu.Root>
+    <!-- Announce a change of stage even when the menu is closed. Byte
+         counts change too often for a live region. -->
+    <span role="status" class="sr-only">
+        {#if newer && shown}
+            {#if newer.stage === "downloading"}
+                Downloading Rollport {newer.version}.
+            {:else if shown.failed || newer.stage === "installing"}
+                Rollport {newer.version}. {shown.sub}.
+            {/if}
+        {/if}
+    </span>
 </footer>
