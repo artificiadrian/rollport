@@ -461,8 +461,8 @@ function history(n: number) {
     return n === 0
         ? "Rollport found no matches on this iPhone for these dates and media types."
         : n === 1
-          ? "The one matching item on this iPhone is in this folder’s import history."
-          : `All ${count(n)} matching items on this iPhone are in this folder’s import history.`
+          ? "The only match is in this folder’s import history."
+          : `All ${count(n)} matches are in this folder’s import history.`
 }
 
 /// A span that has already happened, as a person would say it.
@@ -899,7 +899,7 @@ export function screen(flow: Flow): Screen {
             screen: "current",
             badge: "done",
             blocked: installing(flow),
-            detail: `${history(roll.all.items)}${last === null ? "" : ` The last import was ${since(last)}.`}`,
+            detail: `${history(roll.all.items)}${last === null ? "" : `\nThe last import was ${since(last)}.`}`,
         }
     }
 

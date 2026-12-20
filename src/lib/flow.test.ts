@@ -682,9 +682,10 @@ describe("which screen wins", () => {
             flow({ folder: folder({ lastImport: Date.now() / 1000 }) }),
         )
         assert.ok(shown.screen === "current")
-        assert.match(shown.detail, /100 matching items.*import history/)
-        assert.match(shown.detail, /The last import was today/)
-        assert.doesNotMatch(shown.detail, /iCloud/)
+        assert.equal(
+            shown.detail,
+            "All 100 matches are in this folder’s import history.\nThe last import was today.",
+        )
     })
 
     test("an empty selection does not mean an empty phone", () => {

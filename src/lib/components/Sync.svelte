@@ -11,6 +11,7 @@
     import ArrowRight from "@lucide/svelte/icons/arrow-right"
     import Check from "@lucide/svelte/icons/check"
     import ChevronDown from "@lucide/svelte/icons/chevron-down"
+    import CircleHelp from "@lucide/svelte/icons/circle-help"
     import FolderIcon from "@lucide/svelte/icons/folder"
     import FolderOpen from "@lucide/svelte/icons/folder-open"
     import ImageIcon from "@lucide/svelte/icons/image"
@@ -847,10 +848,11 @@
                         </div>
                     {:else}
                         <h1 class={heading}>Up to date</h1>
-                        <p class="mt-2 text-sm text-muted">
+                        <p
+                            class="mt-2 text-sm text-balance whitespace-pre-line text-muted"
+                        >
                             {view.detail}
                         </p>
-                        {@render icloud()}
                         <div class="mt-6 flex items-center gap-2">
                             <Button
                                 variant="secondary"
@@ -863,6 +865,7 @@
                             </Button>
                             {@render reveal()}
                         </div>
+                        {@render icloud()}
                     {/if}
                 {/if}
             </div>
@@ -900,9 +903,21 @@
 </div>
 
 {#snippet icloud()}
-    <HelpLink page="troubleshooting" section="icloud">
+    <button
+        type="button"
+        onclick={() =>
+            tell("show_help", { page: "troubleshooting", section: "icloud" })}
+        title="How to get iCloud originals"
+        class="rounded px-1 text-xs text-muted underline-offset-2 transition-colors hover:text-ink hover:underline {view.screen ===
+        'current'
+            ? 'mt-4 flex min-h-6 items-center gap-1'
+            : 'mt-2 underline decoration-faint hover:decoration-current'}"
+    >
         {ICLOUD}
-    </HelpLink>
+        {#if view.screen === "current"}
+            <CircleHelp size={12} aria-hidden="true" />
+        {/if}
+    </button>
 {/snippet}
 
 <!-- The folder in the system's file browser: on every report and on Up to
