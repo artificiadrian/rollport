@@ -9,9 +9,22 @@ interface Props {
     joined?: boolean
 }
 const { keys, joined } = Astro.props
+// Key symbols can be silent when a screen reader skips punctuation.
+const names: Record<string, string> = {
+    "⌘": "Command",
+    Ctrl: "Control",
+    Esc: "Escape",
+    ".": "period",
+    "+": "plus",
+    "−": "minus",
+    "?": "question mark",
+}
 ---
 
-<span class="whitespace-nowrap">
+<span class="sr-only">
+    {keys.map((key) => names[key] ?? key).join(" and ")}
+</span>
+<span class="whitespace-nowrap" aria-hidden="true">
     {keys.map((key, i) => (
         <>
             {i > 0 &&

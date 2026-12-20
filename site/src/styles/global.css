@@ -12,9 +12,6 @@
 @custom-variant other (&:where([data-os="other"], [data-os="other"] *));
 /* A short screen: the home page tightens its gaps to fit one screen. */
 @custom-variant short (@media (max-height: 40rem));
-/* Shorter still (200 % zoom and more): the home page leaves out the window, so
-   Download stays on the first screen. */
-@custom-variant shortest (@media (max-height: 30rem));
 
 @theme {
     /* The site's own typeface; the app keeps the system font. */
@@ -112,15 +109,13 @@
     & a {
         @apply link;
     }
-    /* In em, as its size: it follows the text around it. A short token in
-       a sentence never breaks; anything long is a Command on its own line,
-       which has its own look. */
+    /* A file name or pattern can be longer than a line at high zoom. */
     & code:not([data-command] code) {
         border-radius: var(--radius-md);
         background-color: var(--color-element);
         padding: 0.125em 0.4em;
         font-size: 0.9em;
-        white-space: nowrap;
+        overflow-wrap: anywhere;
     }
     & ul {
         list-style-type: disc;
@@ -152,6 +147,17 @@
         font-weight: 800;
         text-decoration-color: currentColor;
     }
+}
+
+/* The edge fade and the scroll container can hide the keyboard outline
+   when the browser brings a help link into view. */
+nav[aria-label="Help"]:focus-within {
+    mask-image: none !important;
+}
+
+nav[aria-label="Help"] a {
+    scroll-margin: var(--spacing-1);
+    outline-offset: -2px;
 }
 
 @layer base {

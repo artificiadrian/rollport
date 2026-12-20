@@ -33,36 +33,38 @@ const systems = [
     description="Install Rollport, connect your iPhone, choose a folder, and do the first import. The steps cover Mac, Windows, and Linux."
     wide
 >
+    <h1 class="text-3xl font-semibold">Get started</h1>
     <!-- A download from any button lands here (?file=): it starts, and this
          says which, with the steps for that file's system below. -->
-    <p
-        class="mb-8 hidden self-start rounded-xl bg-element px-4 py-3 text-sm text-muted data-shown:block [&_b]:font-semibold [&_b]:text-ink"
-        data-downloading
-        data-files={JSON.stringify(
-            Object.fromEntries(
-                files.map((file) => [
-                    file.name,
-                    { os: file.os, url: fileUrl(file.name) },
-                ]),
-            ),
-        )}
-    >
-        <b></b> is downloading. If it does not start,{" "}
-        <a class="link text-ink" href="#">
-            download it again
-        </a>
-        .
-    </p>
-    <h1 class="text-3xl font-semibold">Get started</h1>
+    <div role="status">
+        <p
+            class="mt-4 hidden w-fit rounded-xl bg-element px-4 py-3 text-sm text-muted wrap-anywhere data-shown:block [&_b]:font-semibold [&_b]:text-ink"
+            data-downloading
+            data-files={JSON.stringify(
+                Object.fromEntries(
+                    files.map((file) => [
+                        file.name,
+                        { os: file.os, url: fileUrl(file.name) },
+                    ]),
+                ),
+            )}
+        >
+            <b></b> is downloading. If it does not start,{" "}
+            <a class="link text-ink" href="#">
+                download it again
+            </a>
+            .
+        </p>
+    </div>
     <p class="mt-4 text-lg text-muted text-pretty">
         You only need these steps the first time. After that, connect the iPhone
         and click <b>Import</b>.
     </p>
     <!-- Radio buttons: one of three, with arrow keys, announced as such. -->
-    <fieldset class="mt-6 inline-grid grid-cols-3 gap-1 self-start rounded-xl bg-element p-1">
+    <fieldset class="mt-6 inline-grid min-w-0 grid-cols-3 gap-1 self-start rounded-xl bg-element p-1">
         <legend class="sr-only">Steps for</legend>
         {systems.map(({ os, label }) => (
-            <label class="cursor-pointer rounded-lg px-4 py-1.5 text-center text-muted transition-colors hover:text-ink has-checked:bg-canvas dark:has-checked:bg-fill has-checked:font-medium has-checked:text-ink has-checked:shadow-xs has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink">
+            <label class="cursor-pointer rounded-lg px-2 py-1.5 text-center text-muted underline-offset-4 transition-colors hover:text-ink sm:px-4 has-checked:bg-canvas dark:has-checked:bg-fill has-checked:font-medium has-checked:text-ink has-checked:underline has-checked:shadow-xs has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink">
                 <input class="sr-only" type="radio" name="os" value={os} />
                 {label}
             </label>
@@ -333,5 +335,7 @@ const systems = [
     const step = location.hash
         ? document.getElementById(decodeURIComponent(location.hash.slice(1)))
         : null
-    show(file?.os ?? step?.dataset["only"] ?? root.dataset["os"] ?? "mac")
+    // On a phone the visitor's system is "other". The default steps are for Mac.
+    const system = radios.find((radio) => radio.value === root.dataset["os"])
+    show(file?.os ?? step?.dataset["only"] ?? system?.value ?? "mac")
 </script>

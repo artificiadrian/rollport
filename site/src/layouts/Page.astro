@@ -102,6 +102,12 @@ const ogAlt = `The Rollport window with 312 new photos and videos ready to impor
     </head>
     <!-- A full-height column, so a page can centre itself under the header. -->
     <body class="flex min-h-svh flex-col antialiased">
+        <a
+            href="#main"
+            class="fixed top-3 left-4 z-50 -translate-y-[200%] rounded-lg bg-canvas px-3 py-2 font-medium shadow-md focus:translate-y-0"
+        >
+            Skip to main content
+        </a>
         <!-- The bar is full width, so the blur and the line reach the edges;
              the line shows once the page has scrolled (script below). When it
              sticks it is thin (12 px padding); the 12 px above and below it
@@ -116,7 +122,7 @@ const ogAlt = `The Rollport window with 312 new photos and videos ready to impor
         >
             <header
                 class:list={[
-                    "wrap flex items-center justify-between py-6",
+                    "wrap flex flex-wrap items-center justify-between gap-2 py-6",
                     stickyHeader && "md:py-3",
                 ]}
             >
@@ -127,17 +133,24 @@ const ogAlt = `The Rollport window with 312 new photos and videos ready to impor
                     <Mark size={22} />
                     Rollport
                 </a>
-                <nav class="flex gap-4 text-muted sm:gap-6" aria-label="Site">
-                    <!-- Get started is the first help page, so Help marks it too. -->
+                <nav
+                    class="flex flex-wrap gap-2 text-muted min-[22rem]:gap-4 sm:gap-6"
+                    aria-label="Site"
+                >
                     {[
                         { href: url("/download"), label: "Download" },
                         { href: url("/help"), label: "Help" },
                     ].map(({ href, label }) => (
                         <a
-                            class="transition-colors hover:text-ink aria-[current=page]:text-ink"
+                            class:list={[
+                                "transition-colors hover:text-ink",
+                                path.startsWith(href) && "text-ink",
+                            ]}
                             href={href}
                             aria-current={
-                                path.startsWith(href) ? "page" : undefined
+                                path.replace(/\/$/, "") === href
+                                    ? "page"
+                                    : undefined
                             }
                         >
                             {label}

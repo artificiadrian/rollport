@@ -1,12 +1,14 @@
 ---
-// Something to type or find, on its own line: it never wraps, it scrolls, and
-// a fade at the end says so. A click selects all of it; the icon copies it.
+// Wrapping a command on screen leaves the text on the clipboard intact.
 import Check from "@lucide/astro/icons/check"
 import Copy from "@lucide/astro/icons/copy"
 ---
 
-<div class="flex min-w-0 items-center rounded-lg bg-element" data-command>
-    <code class="block min-w-0 flex-1 overflow-x-auto py-2 pl-3 font-mono text-sm whitespace-nowrap [mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)] [scrollbar-width:none]">
+<div
+    class="grid min-w-0 grid-cols-[1fr_auto] items-center rounded-lg bg-element"
+    data-command
+>
+    <code class="min-w-0 py-2 pl-3 font-mono text-sm wrap-anywhere">
         <slot />
     </code>
     <button
@@ -18,6 +20,10 @@ import Copy from "@lucide/astro/icons/copy"
         <Copy size={15} aria-hidden="true" data-idle />
         <Check size={15} class="hidden" aria-hidden="true" data-done />
     </button>
+    <span
+        role="status"
+        class="sr-only col-span-2 mx-3 mb-2 text-sm text-muted"
+    ></span>
 </div>
 
 <script>
@@ -31,23 +37,33 @@ import Copy from "@lucide/astro/icons/copy"
             getSelection()?.selectAllChildren(code),
         )
         const button = command.querySelector<HTMLButtonElement>("[data-copy]")!
+        const status = command.querySelector<HTMLElement>('[role="status"]')!
+        const text = code.textContent?.trim() ?? ""
+        button.setAttribute("aria-label", `Copy ${text}`)
+        let timer: ReturnType<typeof setTimeout>
+        // Clear the last success before another attempt can fail.
+        function reset() {
+            button.querySelector("[data-idle]")?.classList.remove("hidden")
+            button.querySelector("[data-done]")?.classList.add("hidden")
+            status.classList.add("sr-only")
+            status.textContent = ""
+        }
         button.addEventListener("click", async () => {
+            clearTimeout(timer)
+            reset()
             try {
-                await navigator.clipboard.writeText(
-                    code.textContent?.trim() ?? "",
-                )
+                await navigator.clipboard.writeText(text)
             } catch {
                 getSelection()?.selectAllChildren(code)
+                status.classList.remove("sr-only")
+                status.textContent =
+                    "Copy the selected text using your browser’s Copy command."
                 return
             }
             button.querySelector("[data-idle]")?.classList.add("hidden")
             button.querySelector("[data-done]")?.classList.remove("hidden")
-            button.setAttribute("aria-label", "Copied")
-            setTimeout(() => {
-                button.querySelector("[data-idle]")?.classList.remove("hidden")
-                button.querySelector("[data-done]")?.classList.add("hidden")
-                button.setAttribute("aria-label", "Copy")
-            }, 1500)
+            status.textContent = "Copied."
+            timer = setTimeout(reset, 1500)
         })
     }
 </script>

@@ -87,6 +87,8 @@ const here = Astro.url.pathname.replace(/\/$/, "")
             })}
         </nav>
         <main
+            id="main"
+            tabindex="-1"
             class:list={[
                 "flex flex-1 flex-col xl:col-start-2 xl:row-start-1",
                 wide && "xl:col-span-2 xl:max-w-wide",
@@ -139,7 +141,13 @@ const here = Astro.url.pathname.replace(/\/$/, "")
     // When the navigation scrolls on its own (from xl, on a short screen),
     // it scrolls itself, never the page, to show this link.
     function keepInView(link: Element | null) {
-        if (!nav || !link || nav.scrollHeight <= nav.clientHeight) return
+        if (
+            !nav ||
+            !link ||
+            nav.matches(":focus-within") ||
+            nav.scrollHeight <= nav.clientHeight
+        )
+            return
         const box = nav.getBoundingClientRect()
         const { top, bottom } = link.getBoundingClientRect()
         const room = 32
