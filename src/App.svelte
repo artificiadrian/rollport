@@ -168,7 +168,9 @@
             case "ready":
                 return sentences(
                     `${count(view.items)} ${view.items === 1 ? "photo or video" : "photos and videos"}, ${size(view.bytes)} to import`,
-                    view.warning?.text,
+                    // When an update blocks Import, the footer already
+                    // announces the restart on every screen.
+                    view.blocked ? null : view.warning?.text,
                 )
             case "done":
                 return sentences(
