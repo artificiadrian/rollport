@@ -11,7 +11,8 @@
         "build": "node scripts/demo.ts && astro build",
         "preview": "astro preview",
         "astro": "astro",
-        "check": "astro check"
+        "check": "astro check",
+        "test": "node scripts/accessibility.ts"
     },
     "dependencies": {
         "@astrojs/sitemap": "3.7.6",

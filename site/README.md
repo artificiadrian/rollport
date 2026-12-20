@@ -17,6 +17,7 @@ Run these in `site/`.
 pnpm dev       # build the demo, then serve the site at localhost:4321
 pnpm build     # build the demo, then the site, into dist/
 pnpm check     # type check, including demo/tauri.ts against the app
+pnpm test      # check keyboard navigation and narrow layouts after pnpm build
 ```
 
 `pnpm dev` and `pnpm build` need Playwright's Chromium, which draws the demo's
